@@ -3,10 +3,10 @@
 
 This venue contains package source loaded by the public-library publisher.
 
-- Venue release: `v1.0.32`
+- Venue release: `v1.0.35`
 - Canonical source repository: `mootx01-ee`
-- Canonical source commit: `6fe29be84ff7ccdae2aaa0dcffb78ecada6076cb`
-- Source snapshot date: `2026-07-15T02:11:28-05:00`
+- Canonical source commit: `4c8673c0330b79bc2163b704cee40bb61985b340`
+- Source snapshot date: `2026-07-28T18:12:20-05:00`
 - Publisher: `scripts/lib_publish/publish-libraries.py`
 - Venue license: Apache-2.0, subject to any exception recorded in
   [`LICENSES_THIRD_PARTY.md`](LICENSES_THIRD_PARTY.md)
@@ -21,6 +21,7 @@ This venue contains package source loaded by the public-library publisher.
 
 | Artifact | Role | SHA-256 |
 |---|---|---|
+| [`packages/kits/LocusKit/rust/tests/fixtures/manifest.json`](../packages/kits/LocusKit/rust/tests/fixtures/manifest.json) | test/conformance vector | `70f631f6bec14d47db9c219554e2ade85f7a1f64ee4f234cbc4b4352d697399d` |
 | [`packages/kits/CorpusKit/Tests/SharedVectors/bm25_impact_vectors.json`](../packages/kits/CorpusKit/Tests/SharedVectors/bm25_impact_vectors.json) | test/conformance vector | `cb1276ddbe1b9a937cd9d3f4ed85829f7f0c45975197d7db5cbe79d96fc0c98a` |
 | [`packages/kits/CorpusKit/Tests/SharedVectors/embedding_provider_vectors.json`](../packages/kits/CorpusKit/Tests/SharedVectors/embedding_provider_vectors.json) | test/conformance vector | `c19de305b6376c11b56ef548791d0edac8322705070f8e49bbd783acd4faa295` |
 | [`packages/kits/CorpusKit/Tests/SharedVectors/fdc_canonical_vectors.json`](../packages/kits/CorpusKit/Tests/SharedVectors/fdc_canonical_vectors.json) | test/conformance vector | `f01aa8302f2abef100774c52b61f041f62d114b6f8ccae699cca18092eb428df` |

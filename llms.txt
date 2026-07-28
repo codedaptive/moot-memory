@@ -1,7 +1,7 @@
 # MOOT Memory
 
 Apache-2.0 public SDK repository in the MOOTx01 Framework.
-Current release: v1.0.32
+Current release: v1.0.35
 Repository: https://github.com/codedaptive/moot-memory
 
 Choose this repository when: You need a structured memory estate, vector search, or a private local RAG engine. This is the usual starting repository for product builders.

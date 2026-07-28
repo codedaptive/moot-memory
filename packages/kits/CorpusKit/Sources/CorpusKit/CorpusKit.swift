@@ -191,7 +191,7 @@ public enum EmbeddingModel: Sendable {
     /// (the trained vocabulary) is built externally by the caller before
     /// constructing the Corpus.
     ///
-    /// See ADR-010 Decision B for the rationale and `RandomIndexingProvider`
+    /// See honest semantic fusion for the rationale and `RandomIndexingProvider`
     /// in `CorpusKitProviders` for the full training API.
     case randomIndexing(provider: any EmbeddingProvider & Sendable)
 
@@ -208,7 +208,7 @@ public enum EmbeddingModel: Sendable {
     /// informative associations dominate.  The distinction is real: it is not
     /// an alias for `.randomIndexing`.
     ///
-    /// See ADR-010 Decision B for the rationale and `PpmiProvider`
+    /// See honest semantic fusion for the rationale and `PpmiProvider`
     /// in `CorpusKitProviders` for the full training API.
     case ppmi(provider: any EmbeddingProvider & Sendable)
 
@@ -217,7 +217,7 @@ public enum EmbeddingModel: Sendable {
     /// The caller constructs and trains an `LsaProvider` (term-document matrix +
     /// deterministic Jacobi SVD truncated to k dimensions) and passes it here.
     ///
-    /// See ADR-010 Decision B for the rationale and `LsaProvider` in
+    /// See honest semantic fusion for the rationale and `LsaProvider` in
     /// `CorpusKitProviders` for the full training API.
     case lsa(provider: any EmbeddingProvider & Sendable)
 
@@ -230,7 +230,7 @@ public enum EmbeddingModel: Sendable {
     /// Document embeddings are the L2-normalised column vectors of the H factor;
     /// query embeddings use the pseudo-inverse fold-in formula on W.
     ///
-    /// See ADR-010 Decision B for the rationale and `NmfProvider` in
+    /// See honest semantic fusion for the rationale and `NmfProvider` in
     /// `CorpusKitProviders` for the full training API.
     case nmf(provider: any EmbeddingProvider & Sendable)
 
@@ -251,7 +251,7 @@ public enum EmbeddingModel: Sendable {
     /// The float lane is dark (returns `[]`) for texts the FDC engine cannot
     /// classify (UNRESOLVED). This is the expected opt-out, not an error.
     ///
-    /// See ADR-010 Decision B (FDC lattice co-classification) and `FDCProvider`
+    /// See honest semantic fusion (FDC lattice co-classification) and `FDCProvider`
     /// in `CorpusKitProviders` for the encoding details.
     case fdc(provider: any EmbeddingProvider & Sendable)
 
@@ -273,7 +273,7 @@ public enum EmbeddingModel: Sendable {
     ///
     /// Swift-only: `NaturalLanguage` is an Apple system framework (same
     /// sanctioned divergence as the `.nlTagger` word-class path). Rust has no
-    /// counterpart. Recorded in ADR-019.
+    /// counterpart. Recorded in opt-in Apple embedding providers.
     case nlEmbedding(provider: any EmbeddingProvider & Sendable)
 
     /// Apple NaturalLanguage contextual (transformer) embedding provider (Swift-only).
@@ -291,7 +291,7 @@ public enum EmbeddingModel: Sendable {
     /// This is an ADDITIVE lane — item-local, no training step, no basis.
     ///
     /// Swift-only: same sanctioned divergence as `.nlEmbedding`. Rust has no
-    /// counterpart. Recorded in ADR-019.
+    /// counterpart. Recorded in opt-in Apple embedding providers.
     case nlContextualEmbedding(provider: any EmbeddingProvider & Sendable)
 #endif // canImport(NaturalLanguage)
 
@@ -625,7 +625,7 @@ public actor Corpus {
     /// estate is durable (multiple processes can open it); `nil` for in-memory
     /// estates, which are single-process and need no lease. The drain loop drains
     /// a pass only while it holds this lease, so exactly one process drains the
-    /// drainer can hold its own lease concurrently (ADR-021 Decision 7). Released in
+    /// drainer can hold its own lease concurrently. Released in
     /// `dropIngestQueue`. Uses the QueueKit-provided `DrainLease` (T2).
     var drainLease: DrainLease?
 
@@ -875,7 +875,10 @@ public actor Corpus {
     /// never names the concrete provider type, so layering (providers → core) is
     /// preserved. A corrupt/version-mismatched blob throws `decodingFailure`
     /// rather than silently serving an untrained provider.
-    private static func resolveProvider(
+    // Internal — not private — so the shared-content `CorpusContentEngine`
+    // resolves providers through the SAME open-time logic (one engine, not
+    // a fork; GLK shared-content 1.1 P2).
+    static func resolveProvider(
         freshProvider: any EmbeddingProvider,
         isTrainable: Bool,
         basisStore: BasisStore,
@@ -1067,56 +1070,111 @@ public actor Corpus {
         // serially. For N=1 this is byte-identical to the single-provider ingest.
         // Each slot embeds independently under its own modelID; the
         // VectorStore/BasisStore keys keep the N providers' rows apart.
-        // `allChunks` is loaded lazily and shared across slots that take the
-        // first-ingest train path (the corpus snapshot is the same for every
-        // provider).
+        // `allChunks` is loaded lazily and shared across slots that need it for
+        // either first-ingest train or growth retrain (the corpus snapshot is the
+        // same for every provider in the same ingest call).
+        //
+        // Minimum chunk count the per-doc auto-train grows toward before this
+        // slot's basis is considered stable. Below this count a 2× corpus growth
+        // triggers a retrain, mirroring Phase 1b's full-corpus-first strategy for
+        // the impatient encode path.
+        //
+        // Failure mode prevented: a single-document first ingest produces a
+        // rank-1 LSA SVD (degenerate basis). Without growth retrains, every
+        // subsequent per-doc ingest folds onto this 1-doc basis, collapsing all
+        // query vectors to ~zero cosine — the Kinsta-verified regression where
+        // any@5 recall fell from 0.853 to 0.56 on LongMemEval 50q.
+        //
+        // Growth retrains stop once trainedChunkCount reaches this threshold;
+        // above it only explicit reindex(now:) retrains (same contract as before
+        // for a mature corpus). The constant matches Phase 1b's design intent and
+        // produces at most log₂(50) ≈ 6 retrains before the basis is stable.
+        let perDocAutoRetrainStableChunkThreshold = 50
+
         var cachedAllChunks: [Chunk]?
         var foldInSlotIndices: [Int] = []
         for index in slots.indices {
-            // fresh-basis blob (trainable provider) AND no basis has been
-            // persisted yet, train a fresh basis on the CURRENT corpus snapshot
-            // (which now includes the just-inserted chunks) and re-embed every
-            // chunk under the trained basis. This is the ONLY implicit train
-            // trigger. Subsequent ingests (once a basis exists) take the fold-in
-            // path: `embedFloat` projects new chunks onto the FROZEN basis
-            // without retraining — LSA/NMF cannot incrementally refactor a basis,
-            // so a per-ingest retrain would be both wrong and wasteful. Explicit
-            // `reindex(now:)` retrains on growth. The auto-train gate is the
-            // `!hasBasis` check below, NOT the presence of the factory blob: a
-            // reopened-from-basis corpus keeps its factory blob (the frozen-after-
-            // restart fix) but already has a persisted basis, so it falls through
-            // to the fold-in path here and does not auto-train on ingest. Training
-            // stays SERIAL — it mutates the slot's basis and re-embeds the whole
-            // corpus; only the fold-in compute (phase 2) is parallelised.
+            //
+            // (1) First-ingest: no persisted basis yet → train from scratch on
+            //     the full CURRENT corpus snapshot (which includes just-inserted
+            //     chunks) and re-embed. Same as the original first-ingest path.
+            //
+            // (2) Growth retrain: a basis exists but was trained on too few
+            //     chunks (< stableThreshold) AND the live corpus has grown to
+            //     ≥ 2× that count → retrain on the full corpus. This prevents
+            //     a rank-1 LSA SVD trained on doc-1-only from persisting as the
+            //     frozen basis for the entire early-growth phase. Retrains thin
+            //     out exponentially (1→2→4→8→…) and stop at the threshold.
+            //     Each retrain starts from freshBasisBlob (the empty-basis
+            //     factory) so the result is from-scratch, not additive.
+            //
+            //     NOTE: "per-ingest retrain would be both wrong and wasteful"
+            //     (the original comment) refers to retraining on EVERY ingest
+            //     after the basis is stable — that still does not happen. Growth
+            //     retrains are capped at log₂(stableThreshold) total.
+            //
+            // (3) Fold-in: basis is stable (≥ stableThreshold) or hasn't grown
+            //     2× → project new chunks onto the frozen basis without retrain.
+            //     Explicit reindex(now:) retrains on demand.
+            //
+            // The auto-train gate is the persistedBasis check below, NOT the
+            // factory blob's presence: a reopened-from-basis corpus keeps its
+            // factory blob (frozen-after-restart fix) and already has a persisted
+            // basis with trainedChunkCount ≥ stableThreshold (after reindex), so
+            // it falls through to fold-in and does not auto-train. Training stays
+            // SERIAL — it mutates the slot's basis and re-embeds the whole corpus;
+            // only the fold-in compute (phase 2) is parallelised. Mirrors Phase 1b.
             if slots[index].freshBasisBlob != nil {
                 let slotProvider = slots[index].provider
-                let hasBasis = try await basisStore.load(
+                let persistedBasis = try await basisStore.load(
                     modelID: slotProvider.modelID,
                     modelVersion: slotProvider.modelVersion
-                ) != nil
-                if !hasBasis {
+                )
+
+                let needsRetrain: Bool
+                if persistedBasis == nil {
+                    // Case (1): no basis yet — first-ingest train.
+                    needsRetrain = true
+                } else if let basis = persistedBasis,
+                          basis.trainedChunkCount < perDocAutoRetrainStableChunkThreshold {
+                    // Case (2): young basis — load corpus (lazily) and check 2× growth.
+                    // Active chunks only: a removed source must not resurface.
                     let allChunks: [Chunk]
                     if let cached = cachedAllChunks {
                         allChunks = cached
                     } else {
-                        // Active chunks only — a removed source must not be
-                        // re-trained/re-embedded back into recall.
+                        allChunks = try await activeChunks()
+                        cachedAllChunks = allChunks
+                    }
+                    needsRetrain = allChunks.count >= basis.trainedChunkCount * 2
+                } else {
+                    needsRetrain = false
+                }
+
+                if needsRetrain {
+                    // Load corpus snapshot if not already loaded above (case 1
+                    // skips the young-basis check). Cached so the second slot in
+                    // a multi-slot corpus pays zero extra I/O.
+                    let allChunks: [Chunk]
+                    if let cached = cachedAllChunks {
+                        allChunks = cached
+                    } else {
                         allChunks = try await activeChunks()
                         cachedAllChunks = allChunks
                     }
                     try await trainAndPersistBasis(slotIndex: index, chunks: allChunks, now: now)
                     // Re-embed the whole corpus under the freshly-trained basis
-                    // so the chunks ingested before this first-ingest train (if
-                    // any) are embedded on the same basis as the new ones.
-                    // reembedChunks is delete-first, so no duplicate rows.
+                    // so chunks ingested before this retrain fold onto the new,
+                    // non-degenerate basis. reembedChunks is delete-first, so no
+                    // duplicate rows accumulate.
                     try await reembedChunks(slotIndex: index, allChunks, now: now)
                     continue
                 }
             }
 
-            // Fold-in path: a basis already exists (or the provider is not
-            // trainable). Embed only the NEW chunks; for a trainable provider
-            // `embedFloat` projects them onto the frozen basis (no retrain).
+            // Fold-in path: basis is stable or provider is not trainable. Embed
+            // only the NEW chunks; for a trainable provider `embedFloat` projects
+            // them onto the frozen basis (no retrain).
             foldInSlotIndices.append(index)
         }
 
@@ -1423,7 +1481,7 @@ public actor Corpus {
     /// chunks, same vectors, same content-addressed idempotency. This is the
     /// cross-drawer parallelism the per-estate encode drain drives (the 1.0
     /// separate-pump fix; the global cross-estate cap is the 1.1 central drain
-    /// master, DECISION_CENTRAL_DRAIN_MASTER_2026-06-23).
+    /// master, the deferred process-global drain master).
     ///
     /// First-ingest training cannot run concurrently (it mutates a slot's basis),
     /// so when a trainable slot still lacks a persisted basis the batch trains it
@@ -1728,12 +1786,17 @@ public actor Corpus {
     /// provider's fixed seeds (the seam contract), so the persisted basis and
     /// the resulting vectors are reproducible and cross-port identical.
     ///
-    /// `reindex` is the EXPLICIT retrain trigger. The only other train trigger
-    /// is the first-ingest auto-train inside `ingest` (when a trainable provider
-    /// has no basis yet). A growth-threshold auto-retrain — retraining once the
-    /// live chunk count grows materially past `trained_chunk_count` — is a
-    /// policy needs its own decision. The staleness anchor (`trained_chunk_count`)
-    /// is persisted so that future policy can compute the delta.
+    /// `reindex` is the EXPLICIT retrain trigger. Implicit train triggers in
+    /// `ingest` are:
+    ///   (a) first-ingest: no basis persisted yet → train on the current corpus.
+    ///   (b) growth retrain (Kinsta-fix): basis is young (trainedChunkCount below
+    ///       `perDocAutoRetrainStableChunkThreshold`) AND corpus has grown to ≥ 2×
+    ///       trainedChunkCount → retrain on the full corpus. Stops once the basis
+    ///       is stable. Prevents a rank-1 LSA SVD from persisting on a 1-doc
+    ///       first-ingest corpus.
+    ///
+    /// Above the stability threshold, `ingest` only folds new chunks onto the
+    /// frozen basis; this method is the only way to retrain for a mature corpus.
     ///
     /// - Parameter now: wall-clock time for the basis `trained_at` stamp and the
     ///   re-embedded vectors' filing timestamps. Pass `now` from the caller;
@@ -1758,8 +1821,8 @@ public actor Corpus {
         // instead. The heavy compute (reconstructBasis + trainOnCorpus) is a pure
         // function of (freshBlob, texts) — hoisted OFF the actor into a task
         // group; install + persist stay serial on the actor. Per-slot output is
-        // byte-identical to the serial loop (kernels untouched, ADR-022). LSA and
-        // NMF each derive the ADR-022 reduced vocabulary with the same pure
+        // byte-identical to the serial loop (kernels untouched, shared reduced embedding vocabulary). LSA and
+        // NMF each derive the shared reduced embedding vocabulary reduced vocabulary with the same pure
         // deterministic selection, so concurrent duplicate computation of it is
         // benign (identical artifact). For N=1 this runs one task — same result.
         // Rust twin: the scoped-thread Phase 1 in `Corpus::reindex`.
@@ -1829,7 +1892,7 @@ public actor Corpus {
         // re-anchors the growth trigger to the just-reindexed state.
         try await persistMaintainedCounts(now: now)
 
-        // ADR-026 NOTE: releaseBasis() was here but is REMOVED because the
+        // disk-default storage residency NOTE: releaseBasis was here but is REMOVED because the
         // serving providers have no on-demand reconstruction path. Calling
         // releaseBasis() clears the live vocab, making subsequent embeds
         // return Engram.zero until the next full reindex or process restart.
@@ -2098,8 +2161,10 @@ public actor Corpus {
     /// Destroy the corpus's recall index.
     ///
     /// Clears the durable InvertedIndexStore (SQLite iix_termfreqs + iix_doclens
-    /// rows), the chunk-source map, and all vector rows from the VectorStore so
-    /// this corpus no longer participates in recall.
+    /// rows), the chunk-source map, and THIS CORPUS'S vector rows from the
+    /// VectorStore (ownership-scoped: its own chunk IDs under its held models —
+    /// never rows other lanes wrote to shared storage) so this corpus no longer
+    /// participates in recall.
     ///
     /// Chunk rows are not deleted by this call — they remain in the backing
     /// storage. What is destroyed is the corpus's active recall capability:
@@ -2117,11 +2182,28 @@ public actor Corpus {
         try await invertedIndex.deleteAll()
         chunkSourceMap.removeAll()
 
-        // 2. Delete all vector rows from the VectorStore.
-        //    VectorStore.destroyAllVectors() deletes every row in the vectors
-        //    table regardless of modelID, so it clears ALL held signals' rows
-        //    in one call (no per-slot fan-out needed).
-        try await vectorStore.destroyAllVectors()
+        // 2. Delete THIS CORPUS'S vector rows from the VectorStore —
+        //    OWNERSHIP-SCOPED (shared-content 1.1 P5). The corpus owns
+        //    exactly the rows keyed by its own chunk IDs under its held
+        //    models' modelIDs; on shared storage the vectors table can also
+        //    hold rows written by other lanes (drawer-keyed signals, other
+        //    consumers), and destroying the corpus's recall index must never
+        //    delete those. The chunk inventory comes from the append-only
+        //    chunks table, so it covers every chunk this corpus ever wrote
+        //    vectors for (already-removed sources' deletes are no-ops).
+        //    Whole-table teardown (`destroyAllVectors`) is reserved for the
+        //    whole-estate destruction path in GeniusLocusKit.destroy.
+        let heldModelIDs = slots.map { $0.provider.modelID }
+        for sourceID in try await bundleStore.allSourceIDs() {
+            for chunk in try await bundleStore.chunksForSource(sourceID) {
+                for modelID in heldModelIDs {
+                    try await vectorStore.deleteAllVectors(
+                        itemID: chunk.id.uuidString,
+                        modelID: modelID
+                    )
+                }
+            }
+        }
 
         //    corpus must leave no orphaned basis row FOR ANY held modelID: the
         //    next open would otherwise reconstruct a trained provider whose
@@ -2690,9 +2772,12 @@ extension EmbeddingModel {
     private static let deterministicSeed: UInt64 = 0xC05B_D15C_A15D_1B00
 
     /// Construct the concrete EmbeddingProvider for this model selection.
-    /// The returned value is held privately inside the Corpus actor and
-    /// never exposed on the public API.
-    fileprivate func makeProvider() -> any EmbeddingProvider {
+    /// The returned value is held privately inside the Corpus actor (or the
+    /// shared-content `CorpusContentEngine`) and never exposed on the public
+    /// API. Internal — not fileprivate — so the content engine reuses the
+    /// SAME provider construction (one engine, not a fork; GLK
+    /// shared-content 1.1 P2).
+    func makeProvider() -> any EmbeddingProvider {
         switch self {
         case .randomIndexing(let provider):
             // The caller built and trained the provider externally. Pass it

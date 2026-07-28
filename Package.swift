@@ -12,12 +12,13 @@ let package = Package(
         .library(name: "CorpusKit", targets: ["CorpusKit"]),
         .library(name: "CorpusKitProviders", targets: ["CorpusKitProviders"]),
         .library(name: "LocusKit", targets: ["LocusKit"]),
+        .library(name: "LocusKitEstateFixture", targets: ["LocusKitEstateFixture"]),
         .library(name: "VectorKit", targets: ["VectorKit"])
     ],
     dependencies: [
-        .package(url: "https://github.com/codedaptive/moot-core.git", exact: "1.0.32"),
-        .package(url: "https://github.com/codedaptive/moot-semantics.git", exact: "1.0.32"),
-        .package(url: "https://github.com/codedaptive/moot-system.git", exact: "1.0.32"),
+        .package(url: "https://github.com/codedaptive/moot-core.git", exact: "1.0.35"),
+        .package(url: "https://github.com/codedaptive/moot-semantics.git", exact: "1.0.35"),
+        .package(url: "https://github.com/codedaptive/moot-system.git", exact: "1.0.35"),
         .package(url: "https://github.com/apple/swift-crypto.git", from: "4.0.0")
     ],
     targets: [
@@ -42,10 +43,25 @@ let package = Package(
             dependencies: [.product(name: "SubstrateLib", package: "moot-core"), .product(name: "SubstrateTypes", package: "moot-core"), .product(name: "SubstrateKernel", package: "moot-core"), .product(name: "SubstrateML", package: "moot-core"), .product(name: "PersistenceKit", package: "moot-system"), .product(name: "IntellectusLib", package: "moot-core"), .product(name: "LatticeLib", package: "moot-semantics")],
             path: "packages/kits/LocusKit/Sources/LocusKit"
         ),
+        .target(
+            name: "LocusKitEstateFixture",
+            dependencies: ["LocusKit", .product(name: "PersistenceKit", package: "moot-system"), .product(name: "PersistenceKitSQLite", package: "moot-system")],
+            path: "packages/kits/LocusKit/Sources/LocusKitEstateFixture"
+        ),
         .testTarget(
             name: "LocusKitTests",
             dependencies: ["LocusKit", .product(name: "PersistenceKitSQLite", package: "moot-system"), .product(name: "PersistenceKitInMemory", package: "moot-system"), .product(name: "IntellectusLib", package: "moot-core")],
             path: "packages/kits/LocusKit/Tests/LocusKitTests"
+        ),
+        .target(
+            name: "EstateFixtureEmit",
+            dependencies: ["LocusKitEstateFixture"],
+            path: "packages/kits/LocusKit/Sources/EstateFixtureEmit"
+        ),
+        .testTarget(
+            name: "LocusKitEstateFixtureTests",
+            dependencies: ["LocusKitEstateFixture", "LocusKit", .product(name: "PersistenceKitSQLite", package: "moot-system")],
+            path: "packages/kits/LocusKit/Tests/LocusKitEstateFixtureTests"
         ),
         .target(
             name: "VectorKit",
