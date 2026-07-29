@@ -322,7 +322,7 @@ const LCG_INCREMENT: u64 = 1_442_695_040_888_963_407;
 const COMMIT_CHUNK_ITEMS: usize = 512;
 const COMMIT_CHUNK_ROWS: usize = 4096;
 
-pub(crate) fn make_deterministic_provider() -> FloatSimHashEmbeddingProvider {
+fn make_deterministic_provider() -> FloatSimHashEmbeddingProvider {
     // FNV-1a 64-bit hash of the input text, then LCG for 32 floats in
     // [-1, 1]. Mirrors the Swift EmbeddingModel.deterministic closure
     // exactly (same constants, same LCG, same float mapping).
@@ -365,7 +365,7 @@ pub(crate) fn make_deterministic_provider() -> FloatSimHashEmbeddingProvider {
 /// `Plain` holds a non-trainable provider. `provider()` upcasts a reference to
 /// `&dyn EmbeddingProvider` for the embed surface (stable trait upcasting),
 /// `trainable_mut()` hands back the trainable box for an in-place retrain.
-pub(crate) enum ProviderHandle {
+enum ProviderHandle {
     /// A trainable distributional provider (RI/PPMI/LSA/NMF). Retains the
     /// `TrainableEmbeddingBasis` capability so the corpus can retrain it.
     Trainable(Box<dyn TrainableEmbeddingBasis>),
@@ -379,7 +379,7 @@ impl ProviderHandle {
     /// `&dyn EmbeddingProvider` (the Rust mirror of Swift's type-erased carried
     /// provider) since `EmbeddingProvider` is a supertrait of
     /// `TrainableEmbeddingBasis`.
-    pub(crate) fn provider(&self) -> &dyn EmbeddingProvider {
+    fn provider(&self) -> &dyn EmbeddingProvider {
         match self {
             ProviderHandle::Trainable(b) => b.as_ref() as &dyn EmbeddingProvider,
             ProviderHandle::Plain(b) => b.as_ref(),
@@ -389,7 +389,7 @@ impl ProviderHandle {
     /// Borrow the trainable box (to call `serialize_basis` /
     /// `reconstruct_trainable_basis`), or `None` when the provider is not
     /// capability probe.
-    pub(crate) fn as_trainable(&self) -> Option<&dyn TrainableEmbeddingBasis> {
+    fn as_trainable(&self) -> Option<&dyn TrainableEmbeddingBasis> {
         match self {
             ProviderHandle::Trainable(b) => Some(b.as_ref()),
             ProviderHandle::Plain(_) => None,
@@ -412,11 +412,11 @@ impl ProviderHandle {
 /// can return `&str` for the DEFAULT slot without locking. For N=1 the corpus
 /// holds exactly one slot and every fan-out loop runs once — byte-identical to
 /// the pre-6a-iii single-provider path.
-pub(crate) struct ProviderSlot {
+struct ProviderSlot {
     /// The serving provider, behind a `Mutex` so a per-slot retrain can swap in
     /// a freshly-trained provider through `&self`. A `ProviderHandle`, not a
     /// bare box, so the trainable capability survives (see `ProviderHandle`).
-    pub(crate) handle: Mutex<ProviderHandle>,
+    handle: Mutex<ProviderHandle>,
     /// The serialized EMPTY (untrained) basis of a trainable provider — the
     /// from-scratch factory. `Some` for EVERY trainable slot, whether built fresh
     /// OR reopened from a persisted basis; `None` only for non-trainable slots.
@@ -424,40 +424,27 @@ pub(crate) struct ProviderSlot {
     /// from scratch (`train_on_corpus` is additive). Keeping it for a reopened-
     /// from-basis slot (rather than dropping it) is the frozen-after-restart fix:
     /// `ProviderSlot.freshBasisBlob`.
-    pub(crate) fresh_basis_blob: Option<Vec<u8>>,
+    fresh_basis_blob: Option<Vec<u8>>,
     /// The dedicated maintained-counts accumulator for a trainable slot (P3),
     /// held SEPARATELY from `handle` behind its own `Mutex` so it can be folded
     /// through `&self`. `None` for non-trainable slots. It must NOT be the serving
     /// provider: for LSA/NMF, growing the maintained vocabulary would desync the
     /// serving provider's basis-aligned vocab from its frozen factors. Mirrors
     /// Swift's `ProviderSlot.countsAccumulator` + `countsDocumentCount`.
-    pub(crate) counts: Mutex<Option<CountsState>>,
+    counts: Mutex<Option<CountsState>>,
     /// Cached provider modelID. Stable for the corpus's lifetime (training
     /// mutates the basis, not the identity). Lets the corpus key the float lane
     /// and basis rows without locking the handle Mutex.
-    pub(crate) model_id: String,
-    /// Basis-generation anchor for coverage rows (corrective pass):
-    /// stateless slots derive it from the model version; trainable slots
-    /// carry the SHA-256 of the persisted basis blob (empty while
-    /// untrained). Swapped alongside the handle on retrain.
-    pub(crate) basis_digest: Mutex<String>,
+    model_id: String,
 }
 
 /// A trainable slot's maintained-counts state: the accumulator plus its
 /// document-count growth anchor. The doc count is tracked here (not read off the
 /// provider) so it is uniform across RI/PPMI/LSA/NMF, whose providers track
 /// document count inconsistently. Mirrors the two Swift slot fields.
-pub(crate) struct CountsState {
-    pub(crate) accumulator: Box<dyn TrainableEmbeddingBasis>,
-    pub(crate) document_count: usize,
-    /// The governor-facing vocabulary-growth anchor. Persisted on the counts
-    /// row in the same transaction as every reference mutation, so the
-    /// threshold decision is identical before and after a process restart.
-    pub(crate) vocab_anchor: usize,
-    /// Hashes of terms first observed after the published counts generation.
-    /// ContentEngine persists these in identity-scoped references; standalone
-    /// Corpus leaves the set empty and keeps its historical accumulator path.
-    pub(crate) growth_term_digests: std::collections::BTreeSet<String>,
+struct CountsState {
+    accumulator: Box<dyn TrainableEmbeddingBasis>,
+    document_count: usize,
 }
 
 // MARK: - Corpus
@@ -729,7 +716,7 @@ impl Corpus {
     /// Build one `ProviderSlot` from a model config, resolving load-on-open and
     /// capturing the fresh-basis blob. Shared by `open_many` per element; the
     /// per-slot logic is exactly the pre-6a-iii single-provider construction.
-    pub(crate) fn build_slot(
+    fn build_slot(
         model: EmbeddingModelConfig,
         basis_store: &BasisStore,
         counts_store: &CorpusProviderCountsStore,
@@ -809,20 +796,16 @@ impl Corpus {
             let factory = trainable.serialize_basis();
             let mut accumulator = trainable.reconstruct_trainable_basis(&factory)?;
             let mut document_count = 0usize;
-            let mut vocab_anchor = 0usize;
             if let Some(persisted) =
                 counts_store.load(trainable.model_id(), trainable.model_version())?
             {
                 accumulator.restore_counts(&persisted.counts)?;
                 document_count = persisted.document_count;
-                vocab_anchor = persisted.vocab_size;
             }
             fresh_basis_blob = Some(factory);
             counts = Some(CountsState {
                 accumulator,
                 document_count,
-                vocab_anchor,
-                growth_term_digests: std::collections::BTreeSet::new(),
             });
         }
 
@@ -837,24 +820,11 @@ impl Corpus {
         // Cache the (stable) provider modelID for `model_id()` without locking.
         let model_id = handle.provider().model_id().to_string();
 
-        // Basis-generation digest (corrective pass): stateless slots use a
-        // version-derived constant; trainable slots the digest of the
-        // PERSISTED basis blob (empty string until trained).
-        let basis_digest = if fresh_basis_blob.is_some() {
-            match basis_store.load(&model_id, handle.provider().model_version())? {
-                Some(persisted) => crate::content::content_digest_bytes(&persisted.basis),
-                None => String::new(),
-            }
-        } else {
-            format!("stateless@{}", handle.provider().model_version())
-        };
-
         Ok(ProviderSlot {
             handle: Mutex::new(handle),
             fresh_basis_blob,
             counts: Mutex::new(counts),
             model_id,
-            basis_digest: Mutex::new(basis_digest),
         })
     }
 
@@ -871,8 +841,10 @@ impl Corpus {
     /// subsequent `reindex` will rebuild from a freshly-constructed trainable
     /// provider rather than mutating this restored one. (A restored-from-blob
     /// provider that needs retraining is reconstructed fresh by the caller; the
-    /// β scope retrain triggers are first-ingest — which only fires when NO
-    /// basis exists — and explicit `reindex`, which trains whatever trainable
+    /// Implicit retrain triggers in `ingest` are: (a) first-ingest when no basis
+    /// exists, and (b) growth-retrain when the corpus has doubled since the last
+    /// train and the basis is still young (Kinsta-fix). Explicit `reindex` trains
+    /// whatever trainable handle is present at open.)
     fn load_trained_provider_if_available(
         handle: ProviderHandle,
         basis_store: &BasisStore,
@@ -969,7 +941,6 @@ impl Corpus {
                 fresh_basis_blob: None,
                 counts: Mutex::new(None),
                 model_id,
-                basis_digest: Mutex::new("stateless@test".to_string()),
             }],
             ingest_queue: Mutex::new(None),
             encode_speed: Mutex::new(EncodeSpeed::Foreground),
@@ -1140,10 +1111,10 @@ impl Corpus {
                 }
             }
 
-            // Fold-in path: basis is stable or provider is not trainable. Embed
-            // only the NEW chunks; deferred to the concurrent compute phase below
-            // (`embed_float` projects new chunks onto the frozen basis — no retrain
-            // — for trainable providers).
+            // Fold-in path: a basis already exists (or the provider is not
+            // trainable). Embed only the NEW chunks; deferred to the concurrent
+            // compute phase below (`embed_float` projects new chunks onto the
+            // frozen basis — no retrain — for trainable providers).
             fold_in_slots.push(slot_index);
         }
 
@@ -2045,10 +2016,11 @@ impl Corpus {
     /// `reindex` is the EXPLICIT retrain trigger. Implicit train triggers in
     /// `ingest` are:
     ///   (a) first-ingest: no basis persisted yet → train on the current corpus.
-    ///   (b) growth retrain (Kinsta-fix): basis is young (trained_chunk_count below
-    ///       `PER_DOC_AUTO_RETRAIN_STABLE_CHUNK_THRESHOLD`) AND corpus has grown to
-    ///       ≥ 2× trained_chunk_count → retrain on the full corpus. Stops once the
-    ///       basis is stable. Prevents a rank-1 LSA SVD on a 1-doc first-ingest corpus.
+    ///   (b) growth retrain (Kinsta-fix): basis is young
+    ///       (trained_chunk_count < PER_DOC_AUTO_RETRAIN_STABLE_CHUNK_THRESHOLD)
+    ///       AND corpus has grown to ≥ 2× trained_chunk_count → retrain on the
+    ///       full corpus. Stops once the basis is stable. Prevents a rank-1 LSA
+    ///       SVD from persisting on a 1-doc first-ingest corpus.
     ///
     /// Above the stability threshold, `ingest` only folds new chunks onto the
     /// frozen basis; this method is the only way to retrain for a mature corpus.
@@ -3014,9 +2986,8 @@ impl Corpus {
 
     // MARK: - Lifecycle (GLK_PROVISION_001)
 
-    /// Destroy the recall index — clear BM25, chunk_source_map, and this
-    /// corpus's own vector rows (ownership-scoped: its chunk IDs under its
-    /// held models — never rows other lanes wrote to shared storage).
+    /// Destroy the entire recall index — clear BM25, chunk_source_map, and all
+    /// vectors.
     ///
     /// Called by `EstateCoordinator::destroy` as part of the coordinated estate
     /// teardown path. After this call the corpus has no recall capability: BM25
@@ -3034,31 +3005,10 @@ impl Corpus {
             csm.clear();
         }
 
-        // Step 3: Delete THIS CORPUS'S vector rows — OWNERSHIP-SCOPED
-        // (shared-content 1.1 P5). The corpus owns exactly the rows keyed by
-        // its own chunk IDs under its held models' model_ids; on shared
-        // storage the vectors table can also hold rows written by other
-        // lanes, and destroying the corpus's recall index must never delete
-        // those. The chunk inventory comes from the append-only chunks
-        // table, so it covers every chunk this corpus ever wrote vectors for
-        // (already-removed sources' deletes are no-ops). Whole-table
-        // teardown (`destroy_all_vectors`) is reserved for the whole-estate
-        // destruction path in EstateCoordinator::destroy. Mirrors the Swift
-        // `Corpus.destroyRecallIndex` scoping.
-        let held_model_ids: Vec<String> =
-            self.slots.iter().map(|s| s.model_id.clone()).collect();
-        let source_ids = self.bundle_store.all_source_ids(None)?;
-        for source_id in &source_ids {
-            let chunks = self.bundle_store.chunks_for_source(source_id, None)?;
-            for chunk in &chunks {
-                for model_id in &held_model_ids {
-                    self.vector_store
-                        .delete_all_vectors(&chunk.id.to_string(), model_id)
-                        .map_err(|e| CorpusKitError::StoreUnavailable(format!(
-                            "destroy_recall_index vector teardown failed: {:?}", e)))?;
-                }
-            }
-        }
+        // Step 3: Delete all vector rows.
+        self.vector_store
+            .destroy_all_vectors()
+            .map_err(|e| CorpusKitError::StoreUnavailable(format!("destroy_recall_index vector teardown failed: {:?}", e)))?;
 
         // destroyed corpus must leave no orphaned basis row: the next open would
         // otherwise reconstruct a trained provider whose basis no longer matches

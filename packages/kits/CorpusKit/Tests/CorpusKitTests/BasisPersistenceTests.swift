@@ -87,15 +87,6 @@ struct BasisPersistenceTests {
         try await Corpus(storage: storage, model: .randomIndexing(provider: RandomIndexingProvider()))
     }
 
-    /// The shared alpha fixture pins the historical 1.0 provider envelope.
-    /// Production defaults are 1.1 so persisted pre-correction tokenizer
-    /// generations cannot be mistaken for current ones.
-    private func legacyRICorpus(_ storage: any Storage) async throws -> Corpus {
-        try await Corpus(
-            storage: storage,
-            model: .randomIndexing(provider: RandomIndexingProvider(modelVersion: "1.0.0")))
-    }
-
     // MARK: - §1 BasisStore round-trip
 
     @Test("BasisStore upsert → load round-trips the row")
@@ -107,13 +98,13 @@ struct BasisPersistenceTests {
 
             let row = PersistedBasis(
                 modelID: "random-indexing-v1",
-                modelVersion: "1.1.0",
+                modelVersion: "1.0.0",
                 basis: Data([1, 2, 3, 4, 5]),
                 trainedAt: now,
                 trainedChunkCount: 7
             )
             try await store.upsert(row)
-            let loaded = try await store.load(modelID: "random-indexing-v1", modelVersion: "1.1.0")
+            let loaded = try await store.load(modelID: "random-indexing-v1", modelVersion: "1.0.0")
             #expect(loaded == row)
             // A different key returns nil.
             let miss = try await store.load(modelID: "corpus-ppmi-v1", modelVersion: "1.0.0")
@@ -170,7 +161,7 @@ struct BasisPersistenceTests {
 
             // The basis row exists for the RI provider key.
             let store = BasisStore(storage: storage)
-            let loaded = try await store.load(modelID: "random-indexing-v1", modelVersion: "1.1.0")
+            let loaded = try await store.load(modelID: "random-indexing-v1", modelVersion: "1.0.0")
             #expect(loaded != nil)
             #expect(loaded?.trainedChunkCount == riDocs.count)
         }
@@ -186,11 +177,11 @@ struct BasisPersistenceTests {
             let store = BasisStore(storage: storage)
 
             // No basis before the first ingest.
-            #expect(try await store.load(modelID: "random-indexing-v1", modelVersion: "1.1.0") == nil)
+            #expect(try await store.load(modelID: "random-indexing-v1", modelVersion: "1.0.0") == nil)
 
             // Doc 0: first-ingest auto-train fires, basis trained on 1 chunk.
             try await corpus.ingest(riDocs[0], sourceID: "doc-0", now: now)
-            let afterFirst = try await store.load(modelID: "random-indexing-v1", modelVersion: "1.1.0")
+            let afterFirst = try await store.load(modelID: "random-indexing-v1", modelVersion: "1.0.0")
             #expect(afterFirst != nil)
             #expect(afterFirst?.trainedChunkCount == 1,
                     "first ingest must auto-train on the 1-chunk corpus")
@@ -199,13 +190,13 @@ struct BasisPersistenceTests {
             // This prevents a rank-1 LSA SVD (trained on 1 doc) from persisting
             // as the frozen basis (Kinsta-verified recall regression fix).
             try await corpus.ingest(riDocs[1], sourceID: "doc-1", now: now.addingTimeInterval(60))
-            let afterSecond = try await store.load(modelID: "random-indexing-v1", modelVersion: "1.1.0")
+            let afterSecond = try await store.load(modelID: "random-indexing-v1", modelVersion: "1.0.0")
             #expect(afterSecond?.trainedChunkCount == 2,
                     "second ingest must growth-retrain: corpus doubled from 1 to 2 chunks")
 
             // Doc 2: corpus grows to 3 chunks, 3 < 2 * 2 = 4 → fold-in (no retrain).
             try await corpus.ingest(riDocs[2], sourceID: "doc-2", now: now.addingTimeInterval(120))
-            let afterThird = try await store.load(modelID: "random-indexing-v1", modelVersion: "1.1.0")
+            let afterThird = try await store.load(modelID: "random-indexing-v1", modelVersion: "1.0.0")
             #expect(afterThird?.trainedChunkCount == 2,
                     "third ingest must fold-in: corpus 3 < 4 (2 * 2), no retrain yet")
         }
@@ -256,10 +247,10 @@ struct BasisPersistenceTests {
             try await corpus.reindex(now: now)
 
             let store = BasisStore(storage: storage)
-            #expect(try await store.load(modelID: "random-indexing-v1", modelVersion: "1.1.0") != nil)
+            #expect(try await store.load(modelID: "random-indexing-v1", modelVersion: "1.0.0") != nil)
 
             try await corpus.destroyRecallIndex()
-            #expect(try await store.load(modelID: "random-indexing-v1", modelVersion: "1.1.0") == nil)
+            #expect(try await store.load(modelID: "random-indexing-v1", modelVersion: "1.0.0") == nil)
         }
     }
 
@@ -320,7 +311,7 @@ struct BasisPersistenceTests {
             // corpus (single-sentence docs → one chunk each whose text == the doc),
             // so the trained state — and the blob — is the α canonical one.
             do {
-                let corpus = try await legacyRICorpus(try storage(at: url))
+                let corpus = try await freshRICorpus(try storage(at: url))
                 for (i, doc) in riDocs.enumerated() {
                     try await corpus.ingest(doc, sourceID: "doc-\(i)", now: now)
                 }
@@ -336,7 +327,7 @@ struct BasisPersistenceTests {
             // trained provider from the persisted basis. The reopened corpus's
             // embedding of the fixed probe must equal the α canonical bit patterns.
             // This proves persist → reopen → embed is cross-port deterministic.
-            let reopened = try await legacyRICorpus(try storage(at: url))
+            let reopened = try await freshRICorpus(try storage(at: url))
             let after = try await reopened.embedFloat(probe)
             #expect(after.map(\.bitPattern) == expectedEmbedding.floatBits,
                     "reopened embedding must equal the α canonical 'car engine' bit patterns")
@@ -346,7 +337,7 @@ struct BasisPersistenceTests {
     // MARK: - §7 maintained counts wiring (incremental-counts change set, P3)
 
     private static let riModelID = "random-indexing-v1"
-    private static let riModelVersion = "1.1.0"
+    private static let riModelVersion = "1.0.0"
 
     @Test("ingest persists maintained counts with a growing vocab/doc anchor")
     func ingestPersistsCounts() async throws {
@@ -600,7 +591,7 @@ struct BasisPersistenceTests {
             let url = scratchURL()
             let allDocs = lsaCarDocs + lsaAnimalDocs
             let lsaModelID = "lsa-v1"
-            let lsaModelVersion = "1.1.0"
+            let lsaModelVersion = "1.0.0"
 
             // Phase 1: ingest all 20 docs via batch (Phase 1b trains on full corpus).
             do {
