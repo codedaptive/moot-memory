@@ -1,6 +1,8 @@
 // DefaultWings.swift — Seven seeded default wings and their hint content.
+
+import Foundation
 //
-// ADR-016: Wings are the provenance/role axis. A fresh estate seeds these
+// Wings are the provenance/role axis. A fresh estate seeds these
 // seven wings, each with a hint memory in the normal `AI_Charter_Hint` room
 // that describes the wing's role. The set is a suggestion, not a constraint —
 // callers may create any wing; these seven are seeded at provision time to
@@ -11,7 +13,7 @@
 
 /// The default wing for `capture` when no explicit wing is supplied.
 ///
-/// ADR-016: renamed from the prior dynamic `"wing_<owner>"` derivation.
+/// renamed from the prior dynamic `"wing_<owner>"` derivation.
 /// All new captures without an explicit wing land here. Existing captures
 /// that landed in the prior `"wing_<owner>"` form are not migrated — the
 /// schema is unfrozen and no data exists that requires migration.
@@ -19,7 +21,7 @@ public let defaultWingName: String = "Agentic Memory"
 
 /// The room name for per-wing hint memories seeded at provision.
 ///
-/// ADR-016: each seeded wing carries one memory in this room stating in
+/// each seeded wing carries one memory in this room stating in
 /// plain language what the lane is for. Hint drawers are seeded at
 /// estate provision and are normal recallable memories — they may be
 /// updated or deleted by the AI or user like any other drawer.
@@ -35,12 +37,32 @@ public let hintUDCCode: String = "001"
 /// This is an HONEST PROVENANCE VALUE only — no code may branch on it.
 public let hintAddedBy: String = "estate-provision"
 
+/// Fixed filing instant for charter hint drawers (2000-01-01T00:00:00Z).
+///
+/// Charters are reference documentation, not recent memories: stamping them
+/// with the provision wall-clock made them the NEWEST rows in every fresh
+/// estate, so they won recency contests against real user memories and —
+/// because the stamp varied with the provision instant — made two estates
+/// built from the same recipe rank differently (the 2026-08-24 benchmark
+/// replay-drift root cause). A fixed past date removes both effects: charters
+/// never outrank genuinely recent content, and the stamp is a constant.
+public let charterSeedDate: Date = Date(timeIntervalSince1970: 946_684_800) // 2000-01-01T00:00:00Z
+
+/// Fixed drawer IDs for the seven default-wing charter hints, by position in
+/// `defaultWings` (index 0 → …0001). Seed data carries well-known IDs so
+/// charters are directly addressable and never participate in the random-UUID
+/// tie-break noise that a fresh mint per estate produced. A wing OUTSIDE the
+/// default roster (custom seeding) gets a normal random UUID — only the seven
+public func charterDrawerID(forWingIndex index: Int) -> String {
+    String(format: "00000000-0000-0000-0000-%012X", index + 1)
+}
+
 // MARK: - WingDefinition
 
 /// A wing name paired with its hint text.
 ///
 /// The hint is seeded as a drawer in the wing's `AI_Charter_Hint` room at
-/// estate provision time (ADR-016 §2).
+/// estate provision time.
 public struct WingDefinition: Sendable, Equatable {
     /// The wing's display name (also the value stored in the `wing` column).
     public let name: String
@@ -53,7 +75,7 @@ public struct WingDefinition: Sendable, Equatable {
     }
 }
 
-// MARK: - Default wing set (ADR-016 §1)
+// MARK: - Default wing set
 
 /// The seven default wings seeded at estate provision.
 ///

@@ -1,0 +1,44 @@
+[package]
+name = "synapsekit"
+version = "0.2.0"
+edition = "2021"
+rust-version = "1.75"
+description = "On-device embedding generation and persistence-kit-backed vector storage. EmbeddingProvider trait, FloatSimHash projection, model-tagged vector records per spec I-4."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lib]
+name = "synapsekit"
+path = "src/lib.rs"
+
+# Storage now flows through persistence-kit (any backend), not direct
+# rusqlite. EngramLib and SubstrateLib are still consumed for the
+# Engram type and the FloatSimHash projection. Rusqlite is gone.
+#
+# intellectus-lib: zero-dep telemetry floor. VectorStore emits search and
+# insert metrics via the report! macro, which is a no-op when monitoring is
+# disabled (the default). Off-path cost: one AtomicBool load + branch.
+# Repository-owned dependencies use local package paths.
+[dependencies]
+substrate-ml = { package = "substrate-ml", git = "https://github.com/codedaptive/moot-core", tag = "v1.1.0" }
+substrate-types = { package = "substrate-types", git = "https://github.com/codedaptive/moot-core", tag = "v1.1.0" }
+engram-lib = { package = "engram-lib", git = "https://github.com/codedaptive/moot-core", tag = "v1.1.0" }
+persistence-kit = { package = "persistence-kit", git = "https://github.com/codedaptive/moot-system", tag = "v1.1.0" }
+uuid = { version = "1", features = ["v4"] }
+intellectus-lib = { package = "intellectus-lib", git = "https://github.com/codedaptive/moot-core", tag = "v1.1.0" }
+
+# tempfile is used in ResidentArrayStore tests to create temporary .vec
+# persistence tests (write → mmap-reopen → identical top-k) on a real
+# on-disk file (NOT InMemory)." Real filesystem I/O exercised in tests.
+[dev-dependencies]
+tempfile = "3"
+# serde_json parses the shared cross-port conformance fixture
+# ../Tests/Conformance/hamming_topk_boundary_ties.json in
+# tests/hamming_topk_boundary_ties_tests.rs — the same crate the GeniusLocusKit
+# and LocusKit test-vector loaders use. Test-only; the library has no JSON surface.
+serde_json = "1"
+# substrate-kernel: tests/int8_vec_conformance_tests.rs asserts the shared
+# int8 quantisation fixture ../Tests/Fixtures/encoder/int8_vectors.json against
+# `substrate_kernel::int8_vec`, which is the producer of the int8 span rows this
+# crate stores. Test-only; the library reaches the kernel through substrate-ml.
+substrate-kernel = { package = "substrate-kernel", git = "https://github.com/codedaptive/moot-core", tag = "v1.1.0" }

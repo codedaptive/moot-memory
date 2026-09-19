@@ -2,27 +2,27 @@
 //
 // MiniLM-L6 v2 text embedding provider. Pulls tokenization from
 // the DeterministicTokenizer (the BERT WordPiece tokenizer ships
-// DECISION_EMBEDDING_INFERENCE_SEAM_2026-06-12). Projection uses
+// selectable embedding providers). Projection uses
 // SubstrateML.FloatSimHash
 // with a stable projection seed owned here in CorpusKitProviders so
 // the two providers produce bit-identical engrams for the same
 // pooled float vector.
 //
-// CoreML model loading is the host app's responsibility; this
+// Model loading is the host app's responsibility; this
 // provider takes the loaded MLModel handle and an embedding
 // closure so the kit stays testable without a model bundle.
 //
-// Conforms to VectorKit.EmbeddingProvider (the canonical embedding-
+// Conforms to SynapseKit.EmbeddingProvider (the canonical embedding-
 // provider abstraction). The tokenizer property is public, exposed
-// for injection and testing; tokenization stays out of VectorKit's contract per the
-// kit-graph design (port-maintenance isolation: VectorKit is pure
+// for injection and testing; tokenization stays out of SynapseKit's contract per the
+// kit-graph design (port-maintenance isolation: SynapseKit is pure
 // compute, text/weights/tokenizer live outside it).
 
 import Foundation
 import SubstrateTypes
 import EngramLib
 import CorpusKit
-import VectorKit
+import SynapseKit
 // ─────────────────────────────────────────────────────────────────
 // DO NOT REIMPLEMENT SUBSTRATE MATH.
 //

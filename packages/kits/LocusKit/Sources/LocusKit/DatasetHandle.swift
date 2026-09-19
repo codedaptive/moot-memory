@@ -151,12 +151,22 @@ public struct DatasetHandleContent: Codable, Sendable, Equatable {
 /// Dataset handles carry no vector embedding — there is no content blob
 /// to embed. The sentinel satisfies `DrawerStore.addDrawer`'s non-empty
 /// validation while making the intent explicit at the storage layer.
-/// The VectorKit encode pipeline skips drawers whose embeddingModelID
+/// The SynapseKit encode pipeline skips drawers whose embeddingModelID
 /// does not match a registered model, so no embedding is generated.
 ///
 /// Mirrors the Rust constant `DATASET_HANDLE_EMBEDDING_MODEL_ID` in
 /// `dataset_handle.rs`.
 public let datasetHandleEmbeddingModelID = "dataset-handle"
+
+/// Embedding model ID stamped on all drawers created via the VaultKit
+/// import path (JsonImportBridge, PalaceBridge, DrawerMapping). Drawers
+/// with this ID carry no vector embedding — the import path does not run
+/// the encode pipeline. Single source of truth for all import writers in
+/// both Swift and Rust.
+///
+/// Mirrors the Rust constant `IMPORT_EMBEDDING_MODEL_ID` in
+/// `dataset_handle.rs`.
+public let importEmbeddingModelID = "vaultkit-noembed-v1"
 
 // MARK: - Estate + Dataset handle verbs
 
@@ -272,7 +282,7 @@ public extension Estate {
         )
 
         let now = Date()
-        // Use the caller-supplied wing or the estate default (ADR-016 constant).
+        // Use the caller-supplied wing or the estate default.
         // `defaultWingName` is a module-level public constant in DefaultWings.swift;
         // `defaultWing()` (the same value) is private to EstateVerbs.swift and is
         // not accessible from this extension file.
@@ -286,15 +296,19 @@ public extension Estate {
             displayName: wingName, parentId: root.id, now: now)
         let roomNode = try await nodeStore.createNode(
             displayName: room, parentId: wingNode.id, now: now)
+        // Chest placement (ADR-026, spec § 12): a dataset handle is a drawer
+        // like any other and is placed by its content key.
+        let parentNodeId = try await nodeStore.placementParent(
+            roomId: roomNode.id, content: contentJSON)
 
         let drawer = Drawer(
             content: contentJSON,
-            parentNodeId: roomNode.id.uuidString,
+            parentNodeId: parentNodeId.uuidString,
             addedBy: addedBy,
             filedAt: now,
             eventTime: now,
             // Dataset handles carry no vector embedding. The sentinel
-            // satisfies DrawerStore's non-empty validation; the VectorKit
+            // satisfies DrawerStore's non-empty validation; the SynapseKit
             // encode pipeline skips drawers whose model ID is unregistered.
             embeddingModelID: datasetHandleEmbeddingModelID,
             provenance: provenanceBitmap,
@@ -442,6 +456,21 @@ public extension Estate {
         guard let refreshed = try await store.getDrawer(id: rowID) else {
             throw LocusKitError.drawerNotFound(id: rowID)
         }
+
+        // AND-in the cleared operational bitmap to lower the room/wing
+        // operationalAND aggregate. updateDatasetContent clears the
+        // content-derived bits (19, 27, 28; factsExtracted) on a live (non-tombstoned) drawer;
+        // a room AND that still showed those bits set would misreport the
+        // room's state to any AND-check. Lowering is always safe
+        // (under-approximation). Tombstone/expunge paths need no AND-in —
+        // AND-checks only visit active drawers.
+        let nodeNames = try await store.resolveNodeNames(parentNodeIds: [refreshed.parentNodeId])
+        let resolved = nodeNames[refreshed.parentNodeId] ?? (wing: "", room: "")
+        try await containerFP.andInOperational(
+            wing: resolved.wing, room: resolved.room,
+            operational: refreshed.operationalBitmap,
+            now: now)
+
         return refreshed
     }
 

@@ -121,10 +121,18 @@ impl DatasetHandleContent {
 ///
 /// Dataset handles carry no vector embedding — there is no content blob to
 /// embed. The sentinel satisfies `DrawerStore::add_drawer`'s non-empty
-/// validation while making the intent explicit. The VectorKit encode pipeline
+/// validation while making the intent explicit. The SynapseKit encode pipeline
 /// skips drawers whose model ID does not match a registered model.
 ///
 pub const DATASET_HANDLE_EMBEDDING_MODEL_ID: &str = "dataset-handle";
+
+/// Embedding model ID stamped on all drawers created via the VaultKit
+/// import path (JsonImportBridge, PalaceBridge, DrawerMapping). Drawers
+/// with this ID carry no vector embedding — the import path does not run
+/// the encode pipeline. Single source of truth for all import writers in
+/// both Swift and Rust.
+///
+pub const IMPORT_EMBEDDING_MODEL_ID: &str = "vaultkit-noembed-v1";
 
 // ---------------------------------------------------------------------------
 // Estate extension — dataset handle signature patch (MX-TAB-5)
@@ -169,8 +177,32 @@ impl Estate {
             Column::new(T_DRAWERS, "id"),
             TypedValue::Text(drawer_id.to_string()),
         );
+        // Pre-read the current operationalBitmap so the
+        // has_current_representation bit (cookbook §2.4.1) can be cleared
+        // in the same UPDATE as the five distillation columns (§4 invariant).
+        let current_op: i64 = row_store
+            .query(T_DRAWERS, Some(&pred), &[], Some(1), None)
+            .map_err(|e| LocusKitError::DatabaseUnavailable(e.to_string()))?
+            .first()
+            .and_then(|r| r.get("operationalBitmap"))
+            .and_then(|v| match v {
+                TypedValue::Bitmap(n) => Some(*n),
+                TypedValue::Int(n) => Some(*n),
+                _ => None,
+            })
+            .unwrap_or(0);
+        // Content changed: clear the content-derived bits (19, 27, 28; factsExtracted) so the
+        // span rows are re-encoded, in the same UPDATE that NULLs the
+        // content-derived columns below.
+        let cleared_op = current_op
+            & !crate::drawer_operational::DrawerFeatureFlags::CLEARED_ON_CONTENT_WRITE;
         let mut values = BTreeMap::new();
         values.insert("content".to_string(), TypedValue::Text(content.to_string()));
+        values.insert("operationalBitmap".to_string(), TypedValue::Bitmap(cleared_op));
+        // Content changed in place → the content-derived columns (ssc_facts,
+        // subject trio) describe the OLD content. NULL-on-edit in the same
+        // updateDatasetContent.
+        crate::drawer_store_inmemory::insert_cleared_representation(&mut values);
         let count = row_store
             .update(T_DRAWERS, values, &pred)
             .map_err(|e| LocusKitError::DatabaseUnavailable(e.to_string()))?;
@@ -222,6 +254,35 @@ impl Estate {
             .encode()
             .map_err(LocusKitError::InvalidContent)?;
         self.patch_dataset_handle_content(drawer_id, &new_json)?;
+
+        // Clear path: content changed in place so patch_dataset_handle_content
+        // already cleared bit 19 (HAS_CURRENT_REPRESENTATION) on the drawer row.
+        // AND the post-clear bitmap into the room fingerprint so the distillation
+        // sweep does not falsely skip this room.
+        //
+        // OR is monotone (safe to defer to rebuildAll); AND must be immediate to
+        // preserve the under-approximation invariant — a falsely-present bit 19
+        // in operationalAND would cause the sweep to skip a room that contains
+        // eligible work (cookbook §8.2).
+        //
+        // `and_into_operational` is a no-op when no fingerprint row exists for
+        // the room yet (returns Ok(()) silently), so this is safe to call
+        // unconditionally.
+        let cleared_op = existing.operational_bitmap
+            & !crate::drawer_operational::DrawerFeatureFlags::HAS_CURRENT_REPRESENTATION;
+        let resolved = self.store.resolve_node_names(&[existing.parent_node_id.clone()])?;
+        let (wing, room) = resolved
+            .get(&existing.parent_node_id)
+            .map(|(w, r)| (w.as_str(), r.as_str()))
+            .unwrap_or(("", ""));
+        // Epoch MILLISECONDS — this lands in the container fingerprint's
+        // `updatedAt`, a `TypedValue::Timestamp` (millisecond codec).
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as i64;
+        self.store
+            .and_in_container_fingerprint(wing, room, cleared_op, now_ms)?;
 
         // Read back the drawer so the caller has the current storage state.
         self.store

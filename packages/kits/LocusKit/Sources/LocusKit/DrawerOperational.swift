@@ -27,15 +27,24 @@ import SubstrateLib
 /// what kind of content it is, what feature flags apply, plus the
 /// state-extension and lineage-clustering flags.
 ///
-/// Drawer operational layout (cookbook §2.4 v0.6):
+/// Drawer operational layout (cookbook §2.4 v0.6, schema v19):
 ///
 /// ```
 /// bits 0–5    capture_channel        (contiguous, 6 cases at raw 0…5)
 /// bits 6–11   content_kind           (contiguous, 8 cases at raw 0…7)
-/// bits 12–23  feature_flags          (bitset, 7 named bits 12…18)
+/// bits 12–23  feature_flags          (bitset, 11 named bits 12…23)
 /// bit  24     state_extension flag
 /// bit  25     lineage_clustering flag (NEW in v0.6)
-/// bits 26–63  reserved
+/// bit  26     isAnomalous — low-cohesion outlier flag (§11.18, 2026-08-20)
+/// bit  27     spanIndexed — encoder span rows exist for the current content
+///             (Encoder Rerank Program, 2026-09-05)
+/// bit  28     factsExtracted — fact extraction settled for the current content
+///             under the active recipe (may be zero facts)
+/// bit  29     factsRejected — the active recipe rejected the current content;
+///             settled (bit 28 is set with it) and queryable as the rejected
+///             corpus (ruling 2026-09-16)
+/// bit  30     FREE (1 bit headroom)
+/// bits 31–63  FREE (33 bits headroom)
 /// ```
 ///
 /// F12 cascade (2026-05-27): bumped from v0.35's 4-bit fields to
@@ -89,11 +98,16 @@ public enum ContentKind: Int, Sendable, Codable {
 
 /// Feature flags — non-exclusive set of properties a drawer may carry.
 /// Lives in bits 12–23 of `Drawer.operationalBitmap` (12-bit bitset;
-/// 7 named bits 12…18, bits 19–23 reserved). Per cookbook §2.4.
+/// 11 named bits 12…23). Per cookbook §2.4.
 ///
 /// F12 cascade (2026-05-27): field shifted from v0.35 bits 8–15 to
 /// v0.6 bits 12–23. NEW flags: `isKeystone` (bit 17, cookbook §7.2),
-/// `isLockedZone` (bit 18).
+/// `isLockedZone` (bit 18). 2026-07-28: `hasCurrentRepresentation`
+/// (bit 19, cookbook §2.4.1) assigned. 2026-07-29: Wave-2 vague tier
+/// bits 20–23 assigned per cookbook §2.4.2 — `isVague` (bit 20),
+/// `representedByVague` (bit 21), `vagueLevel` 2-bit sub-field
+/// (bits 22–23, accessed via `BitField.extractField` rather than an
+/// OptionSet member because it is a contiguous integer, not a flag).
 ///
 /// Bitset encoding (one bit per value), so this is an `OptionSet`
 /// rather than an enum. `rawValue` is `Int64` so members compose
@@ -130,6 +144,117 @@ public struct DrawerFeatureFlags: OptionSet, Sendable, Codable {
     /// Privacy-aware bucket; the drawer's contents are gated by an
     /// additional zone-policy check at recall time.
     public static let isLockedZone = DrawerFeatureFlags(rawValue: 1 << 18)
+
+    /// Bit 19 — retained assignment with no writer at schema v19.
+    ///
+    /// It marked "a distilled representation is stored for this row" while
+    /// the distilled columns existed; schema v19 removed those columns and
+    /// distillation is rendered inline at hydration instead, so nothing
+    /// sets this bit any more and every content-clearing path still clears
+    /// it. The position stays assigned because a bit is never reused (a
+    /// populated estate may carry it set on rows written before v19).
+    ///
+    /// Wire value: 1 << 19 = 524288 (0x80000).
+    public static let hasCurrentRepresentation = DrawerFeatureFlags(rawValue: 1 << 19)
+
+    // ── Wave-2 vague tier bits (cookbook §2.4.2, 2026-07-29) ──────────────
+
+    /// Bit 20 — this drawer is a Wave-2 consolidated vague item.
+    ///
+    /// Set iff this drawer was synthesised by `consolidateTransactionally`
+    /// from N ≥ 3 constituent episodic drawers. Clear for every ordinary
+    /// drawer and every constituent (which carries `representedByVague`
+    /// instead).
+    ///
+    /// Invariant: set only by `consolidateTransactionally` / the Rust twin,
+    /// never outside that path. The default recall tier
+    /// (`.recallTier(.currentAndVague)`) includes vague items because
+    /// this bit does NOT imply `representedByVague`.
+    ///
+    /// Wire value: 1 << 20 = 0x100000.
+    public static let isVague = DrawerFeatureFlags(rawValue: 1 << 20)
+
+    /// Bit 21 — this drawer has been absorbed into a vague item.
+    ///
+    /// Set on each constituent when `consolidateTransactionally` runs.
+    /// The default recall tier (`.recallTier(.currentAndVague)`) excludes
+    /// drawers carrying this bit — callers widening to constituents must
+    /// pass `.recallTier(.all)` or `.recallTier(.currentOnly)`.
+    ///
+    /// Clear path (§5.3): when a vague item is expunged, `expungeGated`
+    /// clears this bit on all its constituents in the same transaction.
+    ///
+    /// Wire value: 1 << 21 = 0x200000.
+    public static let representedByVague = DrawerFeatureFlags(rawValue: 1 << 21)
+
+    // Note: bits 22–23 hold the `vague_level` 2-bit integer sub-field.
+    // That sub-field is NOT represented as an OptionSet member because
+    // it is a contiguous integer (0–2), not a flag.  It is accessed via
+    // the `Drawer.vagueLevel` computed property using
+    // `BitField.extractField(operationalBitmap, shift: 22, width: 2)`.
+    // Mask for the entire sub-field: 0xC00000.
+
+    // ── Anomalous flag (§11.18 anomalous-flag recall prefilter, 2026-08-20) ──
+
+    /// Bit 26 — drawer is a low-cohesion outlier in its room, computed by
+    /// the anomaly-flag maintenance sweep in GeniusLocusKit (§11.18).
+    ///
+    /// Set/cleared by `Estate.setAnomalousFlag` during the room-cohesion
+    /// sweep: drawers whose shingle-similarity z-score against room peers
+    /// falls below the anomaly threshold get this bit set; all others are
+    /// cleared. Requires ≥ 3 drawers in the room for z-score stability.
+    ///
+    /// This is a DERIVED signal — the maintenance sweep owns it. Do NOT
+    /// set this flag through belief-state or manual edit paths.
+    ///
+    /// NOTE: bit 26 is above the 12-bit feature-flags region (bits 12–23).
+    /// `hasFeatureFlag(.isAnomalous)` will always return false. Use the
+    /// `Drawer.isAnomalous` computed property to test this bit.
+    ///
+    /// Wire value: 1 << 26 = 67108864 (0x4000000).
+    public static let isAnomalous = DrawerFeatureFlags(rawValue: 1 << 26)
+
+    // ── Span index flag (Encoder Rerank Program, 2026-09-05) ─────────────
+
+    /// Bit 27 — at least one encoder span row exists in `vectors` under the
+    /// ACTIVE encoder model for this row's current `content_hash`.
+    ///
+    /// Set by the span-encode duty (`Estate.setSpanIndexed`) after a
+    /// successful `writeSpanVectors`. Cleared by every content write (the
+    /// same statement that bumps `content_hash`, through
+    /// `clearedOnContentWrite`) and by `EncoderModelStore.activate`, which
+    /// clears it estate-wide so the duty re-encodes under the new model. A
+    /// clear bit IS the duty's work-item predicate (`spanIndexDebtBatch`).
+    ///
+    /// NOTE: bit 27 is above the 12-bit feature-flags region (bits 12–23).
+    /// `hasFeatureFlag(.spanIndexed)` will always return false. Use the
+    /// `Drawer.isSpanIndexed` computed property to test this bit.
+    ///
+    /// Wire value: 1 << 27 = 134217728 (0x8000000).
+    public static let spanIndexed = DrawerFeatureFlags(rawValue: 1 << 27)
+
+    /// Bit 28 — distilled fact extraction has settled for this drawer's
+    /// current content under the active extractor recipe. A settled result
+    /// may contain zero facts. Cleared by content writes and recipe activation.
+    public static let factsExtracted = DrawerFeatureFlags(rawValue: 1 << 28)
+
+    /// Bit 29 — the active recipe rejected this drawer's current content (the
+    /// extractor's output failed source grounding twice, or the request was
+    /// invalid). Always set together with bit 28: a rejection is settled for
+    /// the recipe, and the row is the rejected corpus for analysis. The
+    /// checkpoint row keeps the reason. Cleared with bit 28 by content writes
+    /// and recipe activation. Wire value: 1 << 29 = 536870912 (0x20000000).
+    public static let factsRejected = DrawerFeatureFlags(rawValue: 1 << 29)
+
+    /// The bits every content write clears in the same UPDATE that changes
+    /// `content`: bit 19 (retained, always cleared), bit 27 (the span rows
+    /// describe the previous content), and bits 28 and 29 (the extraction
+    /// outcome described the previous content, so the drawer owes a fresh
+    /// extraction attempt). Applied as `operationalBitmap & ~clearedOnContentWrite`.
+    public static let clearedOnContentWrite: Int64 =
+        hasCurrentRepresentation.rawValue | spanIndexed.rawValue
+        | factsExtracted.rawValue | factsRejected.rawValue
+
 }
 
 // MARK: - Drawer accessors
@@ -173,6 +298,55 @@ public extension Drawer {
         featureFlags.contains(flag)
     }
 
+    /// True when bit 19 of `operationalBitmap` is set. No writer sets the
+    /// bit at schema v19 (see `DrawerFeatureFlags.hasCurrentRepresentation`);
+    /// rows written before v19 may still carry it.
+    var hasCurrentRepresentation: Bool {
+        // Cookbook §2.4.1: has_current_representation at bit 19.
+        featureFlags.contains(.hasCurrentRepresentation)
+    }
+
+    // ── Wave-2 vague tier accessors (cookbook §2.4.2) ─────────────────────
+
+    /// True when bit 20 of `operationalBitmap` is set, indicating this
+    /// drawer is a Wave-2 consolidated vague item (cookbook §2.4.2).
+    ///
+    /// Vague items are returned by the default recall tier
+    /// (`.recallTier(.currentAndVague)`) alongside ordinary drawers.
+    /// Use `vagueRecall` to retrieve their constituents.
+    var isVague: Bool {
+        // Cookbook §2.4.2: is_vague at bit 20.
+        featureFlags.contains(.isVague)
+    }
+
+    /// True when bit 21 of `operationalBitmap` is set, indicating this
+    /// drawer has been absorbed into a vague item (cookbook §2.4.2).
+    ///
+    /// Drawers with this flag are excluded from the default recall tier
+    /// (`.recallTier(.currentAndVague)`). They are reachable via the
+    /// `vague_recall` two-hop verb or by passing `.recallTier(.all)`.
+    var representedByVague: Bool {
+        // Cookbook §2.4.2: represented_by_vague at bit 21.
+        featureFlags.contains(.representedByVague)
+    }
+
+    /// The nesting depth of this drawer in the vague hierarchy,
+    /// decoded from bits 22–23 of `operationalBitmap` (cookbook §2.4.2).
+    ///
+    /// - `0` — not a vague item (ordinary episodic drawer, or clear).
+    /// - `1` — first-level vague item; constituents are ordinary drawers.
+    /// - `2` — second-level vague item; at least one constituent is itself
+    ///   a vague item. The spec caps depth at 2 — level-3 consolidation
+    ///   is rejected.
+    ///
+    /// Wire: mask 0xC00000, shift 22, width 2. Value `0b11` (3) is
+    /// reserved and treated as level 2 at read time.
+    var vagueLevel: UInt8 {
+        // Cookbook §2.4.2: vague_level at bits 22–23 (2-bit sub-field).
+        let raw = UInt8(BitField.extractField(operationalBitmap, shift: 22, width: 2))
+        return min(raw, 2)  // cap at 2: value 3 is reserved, treat as 2
+    }
+
     /// True when bit 24 of `operationalBitmap` is set, indicating the
     /// adjective state field has overflowed its 6-bit allotment per
     /// cookbook §2.9 (state-extension growth budget). The flag is
@@ -191,4 +365,44 @@ public extension Drawer {
         // Cookbook §2.4 bit 25: lineage_clustering flag.
         BitField.extractFlag(operationalBitmap, bit: 25)
     }
+
+    // ── Anomalous flag (bit 26, §11.18 anomalous-flag recall prefilter) ───────
+
+    /// True when bit 26 of `operationalBitmap` is set, indicating this
+    /// drawer is a low-cohesion outlier in its room (cookbook §2.4, §11.18).
+    ///
+    /// Computed and maintained by GeniusLocusKit's anomaly-flag sweep:
+    /// the sweep scores each drawer's mean shingle-similarity to its room
+    /// peers, computes z-scores, and sets this flag on negative-z-score
+    /// outliers. Rooms with fewer than 3 drawers are skipped.
+    ///
+    /// Callers filtering on anomaly status should use this accessor
+    /// rather than `featureFlags.contains(.isAnomalous)` — bit 26 is
+    /// above the 12-bit feature-flags region (bits 12–23) and will not
+    /// appear in the `featureFlags` OptionSet.
+    ///
+    /// `Drawer::is_anomalous()`.
+    var isAnomalous: Bool {
+        // Cookbook §2.4 bit 26: anomalous flag (§11.18). Reads the raw
+        // bitmap directly because bit 26 is outside the featureFlags region.
+        operationalBitmap & DrawerFeatureFlags.isAnomalous.rawValue != 0
+    }
+
+    /// True when bit 27 of `operationalBitmap` is set: encoder span rows
+    /// exist under the active model for this row's current content. Reads
+    /// the raw bitmap because bit 27 is outside the `featureFlags` region.
+    var isSpanIndexed: Bool {
+        operationalBitmap & DrawerFeatureFlags.spanIndexed.rawValue != 0
+    }
+
+    /// True when bit 28 is set for the current content and active extractor.
+    /// Bit 29: the active recipe rejected the current content (settled).
+    var areFactsRejected: Bool {
+        operationalBitmap & DrawerFeatureFlags.factsRejected.rawValue != 0
+    }
+
+    var areFactsExtracted: Bool {
+        operationalBitmap & DrawerFeatureFlags.factsExtracted.rawValue != 0
+    }
+
 }

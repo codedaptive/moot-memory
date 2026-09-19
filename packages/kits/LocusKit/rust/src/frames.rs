@@ -117,11 +117,28 @@ pub struct CaptureFrame {
     /// privacy-preserving default. Supply `Public` to birth a drawer
     /// that is immediately visible to `Filter::Exportable` recall
     pub exportability: AdjectiveExportability,
-    /// Wing to file the drawer into (ADR-016). `None` falls through to
+    /// Wing to file the drawer into. `None` falls through to
     /// `DEFAULT_WING_NAME` ("Agentic Memory") in `estate_verbs.rs`,
     /// keeping all existing callers byte-identical. Supply `Some(name)`
     /// to route a drawer into a specific wing at capture time.
     pub wing: Option<String>,
+
+    /// One-sentence AI-facing subject for the progressive-recall dense
+    /// row (SPEC § 14). Optional at the frame level: intake/import paths
+    /// deliberately leave it `None` so the row is born as subject debt
+    /// (B-21); the ARIA `moot_file_memory` boundary REQUIRES it. When
+    /// present, the capture verb writes the trio at insert with pipeline
+    /// version `ai-v1` and `subject_at = now`, enforcing the 120-char
+    /// `CaptureFrame.subject: String?`.
+    pub subject: Option<String>,
+    /// Per-record capture timestamp in epoch milliseconds (schema v1.2
+    /// import seam). When `Some`, `capture_batch` uses this as the
+    /// ingest clock for the resulting drawer (`filed_at`) and derives the
+    /// HLC physical time from it, enabling spread-capture benchmark
+    /// estates where distinct records simulate filing at distinct instants.
+    /// `None` → `capture_batch`'s `now` parameter (byte-identical
+    /// `CaptureFrame.captureDate: Date?`.
+    pub capture_date: Option<i64>,
 }
 
 impl CaptureFrame {
@@ -158,9 +175,16 @@ impl CaptureFrame {
             // Use AdjectiveExportability::Public to produce a born-public
             // drawer, or correctExportability post-capture.
             exportability: AdjectiveExportability::Private,
-            // ADR-016: default None → estate_verbs falls through to
+            // default None → estate_verbs falls through to
             // DEFAULT_WING_NAME, keeping existing callers byte-identical.
             wing: None,
+            // default None → born as subject debt (B-21); the ARIA
+            // file_memory boundary supplies a real subject.
+            subject: None,
+            // default None → capture_batch wall-clock now is used for
+            // filed_at, preserving byte-identical behavior for all existing
+            // callers. Import paths set this from the record's capture_date.
+            capture_date: None,
         }
     }
 }
@@ -290,6 +314,15 @@ pub enum MutationKind {
     /// only path to mark a drawer public after capture, completing the
     /// `MutationKind.correctExportability`.
     CorrectExportability(AdjectiveExportability),
+    /// Set (or replace) the row's subject line — the backfill/correction
+    /// write path for the progressive-recall dense row (SPEC § 14). The
+    /// payload is the subject text itself (1–120 chars, AI-facing
+    /// register); `Estate::mutate` routes it to
+    /// `set_subject_representation` with pipeline version
+    /// `SUBJECT_PIPELINE_AI_V1`. Unlike the state mutations above this
+    /// touches no bitmap — it writes only the subject trio. Mirrors
+    /// Swift `MutationKind.setSubject(String)`.
+    SetSubject(String),
 }
 
 // MARK: - LearnFrame

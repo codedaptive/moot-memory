@@ -60,7 +60,7 @@ import SubstrateLib
 ///   `ProposalOperational.swift` for the five enums and the computed
 ///   accessors.
 /// - `provenanceBitmap` — source type, confirmation, confidence,
-///   channel, sensitivity per `Q1_DECISION_PROVENANCE_BITMAP.md`.
+///   channel, sensitivity per `the packed provenance layout`.
 ///
 /// All three bitmaps default to `0` so callers constructing a bare
 /// proposal get the safe baseline (kind `.newTunnel`, target `.drawer`,
@@ -118,7 +118,7 @@ public struct Proposal: Equatable, Codable, Sendable {
     /// generated-by `.dreamingDaemon`, confidence `.null`).
     public let operationalBitmap: Int64
 
-    /// Provenance bitmap per `Q1_DECISION_PROVENANCE_BITMAP.md`.
+    /// Provenance bitmap per `the packed provenance layout`.
     /// Defaults to `0` (all axes unknown / sensitivity normal).
     public let provenanceBitmap: Int64
 
@@ -165,5 +165,20 @@ public extension Proposal {
     var state: State {
         // Cookbook §2.3: state at bits 0–5.
         State(rawValue: Int(BitField.extractField(adjectiveBitmap, shift: 0, width: 6))) ?? .active
+    }
+
+    /// Decode bits 6–11 of `adjectiveBitmap` as an `AdjectiveSensitivity`
+    /// (6-bit scale-gapped field, cookbook §2.3). Returns `.normal` for
+    /// unrecognised raw values — the fail-closed default matching the
+    /// estate's default access posture.
+    ///
+    /// Stamped by `EstateVerbs.propose` from the target drawer's tier
+    /// (§D.2 sensitivity inheritance). Mirrors `Drawer.adjectiveSensitivity`
+    /// and `Tunnel.adjectiveSensitivity` — the same adjective bitmap layout
+    /// is shared across all three nouns.
+    var adjectiveSensitivity: AdjectiveSensitivity {
+        // Cookbook §2.3: sensitivity at bits 6–11.
+        AdjectiveSensitivity(
+            rawValue: Int(BitField.extractField(adjectiveBitmap, shift: 6, width: 6))) ?? .normal
     }
 }

@@ -104,13 +104,29 @@ public struct CaptureFrame: Sendable {
     /// that is immediately visible to `filter:exportable` recall
     /// (DEBT-1 write-side fix).
     public var exportability: AdjectiveExportability
-    /// Wing to file the drawer into (ADR-016). When `nil` the capture
+    /// Wing to file the drawer into. When `nil` the capture
     /// verb uses `defaultWing()` — "Agentic Memory" — preserving
     /// byte-identical behaviour for all existing callers. Supply a
     /// non-nil value to route a drawer into a specific wing at capture
     /// time (e.g. "User Canon", "Personal") without a post-capture
     /// this field through from the ARIA surface.
     public var wing: String?
+    /// One-sentence AI-facing subject for the progressive-recall dense
+    /// row (SPEC § 14). Optional at the frame level: intake/import paths
+    /// deliberately leave it nil so the row is born as subject debt
+    /// (B-21); the ARIA `moot_file_memory` boundary REQUIRES it. When
+    /// present, the capture verb writes the trio at insert with pipeline
+    /// version `ai-v1` and `subject_at = now`, enforcing the 120-char
+    /// contract (B-18) before the row exists.
+    public var subject: String?
+    /// Per-record capture timestamp (schema v1.2 import seam). When
+    /// non-nil, `captureBatch` uses this as the ingest clock for the
+    /// resulting drawer (`filedAt`) and derives the capture HLC
+    /// physical time from it, enabling spread-capture benchmark
+    /// estates where distinct records simulate filing at distinct
+    /// instants. Absent (nil) → the batch-level `now` is used,
+    /// preserving byte-identical legacy behavior for all existing callers.
+    public var captureDate: Date?
 
     public init(
         content: String,
@@ -130,7 +146,9 @@ public struct CaptureFrame: Sendable {
         eventTime: Date? = nil,
         featureFlags: DrawerFeatureFlags = [],
         exportability: AdjectiveExportability = .private_,
-        wing: String? = nil
+        wing: String? = nil,
+        subject: String? = nil,
+        captureDate: Date? = nil
     ) {
         self.content = content
         self.channel = channel
@@ -150,6 +168,8 @@ public struct CaptureFrame: Sendable {
         self.featureFlags = featureFlags
         self.exportability = exportability
         self.wing = wing
+        self.subject = subject
+        self.captureDate = captureDate
     }
 }
 
@@ -332,6 +352,14 @@ public enum MutationKind: Sendable {
     /// only path to mark a drawer public after capture, completing the
     /// exportability write side (DEBT-1).
     case correctExportability(AdjectiveExportability)
+    /// Set (or replace) the row's subject line — the backfill/correction
+    /// write path for the progressive-recall dense row (SPEC § 14). The
+    /// payload is the subject text itself (1–120 chars, AI-facing
+    /// register); `Estate.mutate` routes it to
+    /// `setSubjectRepresentation` with pipeline version
+    /// `DrawerStore.subjectPipelineAIV1`. Unlike the state mutations
+    /// above this touches no bitmap — it writes only the subject trio.
+    case setSubject(String)
 }
 
 // MARK: - LearnFrame
@@ -477,10 +505,10 @@ public enum HydrationLevel: Sendable {
 /// Result ordering for recall. Per spec § 7.8.3.
 ///
 /// Relevance ordering (`byRelevanceDesc`) is not present on this enum.
-/// Relevance requires the vector index from VectorKit; LocusKit is a
+/// Relevance requires the vector index from SynapseKit; LocusKit is a
 /// bitmap-filter engine with no scoring signal. Callers that need
 /// relevance-ranked results must go through GLK RecallDirector's scored
-/// lane (NeuronKit/HybridRecall), which composes VectorKit on top of
+/// lane (NeuronKit/HybridRecall), which composes SynapseKit on top of
 /// LocusKit. Exposing a relevance case here produced input-order results
 /// advertised as relevance-ordered — an honest API must either implement
 /// the behaviour or remove the case. It was removed.

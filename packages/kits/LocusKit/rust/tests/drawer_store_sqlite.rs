@@ -24,8 +24,12 @@
 use locus_kit::adjectives::{AdjectiveExportability, AdjectiveSensitivity, State, Trust};
 use locus_kit::diary_entry::DiaryEntry;
 use locus_kit::drawer::Drawer;
+use locus_kit::drawer_operational::CaptureChannel;
 use locus_kit::drawer_store::DrawerStore;
 use locus_kit::drawer_store_sqlite::SqliteDrawerStore;
+use locus_kit::estate::Estate;
+use locus_kit::estate_types::{LatticeAnchor, OwnerCredentials};
+use locus_kit::frames::CaptureFrame;
 use locus_kit::error::LocusKitError;
 use locus_kit::kg_fact::KGFact;
 use locus_kit::manifest::ManifestKey;
@@ -225,7 +229,7 @@ fn add_drawer_then_get_round_trips() {
     store.add_drawer(&d, NOW).unwrap();
     let back = store.get_drawer(&tid("d1")).unwrap().unwrap();
     assert_eq!(back.content, "hello");
-    // ADR-017: wing/room resolved from node tree, not stored on Drawer.
+    // wing/room resolved from node tree, not stored on Drawer.
     let names = store.resolve_node_names(&[back.parent_node_id.clone()]).unwrap();
     let (wing, room) = names.get(&back.parent_node_id).expect("node must resolve");
     assert_eq!(wing, "w");
@@ -447,6 +451,11 @@ fn mutate_operational_persists() {
         .get_drawer("11111111-1111-4111-8111-111111111111")
         .unwrap()
         .unwrap();
+    // sample_drawer has operational_bitmap = 0; drawer_values no longer ORs in
+    // bit 27 at persist time. After mutate_operational(0x100), the gate writes
+    // the declared slots from 0x100 onto the prior (0), yielding 0x100 exactly.
+    // Bits 27-30 are now declared vocabulary slots and their value (0) is
+    // preserved from the prior through the mutation — no masking required.
     assert_eq!(back.operational_bitmap, 0x100);
 }
 
@@ -469,6 +478,7 @@ fn expunge_gated_tombstones_zeros_content_sets_bit_26() {
             Some("GDPR"),
             NOW + 500,
             true,
+            AdjectiveSensitivity::Secret,
         )
         .unwrap();
     let after = store
@@ -482,7 +492,7 @@ fn expunge_gated_tombstones_zeros_content_sets_bit_26() {
     assert_ne!(after.adjective_bitmap & (1 << 26), 0);
 }
 
-/// ADR-017 §17 conformance: create D1, supersede with D2 (same
+/// node-tree integrity conformance: create, supersede with  (same
 /// lineage_id), expunge D2, verify D1 content is empty.
 #[test]
 fn lineage_wide_expunge_conformance_predecessor_content_zeroed() {
@@ -523,6 +533,7 @@ fn lineage_wide_expunge_conformance_predecessor_content_zeroed() {
             Some("lineage conformance"),
             NOW + 200,
             true,
+            AdjectiveSensitivity::Secret,
         )
         .unwrap();
 
@@ -548,8 +559,273 @@ fn lineage_wide_expunge_conformance_predecessor_content_zeroed() {
     );
     assert_eq!(
         pred_after.content, "",
-        "predecessor content must be empty after lineage-wide expunge (ADR-017 §17)"
+        "predecessor content must be empty after lineage-wide expunge"
     );
+}
+
+/// Gate-reject conformance (MXE-EZ): when a lineage sibling's state machine
+/// forbids the tombstone transition (S-3: Accepted → Tombstoned is
+/// forbidden), that sibling is left byte-identical — content verbatim,
+/// representation columns intact, state unchanged. A refused gate is a
+/// refusal, not a partial apply. Mirrors the Swift
+/// `DrawerStore.expungeGated` gate-reject branch.
+///
+/// Scenario:
+///   D1 — Trust=Canonical, promoted to Accepted. Representation columns
+///        populated to confirm they SURVIVE the refusal untouched.
+///   D2 — Active, same lineage. D1 is Accepted (g_state_cluster = 3 which
+///        is NOT < 3), so find_active_predecessor does not find it — D1 is
+///        NOT superseded when D2 is added.
+///   expunge_gated(D2) → D2 tombstoned; sibling loop processes D1 → gate
+///        rejects (S-3) → D1 is preserved verbatim.
+#[test]
+fn expunge_gate_rejected_sibling_left_byte_identical() {
+    let db = TempDb::new();
+    let store = open_sqlite(db.path());
+    let lineage = Uuid::new_v4();
+
+    // D1: Trust=Canonical (bits 18-23) so S-1 allows promote to Accepted.
+    // Content-derived columns populated so their survival through the
+    // gate refusal can be verified byte-identical below.
+    let mut d1 = sample_drawer("d1-gate-reject-accepted", "w", "r", "accepted-sibling-content");
+    d1.lineage_id = lineage;
+    d1.adjective_bitmap = Trust::Canonical.raw_value() << 18;
+    d1.ssc_facts = Some("kind: note, entity: sibling".to_string());
+    d1.subject = Some("Accepted sibling".to_string());
+    d1.subject_pipeline_version = Some("p1".to_string());
+    d1.subject_at = Some(NOW);
+    store.add_drawer(&d1, NOW).unwrap();
+    // Promote D1: Active → Accepted. Trust=Canonical satisfies S-1.
+    store
+        .mutate_state(
+            &d1.id,
+            State::Accepted,
+            RowVerb::Promote,
+            "alice",
+            None,
+            NOW + 100,
+        )
+        .unwrap();
+
+    // D2: Active state, same lineage.
+    // D1 is Accepted (g_state_cluster = 3, NOT < 3) so find_active_predecessor
+    // does not find D1 — D1 is NOT superseded.
+    let mut d2 = sample_drawer("d2-gate-reject-head", "w", "r", "head-content");
+    d2.lineage_id = lineage;
+    store.add_drawer(&d2, NOW + 200).unwrap();
+
+    // Confirm D1 is still Accepted (not superseded by the D2 add).
+    let d1_mid = store.get_drawer(&d1.id).unwrap().unwrap();
+    assert_eq!(
+        d1_mid.adjective_bitmap & 0x3F,
+        State::Accepted.raw_value(),
+        "D1 must remain Accepted after D2 is added (Accepted is not an active predecessor)"
+    );
+
+    // Capture D1's full pre-expunge shape for byte-identity comparison.
+    let d1_before = store.get_drawer(&d1.id).unwrap().unwrap();
+
+    // Expunge D2. The sibling loop processes D1. The gate rejects
+    // Accepted → Tombstoned (S-3). The refusal must leave D1
+    // byte-identical: no content write, no state write, no
+    // representation clear.
+    store
+        .expunge_gated(&d2.id, "test", None, NOW + 300, true, AdjectiveSensitivity::Secret)
+        .unwrap();
+
+    // D2 itself is scrubbed and tombstoned as before.
+    let d2_after = store.get_drawer(&d2.id).unwrap().unwrap();
+    assert_eq!(
+        d2_after.adjective_bitmap & 0x3F,
+        State::Tombstoned.raw_value(),
+        "the expunge target itself must still be tombstoned"
+    );
+    assert_eq!(d2_after.content, "");
+
+    let d1_after = store.get_drawer(&d1.id).unwrap().unwrap();
+    // State unchanged — the gate rejected the transition.
+    assert_eq!(
+        d1_after.adjective_bitmap & 0x3F,
+        State::Accepted.raw_value(),
+        "D1 state must remain Accepted after gate refusal"
+    );
+    // Content survives verbatim. This also proves D1 was NOT recorded
+    // in the erasure ledger: the read-time ErasureOverlay nulls content
+    // for any ledgered id, so a ledger record alone would fail this.
+    assert_eq!(
+        d1_after.content, "accepted-sibling-content",
+        "gate-refused sibling content must survive verbatim"
+    );
+    // Bitmaps unchanged.
+    assert_eq!(
+        d1_after.adjective_bitmap, d1_before.adjective_bitmap,
+        "adjective bitmap must be untouched on refusal"
+    );
+    assert_eq!(
+        d1_after.operational_bitmap, d1_before.operational_bitmap,
+        "operational bitmap must be untouched on refusal"
+    );
+    // Content-derived columns intact.
+    assert_eq!(
+        d1_after.ssc_facts.as_deref(),
+        Some("kind: note, entity: sibling"),
+        "ssc_facts must survive the refusal"
+    );
+    assert_eq!(
+        d1_after.subject.as_deref(),
+        Some("Accepted sibling"),
+        "subject must survive the refusal"
+    );
+    assert_eq!(
+        d1_after.subject_pipeline_version.as_deref(),
+        Some("p1"),
+        "subject_pipeline_version must survive the refusal"
+    );
+    assert_eq!(d1_after.subject_at, Some(NOW), "subject_at must survive the refusal");
+    assert!(
+        d1_after.tombstoned_at.is_none(),
+        "refused sibling must not be tombstone-stamped"
+    );
+}
+
+/// The caller can tell the expunge was partial: the outcome carries the
+/// refused sibling ids in walk order. Twin of Swift
+/// `expungeOutcomeReportsRefusedSiblings`.
+#[test]
+fn expunge_outcome_reports_refused_siblings() {
+    let db = TempDb::new();
+    let store = open_sqlite(db.path());
+    let lineage = Uuid::new_v4();
+
+    let mut d1 = sample_drawer("d1-outcome-accepted", "w", "r", "accepted-content");
+    d1.lineage_id = lineage;
+    d1.adjective_bitmap = Trust::Canonical.raw_value() << 18;
+    store.add_drawer(&d1, NOW).unwrap();
+    store
+        .mutate_state(&d1.id, State::Accepted, RowVerb::Promote, "alice", None, NOW + 100)
+        .unwrap();
+
+    let mut d2 = sample_drawer("d2-outcome-head", "w", "r", "head-content");
+    d2.lineage_id = lineage;
+    store.add_drawer(&d2, NOW + 200).unwrap();
+
+    let outcome = store
+        .expunge_gated(&d2.id, "test", None, NOW + 300, true, AdjectiveSensitivity::Secret)
+        .unwrap();
+    assert_eq!(
+        outcome.refused_sibling_ids,
+        vec![d1.id.clone()],
+        "the refused accepted sibling must be reported to the caller"
+    );
+}
+
+/// A lineage with no accepted members: every member is scrubbed and
+/// tombstoned, and the outcome reports zero refusals. Twin of Swift
+/// `expungeOutcomeEmptyForCleanLineage`.
+#[test]
+fn expunge_outcome_empty_for_clean_lineage() {
+    let db = TempDb::new();
+    let store = open_sqlite(db.path());
+    let lineage = Uuid::new_v4();
+
+    let mut d1 = sample_drawer("d1-clean-predecessor", "w", "r", "predecessor-content");
+    d1.lineage_id = lineage;
+    store.add_drawer(&d1, NOW).unwrap();
+    let mut d2 = sample_drawer("d2-clean-head", "w", "r", "head-content");
+    d2.lineage_id = lineage;
+    store.add_drawer(&d2, NOW + 100).unwrap();
+
+    let outcome = store
+        .expunge_gated(&d2.id, "test", None, NOW + 200, true, AdjectiveSensitivity::Secret)
+        .unwrap();
+    assert!(
+        outcome.refused_sibling_ids.is_empty(),
+        "no refusals in a lineage without accepted members"
+    );
+
+    // Gate-admitted members are still scrubbed and tombstoned as before.
+    let d1_after = store.get_drawer(&d1.id).unwrap().unwrap();
+    assert_eq!(d1_after.adjective_bitmap & 0x3F, State::Tombstoned.raw_value());
+    assert_eq!(d1_after.content, "");
+    let d2_after = store.get_drawer(&d2.id).unwrap().unwrap();
+    assert_eq!(d2_after.adjective_bitmap & 0x3F, State::Tombstoned.raw_value());
+    assert_eq!(d2_after.content, "");
+}
+
+/// lineage membership is selected solely by matching lineageID, and a
+/// capture accepts a caller-supplied lineage id (VaultKit maps a vault
+/// note's frontmatter `moot_id` straight into `CaptureFrame.lineage_id` —
+/// finding de1284c73). An attacker can therefore create their own row
+/// inside a protected accepted row's lineage and then expunge it, walking
+/// the shared lineage. The accepted row must survive byte-identical.
+/// Twin of Swift `attackerLineageJoinCannotScrubAcceptedRow`.
+#[test]
+fn attacker_lineage_join_cannot_scrub_accepted_row() {
+    let db = TempDb::new();
+    let store = Arc::new(open_sqlite(db.path()));
+    let estate = Estate::create(store.clone(), OwnerCredentials::new("owner"), None).unwrap();
+    let lineage = Uuid::new_v4();
+
+    // The protected row: added and promoted to accepted legitimately
+    // (trust=canonical at bits 18-23 satisfies S-1).
+    let mut protected = sample_drawer(
+        "protected-accepted-row",
+        "w",
+        "r",
+        "protected-audit-grade-content",
+    );
+    protected.lineage_id = lineage;
+    protected.adjective_bitmap = Trust::Canonical.raw_value() << 18;
+    store.add_drawer(&protected, NOW).unwrap();
+    store
+        .mutate_state(
+            &protected.id,
+            State::Accepted,
+            RowVerb::Promote,
+            "owner",
+            None,
+            NOW + 100,
+        )
+        .unwrap();
+    let before = store.get_drawer(&protected.id).unwrap().unwrap();
+    assert_eq!(before.adjective_bitmap & 0x3F, State::Accepted.raw_value());
+
+    // The attacker's row: an ordinary capture that names the protected
+    // row's lineage id — the moot_id path.
+    let mut frame = CaptureFrame::new(
+        "attacker-controlled note",
+        CaptureChannel::Typed,
+        "test-room",
+        LatticeAnchor::udc("004"),
+        "attacker",
+        "test-v1",
+    );
+    frame.lineage_id = Some(lineage);
+    let attacker_row = estate.capture(frame, NOW + 200).unwrap();
+
+    // Expunging the attacker's own row walks the shared lineage.
+    estate
+        .expunge(&attacker_row.id, "attacker-initiated expunge", true, NOW + 300, true, AdjectiveSensitivity::Secret)
+        .unwrap();
+
+    // The attacker's row is gone…
+    let attacker_after = store.get_drawer(&attacker_row.id).unwrap().unwrap();
+    assert_eq!(
+        attacker_after.adjective_bitmap & 0x3F,
+        State::Tombstoned.raw_value()
+    );
+    assert_eq!(attacker_after.content, "");
+
+    // …and the protected accepted row is byte-identical.
+    let after = store.get_drawer(&protected.id).unwrap().unwrap();
+    assert_eq!(
+        after.content, "protected-audit-grade-content",
+        "the protected accepted row must survive an attacker-initiated lineage expunge"
+    );
+    assert_eq!(after.adjective_bitmap & 0x3F, State::Accepted.raw_value());
+    assert_eq!(after.adjective_bitmap, before.adjective_bitmap);
+    assert_eq!(after.operational_bitmap, before.operational_bitmap);
+    assert!(after.tombstoned_at.is_none());
 }
 
 // ---------------------------------------------------------------------------
@@ -993,7 +1269,7 @@ fn drawer_survives_drop_and_reopen() {
     let store2 = open_sqlite(db.path());
     let back = store2.get_drawer(&tid("d1")).unwrap().unwrap();
     assert_eq!(back.content, "hello world");
-    // ADR-017: wing/room resolved from node tree, not stored on Drawer.
+    // wing/room resolved from node tree, not stored on Drawer.
     let names = store2.resolve_node_names(&[back.parent_node_id.clone()]).unwrap();
     let (wing, room) = names.get(&back.parent_node_id).expect("node must resolve after reopen");
     assert_eq!(wing, "w");
@@ -1056,7 +1332,10 @@ fn bitmap_mutation_survives_reopen() {
         .get_drawer("11111111-1111-4111-8111-111111111111")
         .unwrap()
         .unwrap();
-    // The operational bitmap written before the drop must survive.
+    // Bits 27-30 are now declared vocabulary slots; drawer_values no longer
+    // ORs in bit 27 at persist time. sample_drawer starts with operational = 0.
+    // mutate_operational(valid_op_bitmap) writes all declared slots from
+    // valid_op_bitmap onto the prior (0), yielding valid_op_bitmap exactly.
     assert_eq!(back.operational_bitmap, valid_op_bitmap);
 }
 
@@ -1228,7 +1507,7 @@ fn finding3_sqlite_all_kg_facts_including_retired_sees_retired_facts() {
         NOW,
     );
     store.add_kg_fact(&f).unwrap();
-    store.withdraw_kg_fact(&tid("f2"), NOW + 1).unwrap();
+    store.withdraw_kg_fact(&tid("f2"), "test-actor", None, NOW + 1).unwrap();
 
     // Active-only scan must not include the retired fact.
     let active = store.all_kg_facts().unwrap();
@@ -1266,7 +1545,7 @@ fn finding3_sqlite_all_kg_facts_including_retired_survives_reopen() {
         );
         store.add_kg_fact(&f_active).unwrap();
         store.add_kg_fact(&f_retired).unwrap();
-        store.withdraw_kg_fact(&tid("fr"), NOW + 2).unwrap();
+        store.withdraw_kg_fact(&tid("fr"), "test-actor", None, NOW + 2).unwrap();
         // Drop store — flushes WAL-mode SQLite.
     }
     // Reopen from same path.
@@ -1422,12 +1701,12 @@ fn tombstoned_rows_without_expunge_audit_sql_join_returns_only_orphans() {
 
     // Expunge A with audit sealed (normal expunge path — not an orphan).
     store
-        .expunge_gated(id_a, "alice", None, NOW + 10, true)
+        .expunge_gated(id_a, "alice", None, NOW + 10, true, AdjectiveSensitivity::Secret)
         .unwrap();
 
     // Expunge B with audit NOT sealed (crash-window simulation — is an orphan).
     store
-        .expunge_gated(id_b, "alice", None, NOW + 20, false)
+        .expunge_gated(id_b, "alice", None, NOW + 20, false, AdjectiveSensitivity::Secret)
         .unwrap();
 
     // tombstoned_rows_without_expunge_audit must return exactly [B].
@@ -1489,8 +1768,8 @@ fn tombstoned_rows_without_expunge_audit_all_sealed_returns_empty() {
     store.add_drawer(&sample_drawer(id_y, "w", "k", "cy"), NOW).unwrap();
 
     // Both expunged with audit sealed — neither is an orphan.
-    store.expunge_gated(id_x, "alice", None, NOW + 1, true).unwrap();
-    store.expunge_gated(id_y, "alice", None, NOW + 2, true).unwrap();
+    store.expunge_gated(id_x, "alice", None, NOW + 1, true, AdjectiveSensitivity::Secret).unwrap();
+    store.expunge_gated(id_y, "alice", None, NOW + 2, true, AdjectiveSensitivity::Secret).unwrap();
 
     let orphans = store
         .tombstoned_rows_without_expunge_audit()

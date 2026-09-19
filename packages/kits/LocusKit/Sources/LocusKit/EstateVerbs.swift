@@ -1,5 +1,7 @@
+import EngramLib
 import Foundation
 import IntellectusLib
+import PersistenceKit
 import SubstrateML
 import SubstrateKernel
 // ─────────────────────────────────────────────────────────────────
@@ -16,6 +18,18 @@ import SubstrateKernel
 // ─────────────────────────────────────────────────────────────────
 import SubstrateLib
 import SubstrateTypes
+
+/// One chest of a room, as `Estate.chests(in:room:)` reports it: the chest
+/// node, the low placement key its name encodes, and its live drawer count.
+/// Never persisted; a chest's name is its only stored fact (spec § 12).
+public struct ChestRange: Sendable, Equatable {
+    public let chestNodeId: String
+    public let lowKey: MortonKey
+    public let count: Int
+    public init(chestNodeId: String, lowKey: MortonKey, count: Int) {
+        self.chestNodeId = chestNodeId; self.lowKey = lowKey; self.count = count
+    }
+}
 
 /// Estate verbs — `capture`, `recall`, `mutate`, `withdraw`,
 /// `expunge`, `reanchor`, `learn`, `propose`, `associate`.
@@ -84,6 +98,18 @@ public extension Estate {
         guard !frame.embeddingModelID.isEmpty else {
             throw LocusKitError.invalidContent("embeddingModelID must not be empty")
         }
+        // Subject length contract (SPEC B-18) checked at the frame boundary
+        // so the error surfaces before any row exists. Empty-string subjects
+        // are rejected the same way — a caller that has no subject passes nil
+        // (subject debt, B-21), never "".
+        if let subject = frame.subject {
+            guard !subject.isEmpty, subject.count <= DrawerStore.subjectLengthContract else {
+                throw LocusKitError.invalidContent(
+                    "subject must be 1–\(DrawerStore.subjectLengthContract) characters "
+                    + "(got \(subject.count)); omit it entirely to file as subject debt"
+                )
+            }
+        }
 
         // Operational bitmap assembly:
         //   bits 0–5   capture_channel (contiguous raw 0…5)
@@ -150,7 +176,7 @@ public extension Estate {
         )
 
         let now = Date()
-        // ADR-017 §7: resolve wing/room display names to node IDs via
+        // resolve wing/room display names to node IDs via
         // NodeStore's create-on-demand resolution. The root must exist
         // (seeded at provision time); wing and room nodes are created
         // if absent, returned if already present.
@@ -164,10 +190,14 @@ public extension Estate {
             displayName: wingName, parentId: root.id, now: now)
         let roomNode = try await nodeStore.createNode(
             displayName: roomName, parentId: wingNode.id, now: now)
+        // Chest placement (ADR-026, spec § 12): the room itself until it has
+        // been re-binned, then the chest the content key selects.
+        let parentNodeId = try await nodeStore.placementParent(
+            roomId: roomNode.id, content: frame.content)
 
         let drawer = Drawer(
             content: frame.content,
-            parentNodeId: roomNode.id.uuidString,
+            parentNodeId: parentNodeId.uuidString,
             addedBy: frame.addedBy,
             filedAt: now,
             // Two-clock ingest (ING-01): a caller doing bulk historical
@@ -178,12 +208,20 @@ public extension Estate {
             embeddingModelID: frame.embeddingModelID,
             provenance: provenanceBitmap,
             adjectiveBitmap: adjBitmap,
+            // New captures start with bit 27 clear: the span-encode duty picks
+            // them up through spanIndexDebtBatch.
             operationalBitmap: opBitmap,
             lineageID: frame.lineageID ?? UUID(),
             udcCode: frame.latticeAnchor.udcCode,
             udcFacets: frame.latticeAnchor.udcFacets,
             wikidataQID: frame.latticeAnchor.wikidataQID,
-            wikidataQidsSecondary: frame.latticeAnchor.wikidataQidsSecondary
+            wikidataQidsSecondary: frame.latticeAnchor.wikidataQidsSecondary,
+            // Subject trio at birth (SPEC § 14). The producer at the capture
+            // boundary is the calling AI, so the pipeline version is ai-v1;
+            // a nil frame subject leaves the whole trio NULL (debt, B-21).
+            subject: frame.subject,
+            subjectPipelineVersion: frame.subject == nil ? nil : DrawerStore.subjectPipelineAIV1,
+            subjectAt: frame.subject == nil ? nil : now
         )
         // Route through the covered chokepoint so coverage is structurally
         // guaranteed (spec § 11.5 Option B). addDrawerCovered bundles
@@ -256,6 +294,16 @@ public extension Estate {
             }
             guard !frame.embeddingModelID.isEmpty else {
                 throw LocusKitError.invalidContent("embeddingModelID must not be empty")
+            }
+            // Same subject contract as capture() (SPEC B-18): 1–120 chars
+            // when present; nil files as subject debt (B-21).
+            if let subject = frame.subject {
+                guard !subject.isEmpty, subject.count <= DrawerStore.subjectLengthContract else {
+                    throw LocusKitError.invalidContent(
+                        "subject must be 1–\(DrawerStore.subjectLengthContract) characters "
+                        + "(got \(subject.count)); omit it entirely to file as subject debt"
+                    )
+                }
             }
         }
 
@@ -333,21 +381,41 @@ public extension Estate {
                 shift: 30, width: 6
             )
 
+            // Per-record capture timestamp: when frame.captureDate is set
+            // (schema v1.2 import field), that instant is used as filedAt and
+            // as the HLC physical-time seed for this drawer. When absent, the
+            // batch wall-clock `now` is used — byte-identical to all existing
+            // capture paths where no captureDate is supplied.
+            let drawerFiledAt = frame.captureDate ?? now
+            // Chest placement (ADR-026, spec § 12), per drawer: a room's
+            // chests can differ between two frames of one batch only if the
+            // batch itself re-binned, which it never does, so the per-frame
+            // read is one cached node query per room.
+            let parentNodeId = try await nodeStore.placementParent(
+                roomId: triple.roomNodeId, content: frame.content)
             let drawer = Drawer(
                 content: frame.content,
-                parentNodeId: triple.roomNodeId.uuidString,
+                parentNodeId: parentNodeId.uuidString,
                 addedBy: frame.addedBy,
-                filedAt: now,
-                eventTime: frame.eventTime ?? now,
+                filedAt: drawerFiledAt,
+                eventTime: frame.eventTime ?? drawerFiledAt,
                 embeddingModelID: frame.embeddingModelID,
                 provenance: provenanceBitmap,
                 adjectiveBitmap: adjBitmap,
+                // Superseding drawers start with bit 27 clear; the span-encode
+                // duty picks them up through spanIndexDebtBatch.
                 operationalBitmap: opBitmap,
                 lineageID: frame.lineageID ?? UUID(),
                 udcCode: frame.latticeAnchor.udcCode,
                 udcFacets: frame.latticeAnchor.udcFacets,
                 wikidataQID: frame.latticeAnchor.wikidataQID,
-                wikidataQidsSecondary: frame.latticeAnchor.wikidataQidsSecondary
+                wikidataQidsSecondary: frame.latticeAnchor.wikidataQidsSecondary,
+                // Subject trio at birth — identical translation to capture().
+                // subjectAt uses drawerFiledAt so the subject timestamp
+                // is consistent with the drawer's ingest clock.
+                subject: frame.subject,
+                subjectPipelineVersion: frame.subject == nil ? nil : DrawerStore.subjectPipelineAIV1,
+                subjectAt: frame.subject == nil ? nil : drawerFiledAt
             )
             prepared.append(PreparedItem(drawer: drawer, wing: triple.wing, room: triple.room))
         }
@@ -432,6 +500,145 @@ public extension Estate {
     // Internal rather than private so extensions in other LocusKit source files
     // (e.g. DatasetHandle.swift) can call this without duplicating the container-
     // fingerprint OR-in logic. Access stays module-internal; no public API change.
+    // MARK: - Chests (ADR-026, spec § 12)
+
+    /// The audit verb of a room re-bin: one estate-anchored event per re-bin
+    /// (row id = the room node), never one per moved drawer. Moves within a
+    /// room are placement, not content or state change (ADR-026 D4).
+    public static let chestRebinVerb = "chestRebin"
+
+    /// The room node named by wing and room, or nil when either is absent.
+    /// Never creates: a read or a re-bin of a room that does not exist is
+    /// a caller error, not an occasion to make one.
+    func existingRoomNode(wing: String, room: String) async throws -> Node? {
+        guard let root = try await nodeStore.rootNode(),
+              let wingNode = try await nodeStore.findNode(displayName: wing, parentId: root.id) else {
+            return nil
+        }
+        return try await nodeStore.findNode(displayName: room, parentId: wingNode.id)
+    }
+
+    /// The room's active chests with their low keys and live drawer counts,
+    /// in key order. Empty for a room that has never been re-binned or does
+    /// not exist. A read model: nothing here is stored beyond the chest
+    /// node's name.
+    public func chests(in wing: String, room: String) async throws -> [ChestRange] {
+        guard let roomNode = try await existingRoomNode(wing: wing, room: room) else { return [] }
+        var ranges: [ChestRange] = []
+        for chest in try await nodeStore.activeChests(roomId: roomNode.id) {
+            guard let low = MortonKey(hex: chest.displayName) else {
+                throw LocusKitError.invalidContent(
+                    "chest \(chest.id) under \(wing)/\(room) is not named by a placement key")
+            }
+            let count = try await store.storage.rowStore.count(
+                table: "drawers",
+                where: .and([
+                    .eq(Column(table: "drawers", name: "parent_node_id"), .text(chest.id.uuidString)),
+                    .isNull(Column(table: "drawers", name: "tombstonedAt")),
+                ]))
+            ranges.append(ChestRange(chestNodeId: chest.id.uuidString, lowKey: low, count: count))
+        }
+        return ranges
+    }
+
+    /// The room's containers with live drawer counts, in key order: its
+    /// chests, and the room itself first (low key zero) when drawers are
+    /// filed directly on it, which is every room never re-binned and, for a
+    /// moment, a room a capture reached while a re-bin ran. The unit the
+    /// anomaly sweep scores and the re-bin duty measures against
+    /// `ChestPlacement.capacity`. Empty for an absent or empty room.
+    public func containers(in wing: String, room: String) async throws -> [ChestRange] {
+        guard let roomNode = try await existingRoomNode(wing: wing, room: room) else { return [] }
+        var ranges: [ChestRange] = []
+        let direct = try await store.storage.rowStore.count(
+            table: "drawers",
+            where: .and([
+                .eq(Column(table: "drawers", name: "parent_node_id"), .text(roomNode.id.uuidString)),
+                .isNull(Column(table: "drawers", name: "tombstonedAt")),
+            ]))
+        if direct > 0 {
+            ranges.append(ChestRange(chestNodeId: roomNode.id.uuidString,
+                                     lowKey: MortonKey(words: [UInt64](repeating: 0, count: 8)), count: direct))
+        }
+        ranges.append(contentsOf: try await chests(in: wing, room: room))
+        return ranges
+    }
+
+    /// The live drawers filed directly under one container, a room or a
+    /// chest (spec § 12). The per-container read the anomaly sweep scores.
+    public func drawersIn(containerNodeId: String) async throws -> [Drawer] {
+        try await store.drawersIn(parentNodeId: containerNodeId)
+    }
+
+    /// Re-bin a room: every live drawer in the room's subtree is keyed by
+    /// its content (ADR-026 D2), sorted, and dealt into ⌈n / fill⌉ chests
+    /// named by their low keys; the drawer moves land in one transaction
+    /// with one audit event, and chests the deal did not produce are
+    /// tombstoned. Idempotent: a second re-bin of an unchanged room moves
+    /// nothing and names the same chests with the same derived ids, which
+    /// is what lets two synced devices converge (D7). Returns the chest
+    /// count. A room with no live drawers ends with no chests.
+    ///
+    /// The chest nodes are created before the move transaction, so a
+    /// failed transaction can leave an empty chest behind; the next re-bin
+    /// reuses or tombstones it, and an empty chest changes no read.
+    @discardableResult
+    public func rebinRoom(wing: String, room: String, now: Date) async throws -> Int {
+        guard let roomNode = try await existingRoomNode(wing: wing, room: room) else {
+            throw LocusKitError.invalidContent("rebinRoom: room \(wing)/\(room) does not exist")
+        }
+        let drawers = try await store.drawersIn(wing: wing, room: room)
+        var keyed: [(key: MortonKey, id: String, parent: String)] = drawers.map {
+            (ChestPlacement.key(ContentFingerprint.fingerprint(of: $0.content)), $0.id, $0.parentNodeId)
+        }
+        // Ties on the key break on the id so the deal is deterministic.
+        keyed.sort { $0.key == $1.key ? $0.id < $1.id : $0.key < $1.key }
+        let ranges = ChestPlacement.deal(sortedKeys: keyed.map(\.key), fill: ChestPlacement.fill)
+
+        var assignments: [(chestId: UUID, drawerIds: [String])] = []
+        var kept = Set<UUID>()
+        var start = 0
+        for range in ranges {
+            let chest = try await nodeStore.createChest(roomId: roomNode.id, lowKeyHex: range.low.hex, now: now)
+            kept.insert(chest.id)
+            let chunk = keyed[start..<(start + range.count)]
+            let moving = chunk.filter { $0.parent != chest.id.uuidString }.map(\.id)
+            assignments.append((chest.id, moving))
+            start += range.count
+        }
+
+        let changedBy = (try? await store.readManifest().ownerIdentifier) ?? ""
+        let stamp = await nodeStore.generateHLC(nowMs: Int64(now.timeIntervalSince1970 * 1000))
+        let zero: (adjective: Int64, operational: Int64, provenance: Int64) = (0, 0, 0)
+        let anchor = SubstrateTypes.LatticeAnchor.udc("000")
+        let event = AuditEvent(
+            estateUuid: estateUUID,
+            rowId: roomNode.id,
+            hlc: stamp,
+            verb: Self.chestRebinVerb,
+            beforeBitmaps: zero,
+            afterBitmaps: zero,
+            beforeLatticeAnchor: anchor,
+            afterLatticeAnchor: anchor,
+            actor: changedBy.isEmpty ? "estate" : changedBy,
+            reason: "room=\(wing)/\(room) drawers=\(drawers.count) chests=\(ranges.count)")
+        // The closure is @Sendable: hand it an immutable copy of the plan.
+        let plan = assignments
+        try await store.storage.transaction(isolation: .serializable) { txn in
+            for (chestId, drawerIds) in plan where !drawerIds.isEmpty {
+                _ = try await txn.rowStore.update(
+                    table: "drawers",
+                    values: ["parent_node_id": .text(chestId.uuidString)],
+                    where: .in(Column(table: "drawers", name: "id"), drawerIds.map { .text($0) }))
+            }
+            try await txn.auditLog.append(event)
+        }
+        for chest in try await nodeStore.activeChests(roomId: roomNode.id) where !kept.contains(chest.id) {
+            _ = try await nodeStore.tombstoneNode(id: chest.id, now: now)
+        }
+        return ranges.count
+    }
+
     func addDrawerCovered(_ drawer: Drawer, now: Date) async throws {
         try await store.addDrawer(drawer, now: now)
         // Resolve wing/room display names from the node tree for the
@@ -676,6 +883,7 @@ public extension Estate {
         }
 
         let filtered: [Drawer]
+        var withheldBySensitivity = 0
         if degradedStages.isEmpty {
             // Only attempt evaluation when liveRows succeeded; on a failed
             // read `live` is empty and evaluation would just re-confirm empty.
@@ -687,7 +895,7 @@ public extension Estate {
                 // Resolve wing/room names for the structured tier when
                 // the filter chain contains .inRoom or .inWing predicates.
                 // Drawer no longer carries wing/room as stored properties
-                // (ADR-017); the evaluator looks them up via nodeNames.
+                //; the evaluator looks them up via nodeNames.
                 // When no structured name filter is present the default
                 // empty dict is correct — the structured tier passes
                 // non-name filters (lineageID, time, lattice) without it.
@@ -698,9 +906,11 @@ public extension Estate {
                 } else {
                     nodeNames = [:]
                 }
-                filtered = try await BitmapEvaluator.evaluate(
+                let evaluation = try await BitmapEvaluator.evaluateResult(
                     frame: frame, drawers: live, store: store, nodeNames: nodeNames
                 )
+                filtered = evaluation.rows
+                withheldBySensitivity = evaluation.withheldBySensitivity
             } catch {
                 // BitmapEvaluator's throwable failure modes (substrate errors
                 // during historical reconstruction) DEGRADE rather than masquerade
@@ -756,7 +966,8 @@ public extension Estate {
             rows: filtered,
             pageSize: pageSize,
             hydrationLevel: frame.hydrationLevel,
-            degradedStages: degradedStages
+            degradedStages: degradedStages,
+            withheldBySensitivity: withheldBySensitivity
         )
     }
 
@@ -909,16 +1120,17 @@ public extension Estate {
             candidates = Array(rows.prefix(scanBound))
         } else {
             // No pruning possible: bounded corpus scan.
-            // P4-secfix: scan ORDER BY (filedAt DESC, id DESC) so the cap
+            // Scan ORDER BY (filedAt DESC, content DESC, id DESC) so the cap
             // retains the NEWEST candidates rather than the oldest. An estate
             // with >256 drawers and a Director-path caller (frame.limit == nil
             // → scanBound = 256) would silently exclude every drawer filed
             // after the 256th-oldest. DESC ordering ensures recent content is
             // always in the candidate pool.
-            // The compound (filedAt, id) key gives a deterministic total
-            // order: rows with the same filedAt are broken by id (the declared
-            // TEXT primary key, present in SQLite + PostgreSQL + InMemory),
-            // so DESC is exactly reverse(ASC) for any fixed dataset.
+            // The three-column key gives a deterministic total order: rows
+            // with the same filedAt are broken by content (content-stable,
+            // deterministic per seed), then by id (primary key, TEXT).
+            // DrawerStore.allDrawers enforces this order on all backends
+            // (SCORE-ORDERING mission, 2026-08-24).
             // Using id (not rowid) makes the tie-break portable to PostgreSQL
             // estates where rowid is undefined (c-recall-portable fix).
             // insertion order — this scan order affects WHICH drawers reach
@@ -1000,9 +1212,10 @@ public extension Estate {
             reason: reason ?? "withdrawn via Estate.withdraw",
             now: now
         )
-        // NT-L3: Merkle rollup after state change.
-        if let roomNodeId = UUID(uuidString: drawer.parentNodeId) {
-            try await rollupMerkleRoots(roomNodeId: roomNodeId, now: now)
+        // NT-L3: Merkle rollup after state change, from the drawer's
+        // container (its chest, or the room holding it directly; ADR-027 D1).
+        if let container = UUID(uuidString: drawer.parentNodeId) {
+            try await rollupMerkleRoots(containerNodeId: container, now: now)
         }
     }
 
@@ -1014,6 +1227,9 @@ public extension Estate {
     /// synchronously, leaves aggregates untouched (§9.5.1: already
     /// de-identified statistical roll-ups), and emits a sealed audit
     /// event so the fact-of-expunge is preserved (v0.35 I-6).
+    /// Lineage siblings whose tombstone transition the gate admits are
+    /// scrubbed alongside; accepted siblings are refused (S-3) and
+    /// left byte-identical.
     ///
     /// Cookbook preconditions: "None beyond row existing." The
     /// `confirmation: Bool` parameter is a caller-supplied safety
@@ -1045,17 +1261,27 @@ public extension Estate {
     /// The audit event is sealed atomically inside the storage transaction —
     /// correct for direct callers that own the full expunge. GeniusLocusKit's
     /// two-step §B-2a orchestration (seal after cross-kit vector delete) must
-    /// use `expungeReturningUnsealedEvent(rowID:reason:confirmation:now:)` instead;
+    /// use `expungeReturningUnsealedEvent(rowID:reason:confirmation:sensitivityCeiling:now:)` instead;
     /// that method is the only path that defers the seal. Removing `sealAudit`
     /// from this public surface prevents any caller from accidentally suppressing
     /// the audit event (secfix/ws2-coredelete).
-    @discardableResult
+    ///
+    /// Returns the full `DrawerStore.ExpungeOutcome`. `refusedSiblingIDs`
+    /// names every lineage member not tombstoned: ceiling-refused (sensitivity
+    /// exceeds `sensitivityCeiling`; checked before gate admission) or
+    /// gate-refused (accepted rows, S-3). `auditEvent` is nil on this path
+    /// because the event was sealed inside the transaction. The result is
+    /// deliberately NOT `@discardableResult`: an expunge that refused a
+    /// sibling is not a success, and a layer that summarises it as one is the
+    /// defect (SPEC B-8b, MXE-FA). Every caller must consume the outcome and
+    /// propagate — or explicitly acknowledge — the refusal.
     func expunge(
         rowID: RowID,
         reason: String,
         confirmation: Bool,
+        sensitivityCeiling: AdjectiveSensitivity = .secret,
         now: Date = Date()
-    ) async throws -> AuditEvent? {
+    ) async throws -> DrawerStore.ExpungeOutcome {
         guard confirmation else {
             throw LocusKitError.invalidContent(
                 "expunge requires confirmation: true (destructive op)"
@@ -1066,41 +1292,59 @@ public extension Estate {
         }
         let changedBy = (try? await store.readManifest().ownerIdentifier) ?? ""
 
-        // WS2-F2: expungeGated tombstones the full lineage chain, which
-        // may span multiple rooms (lineage members can migrate via reanchor).
-        // Collect all distinct parent room IDs for the lineage BEFORE
-        // expunge so they can all be rolled up after tombstoning.
+        // WS2-F2: expungeGated tombstones the gate-admitted members of
+        // the full lineage chain, which may span multiple rooms (lineage
+        // members can migrate via reanchor). Collect all distinct parent
+        // room IDs for the lineage BEFORE expunge so they can all be
+        // rolled up after tombstoning.
         let lineageIds = try await store.lineageChain(for: rowID)
         let idsToFetch = lineageIds.isEmpty ? [rowID] : lineageIds
         let lineageDrawers = (try? await store.getDrawers(ids: idsToFetch)) ?? [drawer]
-        let affectedRoomIds = Set(lineageDrawers.compactMap { UUID(uuidString: $0.parentNodeId) })
+        let affectedContainerIds = Set(lineageDrawers.compactMap { UUID(uuidString: $0.parentNodeId) })
 
-        let result = try await store.expungeGated(
+        let outcome = try await store.expungeGated(
             drawerId: rowID,
             changedBy: changedBy.isEmpty ? "estate" : changedBy,
             reason: reason.isEmpty ? "expunged via Estate.expunge" : reason,
             now: now,
-            sealAudit: true
+            sealAudit: true,
+            sensitivityCeiling: sensitivityCeiling
         )
         // NT-L3: Merkle rollup after expunge. Roll up ALL rooms that
         // contained any lineage member — not just the room of the
         // initiating drawer — so cross-room lineage expunge keeps every
         // affected room's root correct (WS2-F2, fixed 2026-06-28).
-        for roomNodeId in affectedRoomIds {
-            try await rollupMerkleRoots(roomNodeId: roomNodeId, now: now)
+        for container in affectedContainerIds {
+            try await rollupMerkleRoots(containerNodeId: container, now: now)
         }
-        return result
+        // Invariant (SPEC B-8b, MXE-FA): an expunge that refused a sibling
+        // is not a success, and a layer that summarises it as one is the
+        // defect. The outcome — including refusedSiblingIDs — is returned
+        // whole so no consumer above this boundary can mistake a partial
+        // expunge for a complete one.
+        return outcome
     }
 
-    /// Expunge a drawer and return the unsealed audit event for deferred sealing.
+    /// Expunge a drawer and return the full outcome with the unsealed audit
+    /// event for deferred sealing.
     ///
     /// This is the GeniusLocusKit-exclusive entry point for the two-step §B-2a
     /// expunge orchestration: GLK calls this (step 1), performs its cross-kit
     /// vector/corpus delete (step 2), then seals via `sealExpungeAudit(_:)` or
-    /// `sealExpungeOrphanAudit(rowID:successEvent:now:)` (step 3). The return
-    /// value is always non-nil when the gate succeeds; a nil return indicates an
-    /// internal contract violation and must not be silently swallowed — GLK uses
-    /// a force-unwrap (`!`) as a deliberate programmer-error trap.
+    /// `sealExpungeOrphanAudit(rowID:successEvent:now:)` (step 3). The
+    /// outcome's `auditEvent` is always non-nil when the gate succeeds; a nil
+    /// event indicates an internal contract violation and must not be silently
+    /// swallowed — GLK uses a force-unwrap (`!`) as a deliberate
+    /// programmer-error trap.
+    ///
+    /// `refusedSiblingIDs` names every lineage member not tombstoned:
+    /// ceiling-refused (sensitivity exceeds `sensitivityCeiling`; checked
+    /// before gate admission) or gate-refused (accepted rows, S-3). Invariant
+    /// (SPEC B-8b, MXE-FA): an expunge that
+    /// refused a sibling is not a success, and a layer that summarises it as
+    /// one is the defect — GLK must scope its cross-kit vector delete to the
+    /// members that were actually scrubbed and must report the refusal to its
+    /// own callers.
     ///
     /// Separating this path from `expunge()` prevents arbitrary callers from
     /// suppressing the audit event. The `sealAudit:` parameter no longer exists
@@ -1109,8 +1353,9 @@ public extension Estate {
         rowID: RowID,
         reason: String,
         confirmation: Bool,
+        sensitivityCeiling: AdjectiveSensitivity = .secret,
         now: Date = Date()
-    ) async throws -> AuditEvent? {
+    ) async throws -> DrawerStore.ExpungeOutcome {
         guard confirmation else {
             throw LocusKitError.invalidContent(
                 "expunge requires confirmation: true (destructive op)"
@@ -1127,21 +1372,26 @@ public extension Estate {
         let lineageIds = try await store.lineageChain(for: rowID)
         let idsToFetch = lineageIds.isEmpty ? [rowID] : lineageIds
         let lineageDrawers = (try? await store.getDrawers(ids: idsToFetch)) ?? [drawer]
-        let affectedRoomIds = Set(lineageDrawers.compactMap { UUID(uuidString: $0.parentNodeId) })
+        let affectedContainerIds = Set(lineageDrawers.compactMap { UUID(uuidString: $0.parentNodeId) })
 
-        let result = try await store.expungeGated(
+        let outcome = try await store.expungeGated(
             drawerId: rowID,
             changedBy: changedBy.isEmpty ? "estate" : changedBy,
             reason: reason.isEmpty ? "expunged via Estate.expunge" : reason,
             now: now,
-            sealAudit: false
+            sealAudit: false,
+            sensitivityCeiling: sensitivityCeiling
         )
         // NT-L3: Merkle rollup after expunge. Roll up ALL rooms that
         // contained any lineage member (WS2-F2, fixed 2026-06-28).
-        for roomNodeId in affectedRoomIds {
-            try await rollupMerkleRoots(roomNodeId: roomNodeId, now: now)
+        for container in affectedContainerIds {
+            try await rollupMerkleRoots(containerNodeId: container, now: now)
         }
-        return result
+        // Invariant (SPEC B-8b, MXE-FA): the whole outcome flows up —
+        // unsealed event AND refusedSiblingIDs — so GLK can scope its
+        // cross-kit vector delete to the scrubbed members and report a
+        // partial expunge as partial. See expunge() above.
+        return outcome
     }
 
     /// Return all drawer ids sharing the same lineage as `rowID`.
@@ -1523,6 +1773,31 @@ public extension Estate {
                 reason: payload ?? "exportability corrected via Estate.mutate",
                 now: Date()
             )
+
+        case .setSubject(let subject):
+            guard try await store.getDrawer(id: rowID) != nil else {
+                throw LocusKitError.drawerNotFound(id: rowID)
+            }
+            // Correction write path for the subject trio (SPEC § 14).
+            // No bitmap, no state transition, no container-fingerprint
+            // rollup — the store verb writes the three columns and seals
+            // the "setSubject" custody audit event in one transaction,
+            // and enforces the 1–120-char contract (B-18). The caller's
+            // `payload` is the audit note (reason), passed through
+            // verbatim — nil when the caller supplied none; no
+            // synthesized default, so the audit row honestly records
+            // that no reason was given. The producer at this boundary is
+            // the calling AI, so the pipeline version is ai-v1. Mirrors
+            // Rust MutationKind::SetSubject in estate_verbs.rs.
+            let subjectChangedBy = (try? await store.readManifest().ownerIdentifier) ?? ""
+            _ = try await store.setSubjectRepresentation(
+                drawerId: rowID,
+                subject: subject,
+                pipelineVersion: DrawerStore.subjectPipelineAIV1,
+                at: Date(),
+                changedBy: subjectChangedBy.isEmpty ? "estate" : subjectChangedBy,
+                reason: payload
+            )
         }
     }
 
@@ -1678,11 +1953,21 @@ public extension Estate {
         opBitmap = BitField.writeField(Int64(frame.generatedBy.rawValue), into: opBitmap, shift: 18, width: 6)
         opBitmap = BitField.writeField(Int64(frame.confidence.rawValue), into: opBitmap, shift: 24, width: 6)
 
-        // Adjective bitmap: set state to .pending (bits 0–5, raw value 1).
-        let adjBitmap = BitField.writeField(
+        // Adjective bitmap: set state to .pending (bits 0–5, raw value 1) and
+        // inherit the target drawer's sensitivity in bits 6–11 (§D.2). Proposals
+        // derive from the target so they carry its tier at birth — surfaces that
+        // read proposals later get the sensitivity gate for free. Target-only
+        // stamping; a counterpart-frame extension for two-endpoint proposals is
+        var adjBitmap = BitField.writeField(
             Int64(State.pending.rawValue),
             into: 0,
             shift: 0,
+            width: 6
+        )
+        adjBitmap = BitField.writeField(
+            Int64(targetDrawer.adjectiveSensitivity.rawValue),
+            into: adjBitmap,
+            shift: 6,
             width: 6
         )
 
@@ -1967,32 +2252,34 @@ public extension Estate {
     /// `capture` reads `frame.wing` and falls back to this value when
     /// the caller does not supply an explicit wing.
     ///
-    /// ADR-016: fixed to `defaultWingName` ("Agentic Memory"), replacing the
+    /// fixed to `defaultWingName` ("Agentic Memory"), replacing the
     /// prior dynamic `"wing_<owner>"` derivation. All captures without an
     /// explicit wing are now filed under "Agentic Memory" regardless of estate
     /// owner, giving the AI a stable home wing across every estate.
     ///
     /// Non-throwing: the name is a compile-time constant; no manifest read needed.
     private func defaultWing() -> String {
-        return defaultWingName  // "Agentic Memory" — ADR-016
+        return defaultWingName  // "Agentic Memory"
     }
 
-    // MARK: - seedWing (ADR-016 estate-init seeding primitive)
+    // MARK: - seedWing
 
     /// Seed one wing's hint memory at estate provision time.
     ///
     /// Called by GeniusLocusKit's `provision()` for each of the seven default
-    /// wings (ADR-016 §1 and §2). Files a single drawer at `AI_Charter_Hint` room
+    /// wings. Files a single drawer at `AI_Charter_Hint` room
     /// in `wingName` with the supplied `hintText` as its content.
     ///
     /// The hint memory is a NORMAL drawer: embedded using the caller-supplied
     /// embedding model, recallable like any other drawer, user-deletable.
+    /// (`seedWing` itself performs the covered ROW write only; the GLK caller
+    /// DISTILL_SEED_STALL — which is what delivers the indexing/recallability.)
     ///
     /// Note: `capture(_:)` also supports an explicit wing via `CaptureFrame.wing`
     /// wing targeting at capture time is the caller-opt-in path.
     ///
     /// Design:
-    /// - Wing names are nodes in the estate's containment tree (ADR-017).
+    /// - Wing names are nodes in the estate's containment tree.
     ///   NodeStore's create-on-demand resolution (§7) ensures the wing and
     ///   room nodes exist before the drawer is filed.
     /// - Idempotent: `DrawerStore.addDrawer` inserts a new row unconditionally.
@@ -2018,7 +2305,7 @@ public extension Estate {
         guard !wingName.isEmpty else {
             throw LocusKitError.invalidContent("seedWing: wingName must not be empty")
         }
-        // ADR-017 §7: resolve wing/room to node IDs via NodeStore's
+        // resolve wing/room to node IDs via NodeStore's
         // create-on-demand resolution, same as the capture verb. The
         // root must already exist (the provision caller seeds it).
         guard let root = try await nodeStore.rootNode() else {
@@ -2030,20 +2317,177 @@ public extension Estate {
         let roomNode = try await nodeStore.createNode(
             displayName: hintRoom, parentId: wingNode.id, now: now)
 
+        // Canonical charter identity: roster wings get a FIXED drawer id and
+        // the FIXED charterSeedDate filing instant (see DefaultWings.swift for
+        // the recency-exclusion and determinism rationale). Node creation above
+        // keeps the caller's `now` — only the drawer row is pinned. A wing not
+        // in the default roster falls back to the ordinary random id + `now`.
+        let rosterIndex = defaultWings.firstIndex(where: { $0.name == wingName })
+        let charterID = rosterIndex.map { charterDrawerID(forWingIndex: $0) } ?? UUID().uuidString
+        let charterStamp = rosterIndex != nil ? charterSeedDate : now
+
         // UDC "001" (Knowledge) is the canonical code for self-describing /
         // meta-knowledge drawers per spec I-5 (udcCode must not be empty).
         // The hint uses the caller-supplied embedding model ID so it is
         // indexed semantically and recallable like any other drawer.
         let drawer = Drawer(
+            id: charterID,
             content: hintText,
             parentNodeId: roomNode.id.uuidString,
             addedBy: addedBy,
-            filedAt: now,
+            filedAt: charterStamp,
             embeddingModelID: embeddingModelID,
-            udcCode: hintUDCCode
+            udcCode: hintUDCCode,
+            // Structural seeds emit their own subject (SPEC § 14): a hint
+            // drawer exists in EVERY estate, so a NULL subject here would be
+            // permanent, unpayable debt in every debt count. Deterministic —
+            // the wing name states exactly what the hint asserts. Distinct
+            // pipeline tag so a regeneration sweep can target seeds.
+            subject: String("Charter hint: how to use the \(wingName) wing.".prefix(DrawerStore.subjectLengthContract)),
+            subjectPipelineVersion: "seed-v1",
+            subjectAt: charterStamp
         )
         // Route through the covered chokepoint so the container fingerprint
         // is maintained — same structural guarantee as ordinary capture.
         try await addDrawerCovered(drawer, now: now)
     }
+    // -------------------------------------------------------------------------
+    // §D.6 #4 sensitivity repair prologue helpers
+    //
+    // Called by ConsolidationCycle's repair prologue to restamp under-tiered
+    // vague drawers and their _consolidated_from tunnels. These are correction
+    // writes; "consolidation-repair" is the changedBy actor so they appear in
+    // audit as a distinct repair operation rather than a user-driven mutation.
+    // -------------------------------------------------------------------------
+
+    /// Repair prologue helper (§D.6 #4): promotes a vague drawer's adjective
+    /// bitmap to `newAdjective`. Records a "consolidation-repair" audit entry.
+    ///
+    /// Adjective sensitivity lives at bits 6–11 (shift 6, width 6) per
+    /// cookbook §2.3. The caller uses BitField.writeField to compute the
+    /// promoted value before calling this method.
+    func repairVagueAdjectiveBitmap(drawerId: String, newAdjective: Int64, now: Date) async throws {
+        try await store.mutateAdjective(
+            drawerId: drawerId,
+            newAdjective: newAdjective,
+            changedBy: "consolidation-repair",
+            reason: "sensitivity repair prologue §D.6 #4 — promoting under-tiered vague drawer",
+            now: now
+        )
+    }
+
+    /// Repair prologue helper (§D.6 #4): promotes a vague drawer's provenance
+    /// bitmap to `newProvenance`. Records a "consolidation-repair" audit entry.
+    ///
+    /// Provenance sensitivity lives at bits 30–35 (shift 30, width 6) per
+    /// cookbook §2.5. The caller uses BitField.writeField to compute the
+    /// promoted value before calling this method.
+    func repairVagueProvenance(drawerId: String, newProvenance: Int64, now: Date) async throws {
+        try await store.mutateProvenance(
+            drawerId: drawerId,
+            newProvenance: newProvenance,
+            changedBy: "consolidation-repair",
+            reason: "sensitivity repair prologue §D.6 #4 — promoting under-tiered vague drawer",
+            now: now
+        )
+    }
+
+    /// Repair prologue helper (§D.6 #4): overwrites the adjective bitmap on a
+    /// tunnel. Delegates to DrawerStore.updateTunnelAdjBitmap. No audit event.
+    func updateTunnelAdjBitmap(id tunnelId: String, adjBitmap: Int64) async throws {
+        try await store.updateTunnelAdjBitmap(id: tunnelId, adjBitmap: adjBitmap)
+    }
+
+    /// Append an encode-completion audit marker for one encode drain unit
+    /// (A2, benchmark reset 2026-08-13). Called by the GLK drain worker's
+    /// onEncoded hook; delegates to `DrawerStore.appendEncodeCompleteMarker`,
+    /// which seals an informational audit event (verb `encodeComplete`,
+    /// actor `encode_worker`, `reason: "session=<id> rows=<n>"`) with no
+    func appendEncodeCompleteMarker(
+        firstDrawerID: String,
+        rowCount: Int,
+        unitSessionID: String,
+        at completedAt: Date
+    ) async throws {
+        try await store.appendEncodeCompleteMarker(
+            drawerId: firstDrawerID,
+            rowCount: rowCount,
+            unitSessionID: unitSessionID,
+            at: completedAt
+        )
+    }
+
+    /// All audit events for one row, HLC-ascending. Public pass-through to
+    /// `DrawerStore.auditEventsForRow` so audit consumers (the A2/A3 marker
+    /// readers, the C3 timing derivation) read through the Estate seam
+    /// rather than reaching into the store.
+    func auditEventsForRow(_ rowID: UUID) async throws -> [AuditEvent] {
+        try await store.auditEventsForRow(rowID)
+    }
+
+    /// Estate-wide audit page in HLC order, strictly after `after` (nil =
+    /// from the beginning), capped at `limit`. The C3/A6 timing derivation's
+    func auditEvents(after: HLC?, limit: Int) async throws -> [AuditEvent] {
+        try await store.auditEvents(after: after, limit: limit)
+    }
+
+    /// Append a reindex-completion marker (C3) — the CYCLE tier-3 boundary.
+    func appendReindexCompleteMarker(
+        rowCount: Int,
+        unitSessionID: String,
+        at completedAt: Date
+    ) async throws {
+        try await store.appendReindexCompleteMarker(
+            rowCount: rowCount, unitSessionID: unitSessionID, at: completedAt)
+    }
+
+    /// Append a dream-cycle bracket marker (A3, benchmark reset 2026-08-13).
+    /// A cycle emits `.start` when it begins and `.end` when it completes,
+    /// both with the same session id, so CYCLE-dreamt time is attributable
+    /// `Estate::append_dream_cycle_marker`.
+    func appendDreamCycleMarker(
+        phase: DrawerStore.DreamCyclePhase,
+        unitSessionID: String,
+        at markedAt: Date
+    ) async throws {
+        try await store.appendDreamCycleMarker(
+            phase: phase,
+            unitSessionID: unitSessionID,
+            at: markedAt
+        )
+    }
+
+    // MARK: - Archive (community review duplicate resolution — F4)
+
+    /// Archive a drawer by running the full expunge path (tombstones the row,
+    /// zeroes the content blob, records an erasure ledger entry, seals the
+    /// audit event). This is the estate effect that backs the community review
+    /// "archive the older duplicate" resolution choices.
+    ///
+    /// Semantics:
+    ///   - The drawer becomes invisible to any consumer that filters on
+    ///     `tombstonedAt == nil` (review sessions, recall, LAN eligibility).
+    ///   - The row is retained in the database with tombstonedAt stamped, so
+    ///     the erasure ledger and audit trail remain intact.
+    ///   - Content is zeroed to prevent retention of archived duplicates.
+    ///
+    /// Throws `LocusKitError.drawerNotFound` if the id does not resolve, or
+    /// `LocusKitError.invalidContent` if the gate refuses the transition
+    /// (e.g. the drawer is already accepted / S-3 protected).
+    ///
+    /// The `DrawerStore.ExpungeOutcome.refusedSiblingIDs` field names any
+    /// lineage siblings the gate refused; the caller receives the full outcome
+    /// so it can propagate partial refusals accurately rather than treating
+    /// a partial expunge as a complete success (SPEC B-8b, MXE-FA).
+    func archiveDrawer(
+        id: String,
+        reason: String,
+        now: Date
+    ) async throws -> DrawerStore.ExpungeOutcome {
+        // Delegate to the internal expunge path: confirmation is always true
+        // because the community review coordinator is the decision authority —
+        // the caller has already confirmed via the choiceID it submitted.
+        try await expunge(rowID: id, reason: reason, confirmation: true, now: now)
+    }
+
 }

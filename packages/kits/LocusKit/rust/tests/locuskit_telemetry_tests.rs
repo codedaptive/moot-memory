@@ -23,7 +23,7 @@
 //! GLOBAL_LOCK for their entire duration. This prevents interleaving
 //! between concurrent tests that would corrupt exact-count assertions.
 //!
-//! Pattern mirrors packages/kits/VectorKit/rust/tests/vectorkit_telemetry_tests.rs.
+//! Pattern mirrors packages/kits/SynapseKit/rust/tests/synapsekit_telemetry_tests.rs.
 //!
 //! For enabled-path count assertions, each test creates a fresh store
 //! with a unique estate UUID. Metrics are filtered by `estate` tag to
@@ -200,6 +200,10 @@ fn sample_drawer(label: &str) -> Drawer {
         udc_facets: None,
         wikidata_qid: None,
         wikidata_qids_secondary: None,
+        ssc_facts: None,
+        subject: None,
+        subject_pipeline_version: None,
+        subject_at: None,
     }
 }
 
@@ -227,23 +231,21 @@ fn sample_tunnel(source_label: &str, target_label: &str) -> Tunnel {
         added_by: "test-agent".to_string(),
         removed_by_batch: None,
         order_key: None,
+        ext: None,
     }
 }
 
 /// A minimal valid KGFact for testing.
 /// `label` and `drawer_label` are short names converted via `tid()`.
 fn sample_kgfact(label: &str, drawer_label: &str) -> KGFact {
-    KGFact {
-        id: tid(label),
-        subject: "SubjectA".to_string(),
-        predicate: "relatesTo".to_string(),
-        object: "ObjectB".to_string(),
-        source_drawer_id: tid(drawer_label),
-        adjective_bitmap: 0,
-        operational_bitmap: 0,
-        provenance_bitmap: 0,
-        filed_at: 1_000_000,
-    }
+    KGFact::new(
+        tid(label),
+        "SubjectA".to_string(),
+        "relatesTo".to_string(),
+        "ObjectB".to_string(),
+        tid(drawer_label),
+        1_000_000,
+    )
 }
 
 /// Restore Intellectus to the default disabled+NoOpSink state.

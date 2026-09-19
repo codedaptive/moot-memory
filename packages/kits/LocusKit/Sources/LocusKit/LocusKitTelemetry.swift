@@ -16,13 +16,13 @@
 //     timeIntervalSince1970). This upholds IntellectusLib's determinism
 //     contract (callers supply timestamps; the lib never reads a clock).
 //   - Metric namespace: `locuskit.<noun>.<operation>` and
-//     `locuskit.<noun>.<field>` — consistent with the vectorkit.* and
+//     `locuskit.<noun>.<field>` — consistent with the synapsekit.* and
 //     neuronkit.* naming used in sibling kits.
 //   - Tags are kept small: `estate` (UUID string) identifies the estate.
 //     Additional per-operation tags (`result_count`, `kind`) are included
 //     where useful for funnel analysis (MANAGER_1.0_PLAN §4, GUI §4.4).
 //
-// Authority: DECISION_LIFT_PACKAGE_SWIFT_RULE_2026-05-28 + MANAGER_1.0_PLAN §4.
+// Repository-owned dependencies use local package paths.
 
 import Foundation
 import IntellectusLib

@@ -50,6 +50,30 @@ pub enum StateCluster {
     Terminal,
 }
 
+// MARK: - RecallTier ----------------------------------------------------------
+
+/// Fast Recall tier — controls which vague-tier items a recall request sees.
+/// The fourth `insert_defaults` axis (SPEC_CONSOLIDATION_VAGUE_RECALL §4.2).
+///
+/// The default (injected automatically when no tier filter is present) is
+/// `CurrentAndVague`, which includes both ordinary drawers and vague items
+/// but excludes constituents that have been absorbed into a vague item
+/// (`represented_by_vague = 1`, bit 21 set).
+///
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecallTier {
+    /// Include ordinary drawers and vague items; exclude absorbed constituents
+    /// (`represented_by_vague = 1`). Default tier. Predicate:
+    /// `(operational_bitmap & 0x200000) == 0`.
+    CurrentAndVague,
+    /// Include all drawers regardless of vague-tier status. No bitmap gate.
+    All,
+    /// Only vague items: `is_vague = 1` (bit 20 set).
+    VagueOnly,
+    /// Only ordinary episodic drawers: bit 20 = 0 AND bit 21 = 0.
+    CurrentOnly,
+}
+
 // MARK: - HydrationLevel ------------------------------------------------------
 
 /// How much of a row to include in a recall response. Per spec § 7.3.
@@ -68,10 +92,10 @@ pub enum HydrationLevel {
 /// Result ordering for recall. Per spec § 7.8.3.
 ///
 /// Relevance ordering (`ByRelevanceDesc`) is not present on this enum.
-/// Relevance requires the vector index from VectorKit; LocusKit is a
+/// Relevance requires the vector index from SynapseKit; LocusKit is a
 /// bitmap-filter engine with no scoring signal. Callers that need
 /// relevance-ranked results must go through GLK RecallDirector's scored
-/// lane (NeuronKit/HybridRecall), which composes VectorKit on top of
+/// lane (NeuronKit/HybridRecall), which composes SynapseKit on top of
 /// LocusKit. Exposing a relevance case here produced input-order results
 /// advertised as relevance-ordered — an honest API must either implement
 /// the behaviour or remove the case. It was removed.
@@ -162,6 +186,13 @@ pub enum Filter {
     /// composition.
     HasFeatureFlag(i64),
 
+    // ---------- Recall tier queries (Wave 2, §4.2) ----------
+    /// Fast Recall tier filter. Controls whether absorbed constituents and/or
+    /// vague items appear in recall results. The evaluator injects
+    /// `RecallTier(RecallTier::CurrentAndVague)` when no tier filter is
+    /// `Filter.recallTier(_:)`.
+    RecallTier(RecallTier),
+
     // ---------- Structural queries ----------
     /// Rows filed in this room.
     InRoom(String),
@@ -169,10 +200,19 @@ pub enum Filter {
     InWing(String),
     /// Rows with this lineage identifier.
     LineageID(LineageID),
-    /// Rows captured strictly after this timestamp (epoch seconds).
+    /// Rows captured strictly after this timestamp (epoch milliseconds,
+    /// the port's drawer time unit).
     CreatedAfter(i64),
-    /// Rows captured strictly before this timestamp (epoch seconds).
+    /// Rows captured strictly before this timestamp (epoch milliseconds).
     CreatedBefore(i64),
+    /// Rows whose EVENT time (two-clock effective capture instant, ING-01)
+    /// is at or after this timestamp (epoch milliseconds). Distinct from
+    /// `CreatedAfter`, which reads `filed_at`. Inclusive, so a [start, end]
+    /// window is `All(vec![EventAfter(start), EventBefore(end)])`.
+    EventAfter(i64),
+    /// Rows whose EVENT time is at or before this timestamp (epoch
+    /// milliseconds). Inclusive; see `EventAfter`.
+    EventBefore(i64),
     /// Rows with a matching lattice anchor.
     LatticeAnchor(LatticeAnchor),
     /// Rows whose UDC code begins with this prefix (depth-axis subtree).
@@ -199,9 +239,10 @@ pub enum Filter {
 #[derive(Debug, Clone, PartialEq)]
 pub struct RecallFrame {
     /// Filter chain interpreted as implicit conjunction (equivalent
-    /// to `Filter::All(filter_chain)`). Per spec § 7.9.1. Must contain
-    /// at least one filter; an empty chain is an invalid recall and
-    /// the evaluator surfaces a typed error.
+    /// to `Filter::All(filter_chain)`). Per spec § 7.9.1.
+    /// An empty chain is accepted: `BitmapEvaluator::insert_defaults`
+    /// prepends the default state, trust, and sensitivity filters before
+    /// evaluation, so an empty chain recalls currently-believed content.
     pub filter_chain: Vec<Filter>,
     /// How much of each row to hydrate. Per spec § 7.3.
     pub hydration_level: HydrationLevel,

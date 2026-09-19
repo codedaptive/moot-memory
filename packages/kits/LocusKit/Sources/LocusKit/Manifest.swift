@@ -25,7 +25,7 @@ public enum ManifestKey: String, Sendable, CaseIterable {
     case bitmapLayoutVersion     = "bitmap_layout_version"
     case provenanceBitmapVersion = "provenance_bitmap_version"
 
-    // MARK: Optional keys (7)
+    // MARK: Optional keys (8)
     case federationGroupID           = "federation_group_id"
     case miningPatternsHash          = "mining_patterns_hash"
     case tinyModelID                 = "tiny_model_id"
@@ -35,13 +35,13 @@ public enum ManifestKey: String, Sendable, CaseIterable {
     /// The estate's Ed25519 (Curve25519 signing) public key, base64 of
     /// the raw 32-byte representation. Generated on first open (see
     /// `Estate.open`) and used as the estate's federation identity for
-    /// grant signing. Per DECISION_SYNCKIT_DESIGN_2026-05-19 §8 and
-    /// ADR-007. Safe to store here — public keys have no confidentiality
+    /// grant signing. Per the ConvergenceKit replication surface and
+    /// data-movement privacy tiers. Safe to store here — public keys have no confidentiality
     /// requirement.
     case ed25519PublicKey            = "ed25519_public_key"
 
     /// Reserved seam retained for backward read-compatibility with estates
-    /// opened before the Keychain migration (secfix/ed25519-keychain, ADR-007).
+    /// opened before the Keychain migration (secfix/ed25519-keychain, data-movement privacy tiers).
     /// On Apple, the private signing key lives in the Keychain
     /// (kSecClassGenericPassword, kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
     /// account = estate UUID) and is loaded by `Estate.open` into memory for
@@ -65,7 +65,9 @@ public enum ManifestKey: String, Sendable, CaseIterable {
         .bitmapLayoutVersion, .provenanceBitmapVersion
     ]
 
-    /// The 7 optional keys. Absent means "not configured".
+    /// The 7 optional keys. Absent means "not configured". A manifest row
+    /// under the retired key `index_composition_policy` (GeniusLocusKit
+    /// 2.15.0 to 2.22.0) is not a key: it is left in place and ignored.
     public static let optional: [ManifestKey] = [
         .federationGroupID, .miningPatternsHash, .tinyModelID,
         .tinyModelTrainingCorpusSize, .operationalBitmapLayouts,
@@ -115,7 +117,7 @@ public struct ManifestValues: Sendable {
 
     /// Raw bytes of the deprecated plaintext private key field, decoded from
     /// the manifest if present in an old database opened before the Keychain
-    /// migration (secfix/ed25519-keychain, ADR-007).
+    /// migration (secfix/ed25519-keychain, data-movement privacy tiers).
     ///
     /// This field is never populated by current code and is never used for
     /// signing. The private key now lives in the Keychain and is accessed via

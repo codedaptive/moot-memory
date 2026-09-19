@@ -6,7 +6,7 @@
 //! requires that retrieval surface exactly what was filed.
 //!
 //! Every drawer belongs to a room node in the estate's containment tree
-//! (ADR-017). The `parent_node_id` field is the UUID of the room node.
+//!. The `parent_node_id` field is the UUID of the room node.
 //! Display names (wing, room) are resolved via `DrawerStore::resolve_node_names`
 //! when needed — they are not stored on the Drawer struct.
 //!
@@ -23,7 +23,7 @@
 //!
 //! ## Swift-to-Rust shape changes
 //!
-//! - `Date filedAt` → `i64 filed_at` (epoch milliseconds, ADR-023). Matches the
+//! - `Date filedAt` → `i64 filed_at` (epoch milliseconds, epoch-millisecond instants). Matches the
 //!   leaf-type convention documented in `audit_types.rs` / `manifest.rs`:
 //!   the Rust port stores timestamps as i64 epoch milliseconds and the
 //!   persistence-kit `TypedValue::Timestamp(i64)` carries them on the wire.
@@ -75,7 +75,7 @@ pub struct Drawer {
     /// The content as filed. Verbatim, no transformation.
     pub content: String,
 
-    /// UUID of the room node that contains this drawer (ADR-017 §3).
+    /// UUID of the room node that contains this drawer.
     /// Foreign key to nodes.id; the referenced node has depth=2
     /// (room level) in the estate containment tree.
     pub parent_node_id: String,
@@ -120,7 +120,7 @@ pub struct Drawer {
 
     /// Provenance bitmap encoding source type, channel, provenance capture
     /// channel, confirmation, confidence, sensitivity, and enrichment
-    /// status per Q1_DECISION_PROVENANCE_BITMAP.md. See `provenance.rs`
+    /// status per the packed provenance layout. See `provenance.rs`
     /// for the axis enums and the accessor methods below for type-safe
     /// decoding.
     pub provenance: i64,
@@ -158,6 +158,43 @@ pub struct Drawer {
     /// every retrieval path. Format is the comma-separated Q-ID list
     /// with no internal whitespace.
     pub wikidata_qids_secondary: Option<String>,
+
+    /// The SSC facts of this drawer's content (Encoder Rerank Program §6):
+    /// the grammar-v1 fact anchors as inner text without the `(*[` `]*)`
+    /// delimiters, pairs comma-separated, e.g. `kind: hobby, entity:
+    /// painting, place: brazil`. None when the content has no fact anchors
+    /// and None after every content write (the same statement that bumps
+    /// `content_hash` clears it), which is the enrichment stage's "needs
+    /// facts" predicate. Written by `DrawerStore::set_ssc_facts`; the BM25
+    /// document takes its tokens and the candidate row renders it. Rides the
+    pub ssc_facts: Option<String>,
+
+    /// The one-sentence AI-FACING subject line for this drawer's content
+    /// (progressive recall PR-01): telegraphic register, entities and
+    /// claims front-loaded, length-contracted (SUBJECT_LENGTH_CONTRACT
+    /// chars) at every producer boundary. RETURNED on recall rows so a
+    /// consuming AI can judge pursue-or-skip without reading the body;
+    /// NEVER indexed or searched — ranking math is content-only by design
+    /// ruling. None means "no subject yet" and is the backfill-eligibility
+    /// predicate — no staleness flag, no bool; callers test
+    /// `subject.is_some()`. The three `subject*` fields are None together
+    /// or populated together (one atomic write,
+    /// `set_subject_representation`); every write that touches `content`
+    /// `Drawer.subject`.
+    pub subject: Option<String>,
+
+    /// Identifier of the producer contract that wrote `subject`, carrying
+    /// the provenance tier ("ai-v1" filing/backfill AI; "minillm-v1"
+    /// model rider). A row whose value differs from the estate's current
+    /// best contract is a regeneration candidate. None iff `subject` is
+    /// None.
+    pub subject_pipeline_version: Option<String>,
+
+    /// When the subject was generated (epoch millis, stored as TEXT
+    /// ISO8601 by the timestamp column type). Audit and sweep
+    /// observability only. None iff `subject` is None.
+    pub subject_at: Option<i64>,
+
 }
 
 impl Drawer {
@@ -197,6 +234,10 @@ impl Drawer {
             udc_facets: None,
             wikidata_qid: None,
             wikidata_qids_secondary: None,
+            ssc_facts: None,
+            subject: None,
+            subject_pipeline_version: None,
+            subject_at: None,
         }
     }
 }

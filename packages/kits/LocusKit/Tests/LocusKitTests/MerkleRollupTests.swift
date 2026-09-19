@@ -240,7 +240,7 @@ struct MerkleRollupTests {
         let rootBefore = try await estate.nodeStore
             .getNode(id: roomNodeId)?.merkleRoot
 
-        try await estate.expunge(rowID: d1.id, reason: "test", confirmation: true)
+        _ = try await estate.expunge(rowID: d1.id, reason: "test", confirmation: true)
 
         let rootAfter = try await estate.nodeStore
             .getNode(id: roomNodeId)?.merkleRoot
@@ -319,7 +319,7 @@ struct MerkleRollupTests {
         // Call rollupMerkleRoots directly.
         let rollupTime = Date(timeIntervalSince1970: 7000)
         try await estate.rollupMerkleRoots(
-            roomNodeId: roomNodeId, now: rollupTime)
+            containerNodeId: roomNodeId, now: rollupTime)
 
         // Room, wing, and estate roots must all be non-empty.
         let updatedRoom = try await estate.nodeStore.getNode(id: roomNodeId)
@@ -386,7 +386,7 @@ struct MerkleRollupTests {
         // early without crashing.
         let now = Date(timeIntervalSince1970: 12_000)
         try await estate.rollupMerkleRoots(
-            roomNodeId: UUID(), now: now)
+            containerNodeId: UUID(), now: now)
 
         // If we got here, the guard-early-return worked. Success is:
         // no crash, no throw.
@@ -400,7 +400,6 @@ struct MerkleRollupTests {
     @Test("captureBatch defers Merkle rollup — room root is nil until reindex")
     func batchCaptureDefersMerkleRootUntilReindex() async throws {
         let (estate, _) = try await makeEstate()
-        let now = Date(timeIntervalSince1970: 2_000_000)
         let frames = (1...5).map {
             captureFrame(content: "batch item \($0)")
         }
@@ -480,6 +479,35 @@ struct MerkleRollupTests {
         let result2 = Estate.deterministicUUID(from: "supersedes:abc:def")
         #expect(result1 == result2)
         #expect(result1 != Estate.deterministicUUID(from: "different-string"))
+    }
+
+    // MARK: - Gap 5 cross-check: Estate.deterministicUUID vs RowKeyDerivation
+    //
+    // PersistenceKit's `RowKeyDerivation.deterministicRowKey(from:)`
+    // (`PersistenceKit/Sources/PersistenceKit/RowKeyDerivation.swift`) is a
+    // deliberate DUPLICATE of this exact algorithm — not a shared-package
+    // promotion, because PersistenceKit cannot depend on LocusKit (the
+    // dependency runs the other way: LocusKit depends on PersistenceKit).
+    // `RowKeyDerivation` is public API, so `RowKeyDerivationAgreementTests`
+    // in this same target calls it directly. This suite stays a VECTOR
+    // cross-check rather than a direct comparison: both implementations are
+    // asserted against the SAME hardcoded vector values, independently, in
+    // their own package's test suite, so a divergence names the port that
+    // moved instead of failing one shared assertion:
+    //   - here (`Estate.deterministicUUID`, LocusKit)
+    //   - `RowKeyDerivationConformanceTests.swift::sharedVectorWidgetAlpha`/
+    //     `sharedVectorSupersedesSlug` (PersistenceKit)
+    //   - `row_key_derivation.rs::tests::shared_vector_*` (Rust)
+    // If any of the three diverges from these hardcoded values, ITS OWN
+    // test fails — a three-way conformance gate that localises the defect.
+    @Test("gap 5 shared vector: 'widget-alpha' matches PersistenceKit's RowKeyDerivation and Rust's deterministic_row_key")
+    func gap5SharedVectorWidgetAlpha() {
+        #expect(Estate.deterministicUUID(from: "widget-alpha").uuidString == "5653F1D5-D5DE-5B4F-A820-E6BA150A14E2")
+    }
+
+    @Test("gap 5 shared vector: 'supersedes:abc:def' matches PersistenceKit's RowKeyDerivation and Rust's deterministic_row_key")
+    func gap5SharedVectorSupersedesSlug() {
+        #expect(Estate.deterministicUUID(from: "supersedes:abc:def").uuidString == "6EF50667-202D-5EAD-B435-0F49A7C45C0C")
     }
 
 }

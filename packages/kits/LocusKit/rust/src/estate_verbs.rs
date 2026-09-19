@@ -43,11 +43,11 @@
 use crate::adjectives::{State, Trust};
 use crate::bitmap_evaluator::BitmapEvaluator;
 use crate::default_wings::{
-    HINT_ADDED_BY, HINT_ROOM, HINT_UDC_CODE,
-    DEFAULT_WING_NAME,
+    DEFAULT_WINGS, DEFAULT_WING_NAME, HINT_ADDED_BY, HINT_ROOM, HINT_UDC_CODE,
 };
 use crate::drawer::Drawer;
 use crate::drawer_operational::DrawerFeatureFlags;
+use crate::drawer_store::{subject_length, SUBJECT_LENGTH_CONTRACT, SUBJECT_PIPELINE_AI_V1};
 use crate::error::LocusKitError;
 use crate::estate::Estate;
 use crate::estate_types::LatticeAnchor;
@@ -77,7 +77,25 @@ use substrate_kernel::bit_field;
 use substrate_lib::row_state::RowVerb;
 
 use crate::estate_types::RowID;
+use engram_lib::chest_placement;
+use engram_lib::morton_key::MortonKey;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
+use substrate_ml::content_fingerprint;
+
+/// The audit verb of a room re-bin: one estate-anchored event per re-bin
+/// (row id = the room node), never one per moved drawer. Moves within a
+/// room are placement, not content or state change (ADR-026 D4).
+pub const CHEST_REBIN_VERB: &str = "chestRebin";
+
+/// One chest of a room, as `Estate::chests_in` reports it: the chest node,
+/// the low placement key its name encodes, and its live drawer count. Never
+/// persisted; a chest's name is its only stored fact (spec § 12).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChestRange {
+    pub chest_node_id: String,
+    pub low_key: MortonKey,
+    pub count: usize,
+}
 
 /// Result of `Estate::get_drawers_matching_frame`: the frame-admissible drawers
 /// plus the set of ids whose rows physically loaded.
@@ -92,6 +110,8 @@ pub struct FrameFilteredDrawers {
     pub admissible: Vec<Drawer>,
     /// Every id whose row was returned by storage, regardless of frame filter.
     pub loaded_ids: HashSet<String>,
+    /// Default-sensitivity exclusions among these physically loaded IDs.
+    pub withheld_by_sensitivity: usize,
 }
 
 /// Maximum candidate count for the recall locus-lane scan.
@@ -119,15 +139,88 @@ pub(crate) mod recall_stage {
     pub const TRACE_WRITE_FAILED: &str = "recall.trace_write_failed";
 }
 
+/// Defined verb sets for the two Rust write paths that accept a
+/// `dc0f362`). Every other audit-write path either threads a typed
+/// `RowVerb` through `substrate_lib::audit_gate::admit` (row-mutation
+/// verbs: capture/mutate/withdraw/... — never a bare string, already
+/// constrained by the type system) or hardcodes its own verb literal
+/// internally (`append_encode_complete_marker` → `"encodeComplete"`,
+/// `append_reindex_complete_marker` → `"reindexComplete"` — not
+/// caller-reachable). These two are the exception: `verb: &str` is a
+/// public parameter, so nothing before this module stopped a caller from
+/// writing an arbitrary string into the estate's evidence surface.
+///
+/// Centralised here (not duplicated ad hoc at each call site) so the two
+/// write boundaries that key off them — `Estate::append_dream_cycle_marker`
+/// / `Estate::append_supplementary_audit` below, and
+/// `DrawerStoreCore::append_dream_cycle_marker` in
+/// `drawer_store_inmemory.rs` (the actual storage boundary shared by the
+/// SQLite, in-memory, and Postgres backends) — cannot drift apart.
+pub(crate) mod audit_verbs {
+    /// Accepted verbs for `append_dream_cycle_marker` (A3). Byte-identical
+    /// to the two raw values of the Swift port's
+    /// `DrawerStore.DreamCyclePhase: String` enum
+    /// (`start = "dreamStart"`, `end = "dreamEnd"`) — Swift enforces this
+    /// set at compile time via the enum's type; Rust has no enum threaded
+    /// through the GLK → LocusKit seam (`coordinator.rs` passes a bare
+    /// `&str`), so this constant plus `validate` is the Rust-side mirror
+    /// of that Swift type constraint.
+    pub const DREAM_CYCLE: [&str; 2] = ["dreamStart", "dreamEnd"];
+
+    /// Accepted verbs for `append_supplementary_audit`. Currently exactly
+    /// one value: GLK's dataset-handle expunge path
+    /// (`VerbSurface.expunge` / Rust `coordinator.rs` ~5548) appends a
+    /// `"datasetTableDrop"` side-channel event when a `.dataset`-kind
+    /// handle's cross-kit table-drop succeeds. A genuine new supplementary
+    /// verb is a deliberate addition to this list — never a caller-supplied
+    /// free string.
+    pub const SUPPLEMENTARY: [&str; 1] = ["datasetTableDrop"];
+
+    /// Reject a verb that is not a member of `allowed`. Returns a typed
+    /// error (never a silent drop, never a substituted default) per the
+    /// mission's discipline: a silently-dropped or silently-substituted
+    /// audit entry is worse than a rejected write, because the evidence
+    /// surface would then lie by omission.
+    pub fn validate(verb: &str, allowed: &[&str]) -> Result<(), crate::error::LocusKitError> {
+        if allowed.contains(&verb) {
+            Ok(())
+        } else {
+            Err(crate::error::LocusKitError::InvalidContent(format!(
+                "unknown audit verb {verb:?}; expected one of {allowed:?}"
+            )))
+        }
+    }
+}
+
 impl Estate {
+    /// The contradiction proposal write boundary. The drawer store performs
+    /// selected evidence revalidation and filing in one transaction.
+    pub fn atomic_file_conflict_proposal(
+        &self,
+        request: &crate::drawer_store::AtomicConflictProposalRequest,
+        now: i64,
+    ) -> Result<crate::drawer_store::AtomicConflictProposalOutcome, LocusKitError> {
+        self.store.atomic_file_conflict_proposal(request, now)
+    }
+
+    /// Resolve the display coordinates for already-authorized drawer parents.
+    /// This exposes no drawer content and lets a lower transactional writer
+    /// retain the established frame-validation vocabulary.
+    pub fn resolve_drawer_node_names(
+        &self,
+        parent_node_ids: &[String],
+    ) -> Result<BTreeMap<String, (String, String)>, LocusKitError> {
+        self.store.resolve_node_names(parent_node_ids)
+    }
+
     // -----------------------------------------------------------------------
-    // node-name resolution (ADR-017)
+    // node-name resolution
     // -----------------------------------------------------------------------
 
     /// Build a `parent_node_id → (wing_name, room_name)` map for the given
     /// drawers by querying the estate's node tree. Used to supply the
     /// `BitmapEvaluator::evaluate` node_names parameter after drawers lost
-    /// their denormalized wing/room fields (ADR-017 §3).
+    /// their denormalized wing/room fields.
     ///
     /// Returns an empty map when `node_store` is `None` (e.g. legacy estates
     /// opened without a node tree). The bitmap evaluator tolerates missing
@@ -136,11 +229,9 @@ impl Estate {
         &self,
         drawers: &[Drawer],
     ) -> BTreeMap<String, (String, String)> {
-        let node_store = match &self.node_store {
-            Some(ns) => ns,
-            None => return BTreeMap::new(),
-        };
-        // Collect unique parent_node_ids.
+        // One resolver: the store's `resolve_node_names` walks a parent that
+        // is a room or a chest (ADR-026) to (wing, room). An unresolvable
+        // store yields an empty map, as before.
         let parent_ids: BTreeSet<String> = drawers
             .iter()
             .filter(|d| !d.parent_node_id.is_empty())
@@ -149,28 +240,237 @@ impl Estate {
         if parent_ids.is_empty() {
             return BTreeMap::new();
         }
-        // Resolve each room node → (wing_name, room_name).
-        let mut result = BTreeMap::new();
-        for pid in &parent_ids {
-            let room_uuid = match Uuid::parse_str(pid) {
-                Ok(u) => u,
-                Err(_) => continue,
-            };
-            let room_node = match node_store.get_node(room_uuid) {
-                Ok(Some(n)) => n,
-                _ => continue,
-            };
-            let wing_name = if let Some(wing_uuid) = room_node.parent_id {
-                match node_store.get_node(wing_uuid) {
-                    Ok(Some(w)) => w.display_name,
-                    _ => String::new(),
-                }
-            } else {
-                String::new()
-            };
-            result.insert(pid.clone(), (wing_name, room_node.display_name));
+        let ids: Vec<String> = parent_ids.into_iter().collect();
+        self.store.resolve_node_names(&ids).unwrap_or_default()
+    }
+
+    // -----------------------------------------------------------------------
+    // Chests (ADR-026, spec § 12)
+    // -----------------------------------------------------------------------
+
+    /// The room node named by wing and room, or `None` when either is
+    /// absent. Never creates: a read or a re-bin of a room that does not
+    /// exist is a caller error, not an occasion to make one.
+    fn existing_room_node(&self, wing: &str, room: &str) -> Result<Option<crate::node::Node>, LocusKitError> {
+        let ns = match &self.node_store {
+            Some(ns) => ns,
+            None => return Ok(None),
+        };
+        let root = match ns.root_node()? {
+            Some(r) => r,
+            None => return Ok(None),
+        };
+        let wing_node = match ns.find_node(wing, root.id)? {
+            Some(w) => w,
+            None => return Ok(None),
+        };
+        ns.find_node(room, wing_node.id)
+    }
+
+    /// The room's active chests with their low keys and live drawer counts,
+    /// in key order. Empty for a room that has never been re-binned or does
+    /// not exist. A read model: nothing here is stored beyond the chest
+    pub fn chests_in(&self, wing: &str, room: &str) -> Result<Vec<ChestRange>, LocusKitError> {
+        let room_node = match self.existing_room_node(wing, room)? {
+            Some(r) => r,
+            None => return Ok(Vec::new()),
+        };
+        let ns = self.node_store.as_ref().expect("existing_room_node found a room, so the node store exists");
+        let storage = self.store.storage().ok_or_else(|| {
+            LocusKitError::DatabaseUnavailable("chests_in: no storage".to_string())
+        })?;
+        let mut ranges = Vec::new();
+        for chest in ns.active_chests(room_node.id)? {
+            let low = MortonKey::from_hex(&chest.display_name).ok_or_else(|| {
+                LocusKitError::InvalidContent(format!(
+                    "chest {} under {wing}/{room} is not named by a placement key", chest.id
+                ))
+            })?;
+            let count = storage
+                .row_store()
+                .count(
+                    "drawers",
+                    Some(&persistence_kit::predicate::StoragePredicate::And(vec![
+                        persistence_kit::predicate::StoragePredicate::Eq(
+                            persistence_kit::types::Column::new("drawers", "parent_node_id"),
+                            persistence_kit::types::TypedValue::Text(chest.id.to_string()),
+                        ),
+                        persistence_kit::predicate::StoragePredicate::IsNull(
+                            persistence_kit::types::Column::new("drawers", "tombstonedAt"),
+                        ),
+                    ])),
+                )
+                .map_err(|e| LocusKitError::DatabaseUnavailable(e.to_string()))?;
+            ranges.push(ChestRange { chest_node_id: chest.id.to_string(), low_key: low, count });
         }
-        result
+        Ok(ranges)
+    }
+
+    /// The room's containers with live drawer counts, in key order: its
+    /// chests, and the room itself first (low key zero) when drawers are
+    /// filed directly on it, which is every room never re-binned and, for a
+    /// moment, a room a capture reached while a re-bin ran. The unit the
+    /// anomaly sweep scores and the re-bin duty measures against
+    /// `chest_placement::CAPACITY`. Empty for an absent or empty room.
+    pub fn containers_in(&self, wing: &str, room: &str) -> Result<Vec<ChestRange>, LocusKitError> {
+        let room_node = match self.existing_room_node(wing, room)? {
+            Some(r) => r,
+            None => return Ok(Vec::new()),
+        };
+        let storage = self.store.storage().ok_or_else(|| {
+            LocusKitError::DatabaseUnavailable("containers_in: no storage".to_string())
+        })?;
+        let direct = storage
+            .row_store()
+            .count(
+                "drawers",
+                Some(&persistence_kit::predicate::StoragePredicate::And(vec![
+                    persistence_kit::predicate::StoragePredicate::Eq(
+                        persistence_kit::types::Column::new("drawers", "parent_node_id"),
+                        persistence_kit::types::TypedValue::Text(room_node.id.to_string()),
+                    ),
+                    persistence_kit::predicate::StoragePredicate::IsNull(
+                        persistence_kit::types::Column::new("drawers", "tombstonedAt"),
+                    ),
+                ])),
+            )
+            .map_err(|e| LocusKitError::DatabaseUnavailable(e.to_string()))?;
+        let mut ranges = Vec::new();
+        if direct > 0 {
+            ranges.push(ChestRange { chest_node_id: room_node.id.to_string(), low_key: MortonKey { words: [0; 8] }, count: direct });
+        }
+        ranges.extend(self.chests_in(wing, room)?);
+        Ok(ranges)
+    }
+
+    /// The live drawers filed directly under one container, a room or a
+    /// chest (spec § 12), in the room read's order. The per-container read
+    pub fn drawers_in_container(&self, container_node_id: &str) -> Result<Vec<Drawer>, LocusKitError> {
+        let storage = self.store.storage().ok_or_else(|| {
+            LocusKitError::DatabaseUnavailable("drawers_in_container: no storage".to_string())
+        })?;
+        let (rows, _skipped) = storage
+            .row_store()
+            .query_skip_corrupt(
+                "drawers",
+                Some(&persistence_kit::predicate::StoragePredicate::And(vec![
+                    persistence_kit::predicate::StoragePredicate::Eq(
+                        persistence_kit::types::Column::new("drawers", "parent_node_id"),
+                        persistence_kit::types::TypedValue::Text(container_node_id.to_string()),
+                    ),
+                    persistence_kit::predicate::StoragePredicate::IsNull(
+                        persistence_kit::types::Column::new("drawers", "tombstonedAt"),
+                    ),
+                ])),
+                &[],
+                None,
+                None,
+            )
+            .map_err(|e| LocusKitError::DatabaseUnavailable(e.to_string()))?;
+        let mut drawers = crate::drawer_store_inmemory::decode_rows_skip_corrupt(&rows, "drawers_in_container")?;
+        drawers.sort_by(|a, b| {
+            a.filed_at.cmp(&b.filed_at).then_with(|| a.content.cmp(&b.content)).then_with(|| a.id.cmp(&b.id))
+        });
+        Ok(drawers)
+    }
+
+    /// Re-bin a room: every live drawer in the room's subtree is keyed by
+    /// its content (ADR-026 D2), sorted, and dealt into ⌈n / fill⌉ chests
+    /// named by their low keys; the drawer moves land in one transaction
+    /// with one audit event, and chests the deal did not produce are
+    /// tombstoned. Idempotent: a second re-bin of an unchanged room moves
+    /// nothing and names the same chests with the same derived ids, which
+    /// is what lets two synced devices converge (D7). Returns the chest
+    /// count. A room with no live drawers ends with no chests. `now` is
+    /// `Estate.rebinRoom(wing:room:now:)`.
+    ///
+    /// The chest nodes are created before the move transaction, so a
+    /// failed transaction can leave an empty chest behind; the next re-bin
+    /// reuses or tombstones it, and an empty chest changes no read.
+    pub fn rebin_room(&self, wing: &str, room: &str, now: i64) -> Result<usize, LocusKitError> {
+        let room_node = self.existing_room_node(wing, room)?.ok_or_else(|| {
+            LocusKitError::InvalidContent(format!("rebin_room: room {wing}/{room} does not exist"))
+        })?;
+        let ns = self.node_store.as_ref().expect("existing_room_node found a room, so the node store exists");
+        let storage = self.store.storage().ok_or_else(|| {
+            LocusKitError::DatabaseUnavailable("rebin_room: no storage".to_string())
+        })?;
+        let drawers = self.store.drawers_in_wing_room(wing, room)?;
+        let mut keyed: Vec<(MortonKey, String, String)> = drawers
+            .iter()
+            .map(|d| (chest_placement::key(&content_fingerprint::fingerprint(&d.content)), d.id.clone(), d.parent_node_id.clone()))
+            .collect();
+        // Ties on the key break on the id so the deal is deterministic.
+        keyed.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+        let keys: Vec<MortonKey> = keyed.iter().map(|k| k.0).collect();
+        let ranges = chest_placement::deal(&keys, chest_placement::FILL);
+
+        let mut assignments: Vec<(Uuid, Vec<String>)> = Vec::new();
+        let mut kept: HashSet<Uuid> = HashSet::new();
+        let mut start = 0usize;
+        for range in &ranges {
+            let chest = ns.create_chest(room_node.id, &range.low.hex(), now)?;
+            kept.insert(chest.id);
+            let chest_id = chest.id.to_string();
+            let moving: Vec<String> = keyed[start..start + range.count]
+                .iter()
+                .filter(|k| k.2 != chest_id)
+                .map(|k| k.1.clone())
+                .collect();
+            assignments.push((chest.id, moving));
+            start += range.count;
+        }
+
+        let changed_by = self.store.read_manifest().map(|m| m.owner_identifier).unwrap_or_default();
+        let actor = if changed_by.is_empty() { "estate".to_string() } else { changed_by };
+        let stamp = ns.generate_hlc(now);
+        let zero = (0i64, 0i64, 0i64);
+        let anchor = substrate_lib::verbs::LatticeAnchor::udc("000");
+        let row_id = substrate_lib::verbs::RowId(room_node.id.as_u128());
+        let estate_uuid = self.estate_uuid().as_u128();
+        let event = substrate_lib::verbs::AuditEvent {
+            event_id: substrate_lib::audit_gate::content_id(estate_uuid, row_id, &stamp, CHEST_REBIN_VERB, zero, anchor),
+            estate_uuid,
+            row_id,
+            hlc: stamp,
+            verb: CHEST_REBIN_VERB.to_string(),
+            before_bitmaps: Some(zero),
+            after_bitmaps: zero,
+            before_lattice_anchor: Some(anchor),
+            after_lattice_anchor: anchor,
+            actor,
+            reason: Some(format!("room={wing}/{room} drawers={} chests={}", drawers.len(), ranges.len())),
+        };
+        let audit_row = crate::drawer_store_inmemory::pk_audit_event_from(&event);
+        storage
+            .transaction(persistence_kit::storage::IsolationLevel::Serializable, &mut |txn| {
+                for (chest_id, drawer_ids) in &assignments {
+                    if drawer_ids.is_empty() {
+                        continue;
+                    }
+                    let mut values = BTreeMap::new();
+                    values.insert(
+                        "parent_node_id".to_string(),
+                        persistence_kit::types::TypedValue::Text(chest_id.to_string()),
+                    );
+                    txn.row_store().update(
+                        "drawers",
+                        values,
+                        &persistence_kit::predicate::StoragePredicate::In(
+                            persistence_kit::types::Column::new("drawers", "id"),
+                            drawer_ids.iter().map(|id| persistence_kit::types::TypedValue::Text(id.clone())).collect(),
+                        ),
+                    )?;
+                }
+                txn.audit_log().append(audit_row.clone())
+            })
+            .map_err(|e| LocusKitError::DatabaseUnavailable(e.to_string()))?;
+        for chest in ns.active_chests(room_node.id)? {
+            if !kept.contains(&chest.id) {
+                ns.tombstone_node(chest.id, now)?;
+            }
+        }
+        Ok(ranges.len())
     }
 
     // -----------------------------------------------------------------------
@@ -238,6 +538,19 @@ impl Estate {
                 "embeddingModelID must not be empty".to_string(),
             ));
         }
+        // Subject length contract (SPEC B-18) checked at the frame boundary
+        // so the error surfaces before any row exists. Empty-string subjects
+        // are rejected the same way — a caller with no subject passes None
+        // (subject debt, B-21), never "". Count is grapheme clusters, the
+        if let Some(ref subject) = frame.subject {
+            let n = subject_length(subject);
+            if n == 0 || n > SUBJECT_LENGTH_CONTRACT {
+                return Err(LocusKitError::InvalidContent(format!(
+                    "subject must be 1–{SUBJECT_LENGTH_CONTRACT} characters (got {n}); \
+                     omit it entirely to file as subject debt"
+                )));
+            }
+        }
 
         // Operational bitmap assembly (cookbook §2.4 v0.6 layout):
         //   bits 0–5   capture_channel (contiguous raw 0..5)
@@ -304,7 +617,7 @@ impl Estate {
             6,
         );
 
-        // ADR-017 §7: resolve wing/room display names to node IDs via
+        // resolve wing/room display names to node IDs via
         // NodeStore's create-on-demand resolution. The root must exist
         // (seeded at provision time); wing and room nodes are created
         // if absent, returned if already present.
@@ -326,6 +639,9 @@ impl Estate {
         })?;
         let wing_node = node_store.create_node(&wing_name, root.id, now)?;
         let room_node = node_store.create_node(&room_name, wing_node.id, now)?;
+        // Chest placement (ADR-026, spec § 12): the room itself until it has
+        // been re-binned, then the chest the content key selects.
+        let parent_node_id = node_store.placement_parent(room_node.id, &frame.content)?;
 
         // Stamp a lineage id: use the caller's if provided, otherwise fresh.
         let lineage_id = frame.lineage_id.unwrap_or_else(Uuid::new_v4);
@@ -334,7 +650,7 @@ impl Estate {
         let mut drawer = Drawer::new(
             drawer_id,
             frame.content,
-            room_node.id.to_string(),
+            parent_node_id.to_string(),
             frame.added_by,
             now,
             frame.embedding_model_id,
@@ -352,6 +668,18 @@ impl Estate {
         // eagerly: CaptureFrame.event_time is Option (legitimately optional
         // input frame), but Drawer.event_time is non-optional — fold here.
         drawer.event_time = frame.event_time.unwrap_or(now);
+        // Subject trio at birth (SPEC § 14). The producer at the capture
+        // boundary is the calling AI, so the pipeline version is ai-v1; a
+        // None frame subject leaves the whole trio NULL (debt, B-21).
+        // Mirrors the Swift capture() translation.
+        if let Some(subject) = frame.subject {
+            drawer.subject = Some(subject);
+            drawer.subject_pipeline_version = Some(SUBJECT_PIPELINE_AI_V1.to_string());
+            drawer.subject_at = Some(now);
+        }
+
+        // New captures start with bit 27 clear: the span-encode duty picks
+        // them up through span_index_debt_batch.
 
         // add_drawer atomically maintains the per-container OR aggregate
         // (spec § 11.5 Option B): coverage is now structurally guaranteed
@@ -445,6 +773,17 @@ impl Estate {
                     "embeddingModelID must not be empty".to_string(),
                 ));
             }
+            // Same subject contract as capture() (SPEC B-18): 1–120 grapheme
+            // clusters when present; None files as subject debt (B-21).
+            if let Some(ref subject) = frame.subject {
+                let n = subject_length(subject);
+                if n == 0 || n > SUBJECT_LENGTH_CONTRACT {
+                    return Err(LocusKitError::InvalidContent(format!(
+                        "subject must be 1–{SUBJECT_LENGTH_CONTRACT} characters (got {n}); \
+                         omit it entirely to file as subject debt"
+                    )));
+                }
+            }
 
             // Bitmap assembly (same layout as capture verb, spec §§ 5.6 / 2.3 / 2.5).
             let op_bitmap = bit_field::write_field(
@@ -501,15 +840,27 @@ impl Estate {
 
             let lineage_id = frame.lineage_id.unwrap_or_else(Uuid::new_v4);
             let drawer_id = Uuid::new_v4().to_string();
+            // Per-record capture timestamp (schema v1.2): when set on the
+            // frame, use it as filed_at and HLC physical-time seed for this
+            // drawer. When absent, fall back to the batch `now` — identical
+            // to all pre-v1.2 behavior where every drawer uses the batch clock.
+            let drawer_filed_at = frame.capture_date.unwrap_or(now);
+            // Chest placement (ADR-026, spec § 12), per drawer: a room's
+            // chests can differ between two frames of one batch only if the
+            // batch itself re-binned, which it never does, so the per-frame
+            // read is one node query per room.
+            let parent_node_id = node_store.placement_parent(room_node.id, &frame.content)?;
             let mut drawer = Drawer::new(
                 drawer_id,
                 frame.content,
-                room_node.id.to_string(),
+                parent_node_id.to_string(),
                 frame.added_by,
-                now,
+                drawer_filed_at,
                 frame.embedding_model_id,
             );
             drawer.adjective_bitmap = adj_bitmap;
+            // Superseding drawers start with bit 27 clear; the span-encode
+            // duty picks them up through span_index_debt_batch.
             drawer.operational_bitmap = op_bitmap;
             drawer.provenance = provenance_bitmap;
             drawer.lineage_id = lineage_id;
@@ -517,7 +868,14 @@ impl Estate {
             drawer.udc_facets = frame.lattice_anchor.udc_facets;
             drawer.wikidata_qid = frame.lattice_anchor.wikidata_qid;
             drawer.wikidata_qids_secondary = frame.lattice_anchor.wikidata_qids_secondary;
-            drawer.event_time = frame.event_time.unwrap_or(now);
+            // Subject trio at birth — identical translation to capture().
+            // subject_at uses drawer_filed_at for consistency with filedAt.
+            if let Some(subject) = frame.subject {
+                drawer.subject = Some(subject);
+                drawer.subject_pipeline_version = Some(SUBJECT_PIPELINE_AI_V1.to_string());
+                drawer.subject_at = Some(drawer_filed_at);
+            }
+            drawer.event_time = frame.event_time.unwrap_or(drawer_filed_at);
 
             // Store drawer. Unlike capture, rollup_merkle_roots is deliberately omitted —
             // that O(N²) call is the root cause of the moot_palace_import hang (NT_R1).
@@ -537,7 +895,7 @@ impl Estate {
 
     /// Seed a named wing by writing a hint memory into the `AI_Charter_Hint` room.
     ///
-    /// ADR-016 §2 / ADR-017: wings are node rows in the `nodes` table.
+    /// wing organization / node-tree integrity: wings are node rows in the `nodes` table.
     /// `seed_wing` resolves `wing_name` to a wing node (create-on-demand
     /// via NodeStore) and files the hint drawer under it. Other capture
     /// paths resolve wing via `CaptureFrame.wing`, falling back to
@@ -551,6 +909,11 @@ impl Estate {
     /// - `added_by`: `HINT_ADDED_BY` ("estate-provision") — honest provenance only
     /// - `embedding_model_id`: the caller-supplied model id (normal embedding)
     /// - `lattice_anchor`: UDC "001" (Knowledge class — spec I-5)
+    ///
+    /// `seed_wing` performs the covered ROW write only; the GLK caller
+    /// enqueues the hint onto the Corpus encode stream
+    /// (`seed_default_wings`, DISTILL_SEED_STALL), which is what delivers
+    /// BM25/vector indexing and drain-stage distillation for the hints.
     ///
     /// Idempotent at the business level: re-seeding an already-seeded wing
     /// adds a second hint drawer, but the seven default wings are seeded
@@ -572,7 +935,7 @@ impl Estate {
                 "seed_wing: wing_name must not be empty".to_string(),
             ));
         }
-        // ADR-017 §7: resolve wing/room to node IDs via NodeStore's
+        // resolve wing/room to node IDs via NodeStore's
         // create-on-demand resolution, same as the capture verb.
         let node_store = self.node_store.as_ref().ok_or_else(|| {
             LocusKitError::DatabaseUnavailable(
@@ -587,18 +950,44 @@ impl Estate {
         let wing_node = node_store.create_node(wing_name, root.id, now)?;
         let room_node = node_store.create_node(HINT_ROOM, wing_node.id, now)?;
 
-        let drawer_id = Uuid::new_v4().to_string();
+        // Canonical charter identity: roster wings get a FIXED drawer id and
+        // the FIXED CHARTER_SEED_UNIX_MS filing instant (see default_wings.rs
+        // for the recency-exclusion and determinism rationale). Node creation
+        // above keeps the caller's `now` — only the drawer row is pinned. A
+        // wing not in the default roster falls back to random id + `now`.
+        // Twin of the Swift block in `seedWing`.
+        let roster_index = DEFAULT_WINGS.iter().position(|w| w.name == wing_name);
+        let drawer_id = roster_index
+            .map(crate::default_wings::charter_drawer_id)
+            .unwrap_or_else(|| Uuid::new_v4().to_string());
+        let charter_stamp = if roster_index.is_some() {
+            crate::default_wings::CHARTER_SEED_UNIX_MS
+        } else {
+            now
+        };
         let lattice_anchor = LatticeAnchor::udc(HINT_UDC_CODE);
         let mut drawer = Drawer::new(
             drawer_id,
             hint.to_string(),
             room_node.id.to_string(),
             HINT_ADDED_BY.to_string(),
-            now,
+            charter_stamp,
             embedding_model_id.to_string(),
         );
         drawer.udc_code = lattice_anchor.udc_code;
         drawer.udc_facets = lattice_anchor.udc_facets;
+        // Structural seeds emit their own subject (SPEC § 14): a hint drawer
+        // exists in EVERY estate, so a NULL subject here would be permanent,
+        // unpayable debt in every debt count. Deterministic — the wing name
+        // states exactly what the hint asserts. Distinct pipeline tag so a
+        drawer.subject = Some(
+            format!("Charter hint: how to use the {wing_name} wing.")
+                .chars()
+                .take(SUBJECT_LENGTH_CONTRACT)
+                .collect(),
+        );
+        drawer.subject_pipeline_version = Some("seed-v1".to_string());
+        drawer.subject_at = Some(charter_stamp);
         // add_drawer maintains the container fingerprint OR aggregate
         // (spec § 11.5), identical to the capture path. No separate
         // fingerprint call needed — coverage is structurally guaranteed.
@@ -872,7 +1261,7 @@ impl Estate {
                     degraded_stages.push(recall_stage::ROOM_FINGERPRINTS_READ_FAILED.to_string());
                     Vec::new()
                 } else {
-                    match self.store.room_level_fingerprints() {
+                    match self.room_level_fingerprints() {
                         Ok(e) => e,
                         Err(_) => {
                             degraded_stages
@@ -899,7 +1288,7 @@ impl Estate {
                             // yet (possible on an estate that never called
                             // or_in/rebuild). None → treat as surviving (sound:
                             // absent aggregate must not prune, per spec § 11.5).
-                            match self.store.get_container_fingerprint(
+                            match self.pruning_container_fingerprint(
                                 &entry.wing,
                                 crate::container_fingerprint_store::ContainerFingerprintStore::WING_ROLLUP_ROOM,
                             ) {
@@ -993,14 +1382,18 @@ impl Estate {
         // result — recall is non-throwing per spec § 7.8.1, so the stream's
         // failed (candidates is empty for a named reason; re-evaluating would
         // only re-confirm empty).
+        let mut withheld_by_sensitivity = 0;
         let filtered: Vec<Drawer> = if !degraded_stages.is_empty() {
             Vec::new()
         } else if force_bitmap_eval {
             degraded_stages.push(recall_stage::BITMAP_EVAL_FAILED.to_string());
             Vec::new()
         } else {
-            match BitmapEvaluator::evaluate(&frame, &candidates, self.store.as_ref(), &self.resolve_node_names_for_drawers(&candidates)) {
-                Ok(f) => f,
+            match BitmapEvaluator::evaluate_result(&frame, &candidates, self.store.as_ref(), &self.resolve_node_names_for_drawers(&candidates)) {
+                Ok(evaluation) => {
+                    withheld_by_sensitivity = evaluation.withheld_by_sensitivity;
+                    evaluation.rows
+                },
                 Err(_) => {
                     degraded_stages.push(recall_stage::BITMAP_EVAL_FAILED.to_string());
                     Vec::new()
@@ -1055,6 +1448,7 @@ impl Estate {
         let page_size = frame.limit.unwrap_or(RecallStream::DEFAULT_PAGE_SIZE);
         RecallStream::new(filtered, page_size, frame.hydration_level)
             .with_degraded_stages(degraded_stages)
+            .with_withheld_by_sensitivity(withheld_by_sensitivity)
     }
 
     /// FRAME-AWARE by-id load. Loads `ids` by row, then applies the frame's
@@ -1101,8 +1495,9 @@ impl Estate {
         }
         let node_names = self.resolve_node_names_for_drawers(&loaded);
         // Evaluate with full content available for ContentMatches predicates.
-        let mut admissible =
-            BitmapEvaluator::evaluate(frame, &loaded, self.store.as_ref(), &node_names)?;
+        let evaluation = BitmapEvaluator::evaluate_result(frame, &loaded, self.store.as_ref(), &node_names)?;
+        let withheld_by_sensitivity = evaluation.withheld_by_sensitivity;
+        let mut admissible = evaluation.rows;
         // Honor BitmapOnly stripping AFTER evaluation so the hydration contract
         // for the requested level is applied to the already-filtered result set.
         if frame.hydration_level == HydrationLevel::BitmapOnly {
@@ -1113,7 +1508,32 @@ impl Estate {
         Ok(FrameFilteredDrawers {
             admissible,
             loaded_ids,
+            withheld_by_sensitivity,
         })
+    }
+
+    /// Hydrate exactly these IDs and count only default-sensitivity exclusions.
+    /// Rejected rows and loaded IDs never leave LocusKit through this API.
+    pub fn hydrate_with_sensitivity_count(
+        &self,
+        ids: &[RowID],
+        frame: &RecallFrame,
+    ) -> Result<crate::bitmap_evaluator::BitmapEvaluationResult, LocusKitError> {
+        let mut loaded = Vec::new();
+        let mut seen = HashSet::new();
+        for id in ids {
+            if seen.insert(id) {
+                if let Some(drawer) = self.store.get_drawer(id)? {
+                    loaded.push(drawer);
+                }
+            }
+        }
+        let node_names = self.resolve_node_names_for_drawers(&loaded);
+        let mut result = BitmapEvaluator::evaluate_result(frame, &loaded, self.store.as_ref(), &node_names)?;
+        if frame.hydration_level == HydrationLevel::BitmapOnly {
+            for drawer in &mut result.rows { drawer.content.clear(); }
+        }
+        Ok(result)
     }
 
     /// Delete recall-trace rows whose `recalled_at` is strictly before
@@ -1200,7 +1620,7 @@ impl Estate {
     /// `including_restricted` is the ONE sanctioned widening of the tunnel
     /// sensitivity gate: the vault export's `believed-including-private`
     /// scope — the owner's explicit opt-in for Private-tier bulk export
-    /// (ADR-007 Decision 2) — must carry provenance tunnels to restricted
+    /// — must carry provenance tunnels to restricted
     /// drawers, mirroring the drawer-side tier rule
     /// (`VaultExportScope::includes_private_tier`). Secret-tier edges are
     /// excluded UNCONDITIONALLY — no parameter widens past restricted,
@@ -1279,11 +1699,19 @@ impl Estate {
         self.store.add_kg_fact(fact)
     }
 
-    /// Retire a kg-fact by transitioning its state to `Withdrawn`. Estate-level
-    /// pass-through over `DrawerStore::withdraw_kg_fact`. Required by GLK for
-    /// the same B-1 compliance reason as `add_kg_fact`.
-    pub fn withdraw_kg_fact(&self, id: &str, now: i64) -> Result<(), LocusKitError> {
-        self.store.withdraw_kg_fact(id, now)
+    /// Retire a kg-fact by transitioning its state to `Withdrawn` and writing a
+    /// sealed audit row. Estate-level pass-through over
+    /// `DrawerStore::withdraw_kg_fact`. `changed_by` names the actor;
+    /// `reason` is optional human-readable context. Required by GLK for B-1
+    /// compliance.
+    pub fn withdraw_kg_fact(
+        &self,
+        id: &str,
+        changed_by: &str,
+        reason: Option<&str>,
+        now: i64,
+    ) -> Result<(), LocusKitError> {
+        self.store.withdraw_kg_fact(id, changed_by, reason, now)
     }
 
     /// All non-tombstoned diary entries in the estate, ordered by `filed_at`
@@ -1320,6 +1748,221 @@ impl Estate {
         self.store.all_drawers()
     }
 
+    /// Set or clear bit 26 (`IS_ANOMALOUS`) on one drawer's
+    /// `operational_bitmap`. Estate-level pass-through over
+    /// `DrawerStore::set_anomalous_flag` — the write seam for
+    /// GeniusLocusKit's room-cohesion anomaly sweep (`anomaly_flag_sweep`).
+    ///
+    /// A DERIVED SIGNAL write: no audit event, no supersession cascade,
+    /// no lifecycle or lineage field touched. `now` is accepted for
+    /// call-site determinism but is not used by the write itself (bit 26
+    /// carries no timestamp). Returns 0 when the drawer is not found or
+    /// the bit is already in the requested state; 1 on success. Mirrors
+    /// Swift `Estate.setAnomalousFlag(drawerId:anomalous:now:)`.
+    pub fn set_anomalous_flag(
+        &self,
+        drawer_id: &str,
+        anomalous: bool,
+        _now: i64,
+    ) -> Result<usize, LocusKitError> {
+        // `_now` is accepted for call-site determinism discipline (mirrors
+        // Swift Estate.setAnomalousFlag) but is not used by the write itself
+        // — the anomalous bit carries no timestamp.
+        self.store.set_anomalous_flag(drawer_id, anomalous)
+    }
+
+    // ── Content-derived columns and the span index bit (Encoder Rerank Program) ──
+
+    /// Write (or clear) one drawer's SSC facts. Estate-level pass-through
+    /// over `DrawerStore::set_ssc_facts` — the seam the enrichment stage
+    /// `Estate.setSSCFacts(_:for:)`.
+    pub fn set_ssc_facts(&self, drawer_id: &str, facts: Option<&str>) -> Result<usize, LocusKitError> {
+        self.store.set_ssc_facts(drawer_id, facts)
+    }
+
+    /// Set bit 27 (`SPAN_INDEXED`) on one drawer after the span-encode duty
+    /// wrote its span rows. Pass-through over `DrawerStore::set_span_indexed`.
+    pub fn set_span_indexed(&self, drawer_id: &str) -> Result<usize, LocusKitError> {
+        self.store.set_span_indexed(drawer_id)
+    }
+
+    /// The span-encode duty's work items (active, non-empty, bit 27 clear),
+    /// ordered by id, paged by `after_drawer_id`. Pass-through over
+    /// `Estate.spanIndexDebtBatch(limit:afterDrawerID:)`.
+    pub fn span_index_debt_batch(
+        &self,
+        limit: usize,
+        after_drawer_id: Option<&str>,
+    ) -> Result<Vec<Drawer>, LocusKitError> {
+        self.store.span_index_debt_batch(limit, after_drawer_id)
+    }
+
+    /// Count of drawers still awaiting span encoding — the span-encode
+    /// drain's `pending`. Pass-through over
+    /// `Estate.countSpanIndexDebt()`.
+    pub fn count_span_index_debt(&self) -> Result<usize, LocusKitError> {
+        self.store.count_span_index_debt()
+    }
+
+    /// Set bit 28 (`FACTS_EXTRACTED`) after one extraction attempt has
+    /// completed successfully, including the valid zero-fact outcome.
+    pub fn set_facts_extracted(&self, drawer_id: &str) -> Result<usize, LocusKitError> {
+        self.store.set_facts_extracted(drawer_id)
+    }
+
+    pub fn set_facts_extracted_if_content_matches(
+        &self, drawer_id: &str, expected_content: &str
+    ) -> Result<usize, LocusKitError> {
+        self.store.set_facts_extracted_if_content_matches(drawer_id, expected_content)
+    }
+
+    pub fn publish_extracted_facts(&self, source_id: &str, expected_content: &str,
+        recipe_id: &str, facts: &[crate::kg_fact::KGFact], now: i64) -> Result<Option<usize>, LocusKitError> {
+        self.store.publish_extracted_facts(source_id, expected_content, recipe_id, facts, now)
+    }
+
+    /// The distilled-fact duty's active, non-empty work items, ordered by
+    /// drawer id and paged by `after_drawer_id`.
+    pub fn fact_extraction_debt_batch(
+        &self,
+        limit: usize,
+        after_drawer_id: Option<&str>,
+    ) -> Result<Vec<Drawer>, LocusKitError> {
+        self.store.fact_extraction_debt_batch(limit, after_drawer_id)
+    }
+
+    /// Count of drawers whose current content has not completed fact
+    /// extraction under the active recipe.
+    pub fn count_fact_extraction_debt(&self) -> Result<usize, LocusKitError> {
+        self.store.count_fact_extraction_debt()
+    }
+
+    /// Settle one source as rejected by the active recipe (bits 28 and 29).
+    pub fn mark_fact_extraction_rejected(&self, source_id: &str, expected_content: &str,
+        recipe_id: &str) -> Result<Option<usize>, LocusKitError> {
+        self.store.mark_fact_extraction_rejected(source_id, expected_content, recipe_id)
+    }
+
+    /// Live drawers the active recipe rejected (bit 29 set).
+    pub fn count_fact_extraction_rejected(&self) -> Result<usize, LocusKitError> {
+        self.store.count_fact_extraction_rejected()
+    }
+
+    /// Write one drawer's subject line (PR-01). Estate-level pass-through
+    /// over `DrawerStore::set_subject_representation` — the seam the
+    /// filing surface, backfill, and the (future) subject rider write
+    pub fn set_subject_representation(
+        &self,
+        drawer_id: &str,
+        subject: &str,
+        pipeline_version: &str,
+        generated_at: i64,
+    ) -> Result<usize, LocusKitError> {
+        // This public seam keeps its 4-arg signature (callers: GLK
+        // coordinator + subject backfill). The custody event those writes
+        // seal carries the manifest owner (or "estate") as actor and no
+        // note — the backfill has no caller-supplied reason.
+        self.store.set_subject_representation(
+            drawer_id,
+            subject,
+            pipeline_version,
+            generated_at,
+            &self.changed_by_or_estate(),
+            None,
+        )
+    }
+
+    /// Append an encode-completion audit marker for one encode drain unit
+    /// (A2, benchmark reset 2026-08-13). Called by the GLK drain worker's
+    /// on_encoded hook; delegates to
+    /// `DrawerStore::append_encode_complete_marker`, which seals an
+    /// informational audit event (verb `encodeComplete`, actor
+    /// `encode_worker`, reason `session=<id> rows=<n>`) with no bitmap
+    pub fn append_encode_complete_marker(
+        &self,
+        first_drawer_id: &str,
+        row_count: usize,
+        unit_session_id: &str,
+        completed_at: i64,
+    ) -> Result<(), LocusKitError> {
+        self.store.append_encode_complete_marker(
+            first_drawer_id,
+            row_count,
+            unit_session_id,
+            completed_at,
+        )
+    }
+
+    /// Append a reindex-completion marker (C3) — the CYCLE tier-3 boundary.
+    pub fn append_reindex_complete_marker(
+        &self,
+        row_count: usize,
+        unit_session_id: &str,
+        completed_at: i64,
+    ) -> Result<(), LocusKitError> {
+        self.store
+            .append_reindex_complete_marker(row_count, unit_session_id, completed_at)
+    }
+
+    /// Estate-wide audit page in HLC order, strictly after `after` (None =
+    /// from the beginning), capped at `limit`. The C3/A6 timing derivation's
+    pub fn audit_events(
+        &self,
+        after: Option<substrate_types::hlc::HLC>,
+        limit: usize,
+    ) -> Result<Vec<substrate_lib::verbs::AuditEvent>, LocusKitError> {
+        self.store.audit_events(after, limit)
+    }
+
+    /// Append a dream-cycle bracket marker (A3). `verb` is `dreamStart` or
+    /// `dreamEnd`; both ends of a cycle carry the same session id so
+    /// CYCLE-dreamt time is attributable from the audit log alone.
+    pub fn append_dream_cycle_marker(
+        &self,
+        verb: &str,
+        unit_session_id: &str,
+        marked_at: i64,
+    ) -> Result<(), LocusKitError> {
+        // AV-01: reject before ever opening a transaction — no caller
+        // (dream markers included) writes an arbitrary verb. Mirrors the
+        // Swift port's compile-time `DreamCyclePhase` enum constraint.
+        audit_verbs::validate(verb, &audit_verbs::DREAM_CYCLE)?;
+        self.store.append_dream_cycle_marker(verb, unit_session_id, marked_at)
+    }
+
+    /// Count of active drawers still awaiting a subject line (PR-01
+    /// backfill-eligibility aggregate — the estate-status subject-debt
+    /// counter's source). Estate-level pass-through over
+    /// `Estate.countMissingSubject`.
+    pub fn count_missing_subject(&self, pipeline_version: &str) -> Result<usize, LocusKitError> {
+        self.store.count_missing_subject(pipeline_version)
+    }
+
+    /// Presence debt, NULL-only (PR-09) — the subject-backfill drain
+    /// lane's `pending`. See `DrawerStore::count_subject_debt`.
+    pub fn count_subject_debt(&self) -> Result<usize, LocusKitError> {
+        self.store.count_subject_debt()
+    }
+
+    /// The subject-backfill sweep enumerator (PR-09). See
+    /// `DrawerStore::subject_debt_batch`.
+    pub fn subject_debt_batch(&self, limit: usize) -> Result<Vec<Drawer>, LocusKitError> {
+        self.store.subject_debt_batch(limit)
+    }
+
+    /// Tier-aware variants (PR-10). See the DrawerStore twins.
+    pub fn count_subject_debt_including(&self, pipelines: &[String]) -> Result<usize, LocusKitError> {
+        self.store.count_subject_debt_including(pipelines)
+    }
+
+    pub fn subject_debt_batch_including(
+        &self,
+        limit: usize,
+        pipelines: &[String],
+    ) -> Result<Vec<Drawer>, LocusKitError> {
+        self.store.subject_debt_batch_including(limit, pipelines)
+    }
+
     /// Up to `limit` drawers in the estate (including tombstoned rows),
     /// in the store's natural `filedAt`-ascending order. Estate-level
     /// pass-through over `DrawerStore::all_drawers_bounded`. The bound is
@@ -1349,8 +1992,18 @@ impl Estate {
         self.store.active_drawers_after(after_id, limit)
     }
 
+    /// Active non-dataset IDs in deterministic training order. The production
+    /// stores apply the filter, ID-only projection, ordering, and limit before
+    /// document bodies are materialized.
+    pub fn active_corpus_content_ids_limited(
+        &self,
+        limit: usize,
+    ) -> Result<Vec<String>, LocusKitError> {
+        self.store.active_corpus_content_ids_limited(limit)
+    }
+
     /// Fingerprints of every non-tombstoned drawer captured in the closed
-    /// epoch-milliseconds window `[start_epoch, end_epoch]` (ADR-023), in
+    /// epoch-milliseconds window `[start_epoch, end_epoch]`, in
     /// HLC-ascending order within the window. Estate-level pass-through over
     /// `DrawerStore::fingerprints_captured_in`. Used by GLK to expose the
     /// per-window fingerprint read the Moment lens needs without NeuronKit
@@ -1373,13 +2026,37 @@ impl Estate {
     pub fn room_level_fingerprints(
         &self,
     ) -> Result<Vec<crate::container_fingerprint_store::RoomLevelEntry>, LocusKitError> {
-        self.store.room_level_fingerprints()
+        match &self.frozen_fingerprints {
+            Some(store) => store.room_level_entries(),
+            None => self.store.room_level_fingerprints(),
+        }
+    }
+
+    fn pruning_container_fingerprint(&self, wing: &str, room: &str) -> Result<Option<crate::container_fingerprint_store::ContainerFingerprint>, LocusKitError> {
+        match &self.frozen_fingerprints {
+            Some(store) => store.get(wing, room),
+            None => self.store.get_container_fingerprint(wing, room),
+        }
+    }
+
+    /// All non-tombstoned drawers in a room, ordered by `filedAt` ascending.
+    ///
+    /// Used by `distill_items_sweep` (GeniusLocusKit coordinator) for the
+    /// rooms-first sweep: rooms that pass the `operationalAND` skip-gate
+    /// are loaded via this call rather than a full `all_drawers` scan.
+    /// Delegates to `store.drawers_in_wing_room(wing, room)`.
+    pub fn drawers_in_wing_room(
+        &self,
+        wing: &str,
+        room: &str,
+    ) -> Result<Vec<crate::drawer::Drawer>, LocusKitError> {
+        self.store.drawers_in_wing_room(wing, room)
     }
 
     /// Time-bucketed fingerprint bit-activity series for `bit` over the most
     /// recent `bucket_count` buckets of width `bucket_seconds` (a SECONDS width;
     /// the store scales it to ms internally), ending at `ending_at` (epoch
-    /// milliseconds, ADR-023 — deterministic clock, never read system time).
+    /// milliseconds, epoch-millisecond instants — deterministic clock, never read system time).
     ///
     /// Estate-level pass-through over `DrawerStore::fingerprint_bit_series`.
     /// Used by GLK to expose the bit-series surface the Rhythm lens needs without
@@ -1404,7 +2081,30 @@ impl Estate {
         self.store.all_tunnels()
     }
 
-    /// All non-tombstoned, non-retired tunnels estate-wide (T13 / ADR-021 Phase 7).
+    /// Fetch one tunnel by id (`None` when absent). Read-only estate-level
+    /// pass-through over `DrawerStore::get_tunnel` — the GLK review-ladder
+    /// verbs (endorse/object) read the current bitmap and ext ledger
+    pub fn get_tunnel(&self, id: &str) -> Result<Option<crate::tunnel::Tunnel>, LocusKitError> {
+        self.store.get_tunnel(id)
+    }
+
+    /// Persist a review-ladder state change (operational bitmap + ext
+    /// review ledger) in one update. Estate-level surface over
+    /// `DrawerStore::stamp_tunnel_review` — the write primitive behind
+    /// the GLK endorsement verbs. LocusKit owns the column; GLK owns the
+    /// review policy. Returns `TunnelNotFound` when the tunnel does not
+    /// exist, or `TunnelNoLongerProposed` when the tunnel has left
+    /// `Proposed` lifecycle since the caller's last read (GK-01 OCC guard).
+    pub fn stamp_tunnel_review(
+        &self,
+        tunnel_id: &str,
+        operational_bitmap: i64,
+        ext: Option<&str>,
+    ) -> Result<(), LocusKitError> {
+        self.store.stamp_tunnel_review(tunnel_id, operational_bitmap, ext)
+    }
+
+    /// All non-tombstoned, non-retired tunnels estate-wide.
     ///
     /// Active-edge view: retired tunnels (bit 13 of `operational_bitmap` set) are
     /// excluded so that OMEGA retirement removes a tunnel from the dreaming
@@ -1414,7 +2114,7 @@ impl Estate {
         self.store.all_active_tunnels()
     }
 
-    /// Flip bit 13 of `operational_bitmap` to retire a tunnel (T13 / ADR-021 Phase 7).
+    /// Flip bit 13 of `operational_bitmap` to retire a tunnel.
     ///
     /// Throws `TunnelNotFound` if no non-tombstoned tunnel with `tunnel_id` exists.
     /// The caller (NeuronKit via the GLK seam) is responsible for writing a diary
@@ -1429,7 +2129,7 @@ impl Estate {
         self.store.retire_tunnel(tunnel_id, changed_by, now)
     }
 
-    /// Clear bit 13 of `operational_bitmap` to un-retire a tunnel (T13 / ADR-021 Phase 7).
+    /// Clear bit 13 of `operational_bitmap` to un-retire a tunnel.
     ///
     /// Reverses a prior `retire_tunnel`. The tunnel re-enters active reads
     /// (`all_active_tunnels`) and the dreaming suppression set once persisted.
@@ -1469,6 +2169,149 @@ impl Estate {
         now: &str,
     ) -> Result<Vec<crate::recall_trace_item::RecallTraceItem>, LocusKitError> {
         self.store.recent_recall_traces(since, now)
+    }
+
+    /// Wave-2 §3.2: atomic consolidation act. Delegates to
+    /// `DrawerStore::consolidate_transactionally`.
+    pub fn consolidate_transactionally(
+        &self,
+        vague_drawer: &crate::drawer::Drawer,
+        constituent_ids: &[&str],
+        added_by: &str,
+        now: i64,
+    ) -> Result<(), LocusKitError> {
+        self.store
+            .consolidate_transactionally(vague_drawer, constituent_ids, added_by, now)
+    }
+
+    /// Wave-2 §5.1: fold-in reconsolidation. Delegates to
+    /// `DrawerStore::fold_in_transactionally`.
+    pub fn fold_in_transactionally(
+        &self,
+        vague_v2: &crate::drawer::Drawer,
+        prior_vague_id: &str,
+        enlarged_constituent_ids: &[&str],
+        added_by: &str,
+        now: i64,
+    ) -> Result<(), LocusKitError> {
+        self.store.fold_in_transactionally(
+            vague_v2,
+            prior_vague_id,
+            enlarged_constituent_ids,
+            added_by,
+            now,
+        )
+    }
+
+    /// Wave-2 §4.4 hop 2: constituent IDs behind a vague item's active
+    /// `_consolidated_from` tunnels. Delegates to
+    /// `DrawerStore::constituent_ids_for_vague_item`.
+    pub fn constituent_ids_for_vague_item(
+        &self,
+        vague_drawer_id: &str,
+    ) -> Result<Vec<String>, LocusKitError> {
+        self.store.constituent_ids_for_vague_item(vague_drawer_id)
+    }
+
+    /// Insert recall-trace rows directly — maintenance/test seeding for the
+    pub fn insert_recall_traces(
+        &self,
+        items: &[crate::recall_trace_item::RecallTraceItem],
+    ) -> Result<(), LocusKitError> {
+        self.store.insert_recall_traces(items)
+    }
+
+    /// Write one `recall_ratings` row per rating (insert or replace on
+    /// `drawer_id`). Delegates to `DrawerStore::upsert_recall_ratings`
+    pub fn upsert_recall_ratings(
+        &self,
+        ratings: &[crate::recall_rating::RecallRating],
+    ) -> Result<(), LocusKitError> {
+        self.store.upsert_recall_ratings(ratings)
+    }
+
+    /// Ratings for `ids`; ids without a `recall_ratings` row are absent.
+    /// `Estate.recallRatings(ids:)`).
+    pub fn recall_ratings(
+        &self,
+        ids: &[&str],
+    ) -> Result<Vec<crate::recall_rating::RecallRating>, LocusKitError> {
+        self.store.recall_ratings(ids)
+    }
+
+    /// Fetch one drawer by id (None when absent). Delegates to
+    /// for the singular case).
+    pub fn get_drawer(
+        &self,
+        id: &str,
+    ) -> Result<Option<crate::drawer::Drawer>, LocusKitError> {
+        self.store.get_drawer(id)
+    }
+
+    /// `Estate.getDrawers(ids:)`).
+    pub fn get_drawers(
+        &self,
+        ids: &[&str],
+    ) -> Result<Vec<crate::drawer::Drawer>, LocusKitError> {
+        let mut out = Vec::with_capacity(ids.len());
+        for &id in ids {
+            if let Some(d) = self.store.get_drawer(id)? {
+                out.push(d);
+            }
+        }
+        Ok(out)
+    }
+
+    // -----------------------------------------------------------------------
+    // Repair helpers — sensitivity inheritance repair prologue (§D.6 #4)
+    // -----------------------------------------------------------------------
+
+    /// Promote a drawer's adjective bitmap (full i64) via the store's
+    /// audit-trail mutation path. Used by the consolidation repair prologue
+    /// (§D.6 #4) to restamp under-tiered vague drawers. Callers must
+    /// compute the new full bitmap (preserving all non-sensitivity bits)
+    pub fn repair_adjective_bitmap(
+        &self,
+        drawer_id: &str,
+        new_adjective: i64,
+        now: i64,
+    ) -> Result<(), LocusKitError> {
+        self.store.mutate_adjective(
+            drawer_id,
+            new_adjective,
+            "consolidation-repair",
+            Some("sensitivity repair prologue §D.6 #4 — promoting under-tiered vague drawer"),
+            now,
+        )
+    }
+
+    /// Promote a drawer's provenance bitmap (full i64) via the store's
+    /// mutation path. Used by the consolidation repair prologue (§D.6 #4).
+    /// Callers compute the new full bitmap before invoking.
+    pub fn repair_provenance_bitmap(
+        &self,
+        drawer_id: &str,
+        new_provenance: i64,
+        now: i64,
+    ) -> Result<(), LocusKitError> {
+        self.store.mutate_provenance(
+            drawer_id,
+            new_provenance,
+            "consolidation-repair",
+            Some("sensitivity repair prologue §D.6 #4 — promoting under-tiered vague drawer"),
+            now,
+        )
+    }
+
+    /// Overwrite `adjective_bitmap` on a tunnel directly. Used by the
+    /// consolidation repair prologue (§D.6 #4) to restamp pre-existing
+    /// lineage tunnels. No audit event — correction write only.
+    pub fn stamp_tunnel_adjective_bitmap(
+        &self,
+        tunnel_id: &str,
+        adj_bitmap: i64,
+    ) -> Result<(), LocusKitError> {
+        self.store.stamp_tunnel_adjective_bitmap(tunnel_id, adj_bitmap)
     }
 
     // -----------------------------------------------------------------------
@@ -1535,9 +2378,11 @@ impl Estate {
             Some(reason.unwrap_or("withdrawn via Estate.withdraw")),
             now,
         )?;
-        // NT-L3: Merkle rollup after state change.
-        if let Ok(room_uuid) = Uuid::parse_str(&drawer.parent_node_id) {
-            let _ = self.rollup_merkle_roots(room_uuid, now);
+        // NT-L3: Merkle rollup after state change, from the drawer's
+        // container: its chest, or the room when the room holds it directly
+        // (ADR-027 D1).
+        if let Ok(container) = Uuid::parse_str(&drawer.parent_node_id) {
+            let _ = self.rollup_merkle_roots(container, now);
         }
         Ok(())
     }
@@ -1562,6 +2407,17 @@ impl Estate {
     /// The `now` parameter is epoch seconds (same unit as `capture` and
     /// `withdraw`). Passing it explicitly makes the operation deterministic —
     /// callers use their own clock snapshot.
+    ///
+    /// Returns the full `ExpungeOutcome`: `event` is the gate-produced audit
+    /// event (sealed when `seal_audit` was true, unsealed otherwise) and
+    /// `refused_sibling_ids` names every lineage member not tombstoned:
+    /// ceiling-refused (sensitivity exceeds `sensitivity_ceiling`; checked
+    /// before gate admission) or gate-refused (accepted rows, S-3). Invariant
+    /// (SPEC B-8b, MXE-FA): an expunge that refused a sibling is not a
+    /// success, and a layer that summarises it as one is the defect — every
+    /// caller must consume the outcome and propagate, or explicitly
+    /// acknowledge, the refusal. Twin of the Swift `Estate.expunge` /
+    /// `expungeReturningUnsealedEvent` wrappers.
     pub fn expunge(
         &self,
         row_id: &str,
@@ -1569,7 +2425,8 @@ impl Estate {
         confirmation: bool,
         now: i64,
         seal_audit: bool,
-    ) -> Result<substrate_lib::verbs::AuditEvent, LocusKitError> {
+        sensitivity_ceiling: crate::adjectives::AdjectiveSensitivity,
+    ) -> Result<crate::drawer_store::ExpungeOutcome, LocusKitError> {
         if !confirmation {
             return Err(LocusKitError::InvalidContent(
                 "expunge requires confirmation: true (destructive op)".to_string(),
@@ -1606,26 +2463,34 @@ impl Estate {
         } else {
             lineage_ids.iter().map(String::as_str).collect()
         };
-        let mut affected_room_ids: std::collections::HashSet<Uuid> =
+        // Each member's container: its chest, or the room when the room
+        // holds it directly (ADR-027 D1).
+        let mut affected_container_ids: std::collections::HashSet<Uuid> =
             std::collections::HashSet::new();
         for id in &ids_to_fetch {
             if let Ok(Some(d)) = self.store.get_drawer(id) {
-                if let Ok(room_uuid) = Uuid::parse_str(&d.parent_node_id) {
-                    affected_room_ids.insert(room_uuid);
+                if let Ok(container) = Uuid::parse_str(&d.parent_node_id) {
+                    affected_container_ids.insert(container);
                 }
             }
         }
 
-        let result = self.store
-            .expunge_gated(row_id, &changed_by, reason_opt, now, seal_audit)?;
-        // NT-L3: Merkle rollup after expunge. Roll up ALL rooms that
-        // contained any lineage member — not just the room of the
+        let outcome = self.store
+            .expunge_gated(row_id, &changed_by, reason_opt, now, seal_audit, sensitivity_ceiling)?;
+        // NT-L3: Merkle rollup after expunge. Roll up ALL containers that
+        // held any lineage member — not just the container of the
         // initiating drawer — so cross-room lineage expunge keeps every
         // affected room's root correct (WS2-F2, fixed 2026-06-28).
-        for room_uuid in affected_room_ids {
-            let _ = self.rollup_merkle_roots(room_uuid, now);
+        for container in affected_container_ids {
+            let _ = self.rollup_merkle_roots(container, now);
         }
-        Ok(result)
+        // Invariant (SPEC B-8b, MXE-FA): an expunge that refused a sibling
+        // is not a success, and a layer that summarises it as one is the
+        // defect. The outcome — event AND refused_sibling_ids — is returned
+        // whole so GLK can scope its cross-kit vector delete to the scrubbed
+        // members and report a partial expunge as partial. Twin of the Swift
+        // EstateVerbs wrappers.
+        Ok(outcome)
     }
 
     /// Return all drawer ids sharing the same lineage as `row_id`.
@@ -1779,6 +2644,10 @@ impl Estate {
         verb: &str,
         reason: &str,
     ) -> Result<(), LocusKitError> {
+        // AV-01: same free-string defect shape as append_dream_cycle_marker
+        // above — reject before computing the content-ID or constructing
+        // the event.
+        audit_verbs::validate(verb, &audit_verbs::SUPPLEMENTARY)?;
         let event_id = substrate_lib::audit_gate::content_id(
             from.estate_uuid,
             from.row_id,
@@ -2073,18 +2942,23 @@ impl Estate {
         }
     }
 
-    /// Current time as epoch **seconds**. Used anywhere a store method takes
-    /// `now: i64`. The DrawerStore layer (both InMemory and SQLite) multiplies
-    /// the caller-supplied value by 1_000 before handing it to the HLC
-    /// generator (`hlc.rs`), so callers must supply seconds — not milliseconds.
-    /// Passing milliseconds here produces HLC physical_time values ~1_000×
-    /// too large (microsecond magnitudes instead of millisecond magnitudes),
-    /// causing mutate/reanchor audit rows to sort incorrectly against capture
-    /// and expunge rows on the same replica. (secfix/punt-g2 — HLC double-multiply)
-    fn now_secs() -> i64 {
+    /// Current time as epoch **milliseconds**. Used anywhere a store method
+    /// takes `now: i64`.
+    ///
+    /// Milliseconds is the unit the whole boundary consumes: `HLCGenerator::send`
+    /// (`hlc.rs`) stores the value directly as `last_physical`, and
+    /// `TypedValue::Timestamp` (`persistence_kit::sqlite`) serializes it with
+    /// `from_timestamp_millis`. Nothing multiplies on the way in — the store
+    /// passes the caller's value straight through.
+    ///
+    /// Passing seconds here backdates the event to 1970. That is not merely a
+    /// wrong date: audit consumers order by packed HLC, so once a restart clears
+    /// the in-memory generator, a seconds-valued mutation sorts *before* the
+    /// capture it modified.
+    fn now_ms() -> i64 {
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs() as i64)
+            .map(|d| d.as_millis() as i64)
             .unwrap_or(0)
     }
 
@@ -2108,7 +2982,7 @@ impl Estate {
         &self,
         row_id: &str,
         kind: MutationKind,
-        _payload: Option<&str>,
+        payload: Option<&str>,
     ) -> Result<(), LocusKitError> {
         match kind {
             MutationKind::Confirm => {
@@ -2130,7 +3004,7 @@ impl Estate {
 
                 let changed_by = self.changed_by_or_estate();
                 // Store `now` is epoch-milliseconds (HLC physical_time).
-                let now = Self::now_secs();
+                let now = Self::now_ms();
 
                 self.store.mutate_provenance(
                     row_id,
@@ -2153,13 +3027,13 @@ impl Estate {
                 // anything else (e.g. Active, Accepted), so no extra guard is
                 // needed here.
                 let changed_by = self.changed_by_or_estate();
-                let now = Self::now_secs();
+                let now = Self::now_ms();
                 self.store.mutate_state(
                     row_id,
                     State::Rejected,
                     RowVerb::Reject,
                     &changed_by,
-                    Some(_payload.unwrap_or("rejected via Estate.mutate")),
+                    Some(payload.unwrap_or("rejected via Estate.mutate")),
                     now,
                 )
             }
@@ -2170,13 +3044,13 @@ impl Estate {
                 })?;
                 // active/pending → contest → contested per automaton §9.2.
                 let changed_by = self.changed_by_or_estate();
-                let now = Self::now_secs();
+                let now = Self::now_ms();
                 self.store.mutate_state(
                     row_id,
                     State::Contested,
                     RowVerb::Contest,
                     &changed_by,
-                    Some(_payload.unwrap_or("contested via Estate.mutate")),
+                    Some(payload.unwrap_or("contested via Estate.mutate")),
                     now,
                 )
             }
@@ -2197,13 +3071,13 @@ impl Estate {
                     )));
                 }
                 let changed_by = self.changed_by_or_estate();
-                let now = Self::now_secs();
+                let now = Self::now_ms();
                 self.store.mutate_state(
                     row_id,
                     State::Active,
                     RowVerb::ResolveContest,
                     &changed_by,
-                    Some(_payload.unwrap_or("resolved via Estate.mutate")),
+                    Some(payload.unwrap_or("resolved via Estate.mutate")),
                     now,
                 )
             }
@@ -2225,13 +3099,13 @@ impl Estate {
                 }
                 // active → promote → accepted per automaton §9.2.
                 let changed_by = self.changed_by_or_estate();
-                let now = Self::now_secs();
+                let now = Self::now_ms();
                 self.store.mutate_state(
                     row_id,
                     State::Accepted,
                     RowVerb::Promote,
                     &changed_by,
-                    Some(_payload.unwrap_or("accepted via Estate.mutate")),
+                    Some(payload.unwrap_or("accepted via Estate.mutate")),
                     now,
                 )
             }
@@ -2242,13 +3116,13 @@ impl Estate {
                 })?;
                 // active/accepted → supersede → superseded per automaton §9.2.
                 let changed_by = self.changed_by_or_estate();
-                let now = Self::now_secs();
+                let now = Self::now_ms();
                 self.store.mutate_state(
                     row_id,
                     State::Superseded,
                     RowVerb::Supersede,
                     &changed_by,
-                    Some(_payload.unwrap_or("superseded via Estate.mutate")),
+                    Some(payload.unwrap_or("superseded via Estate.mutate")),
                     now,
                 )
             }
@@ -2344,13 +3218,13 @@ impl Estate {
                 // revives); the lineage contradiction for superseded was caught
                 // above, so by here the transition is unconditionally legal.
                 let changed_by = self.changed_by_or_estate();
-                let now = Self::now_secs();
+                let now = Self::now_ms();
                 self.store.mutate_state(
                     row_id,
                     State::Active,
                     RowVerb::Observe,
                     &changed_by,
-                    Some(_payload.unwrap_or("revived via Estate.mutate")),
+                    Some(payload.unwrap_or("revived via Estate.mutate")),
                     now,
                 )
             }
@@ -2370,12 +3244,12 @@ impl Estate {
                     6,
                 );
                 let changed_by = self.changed_by_or_estate();
-                let now = Self::now_secs();
+                let now = Self::now_ms();
                 self.store.mutate_adjective(
                     row_id,
                     new_adjective,
                     &changed_by,
-                    Some(_payload.unwrap_or("sensitivity corrected via Estate.mutate")),
+                    Some(payload.unwrap_or("sensitivity corrected via Estate.mutate")),
                     now,
                 )
             }
@@ -2395,12 +3269,12 @@ impl Estate {
                     6,
                 );
                 let changed_by = self.changed_by_or_estate();
-                let now = Self::now_secs();
+                let now = Self::now_ms();
                 self.store.mutate_adjective(
                     row_id,
                     new_adjective,
                     &changed_by,
-                    Some(_payload.unwrap_or("trust corrected via Estate.mutate")),
+                    Some(payload.unwrap_or("trust corrected via Estate.mutate")),
                     now,
                 )
             }
@@ -2425,14 +3299,44 @@ impl Estate {
                     6,
                 );
                 let changed_by = self.changed_by_or_estate();
-                let now = Self::now_secs();
+                let now = Self::now_ms();
                 self.store.mutate_adjective(
                     row_id,
                     new_adjective,
                     &changed_by,
-                    Some(_payload.unwrap_or("exportability corrected via Estate.mutate")),
+                    Some(payload.unwrap_or("exportability corrected via Estate.mutate")),
                     now,
                 )
+            }
+            MutationKind::SetSubject(subject) => {
+                if self.store.get_drawer(row_id)?.is_none() {
+                    return Err(LocusKitError::DrawerNotFound {
+                        id: row_id.to_string(),
+                    });
+                }
+                // Correction write path for the subject trio (SPEC § 14).
+                // No bitmap, no state transition, no container-fingerprint
+                // rollup — the store verb writes the three columns and
+                // seals the "setSubject" custody audit event in one
+                // transaction, and enforces the 1–120-char contract
+                // (B-18). The caller's `payload` is the audit note
+                // (reason), passed through verbatim — None when the
+                // caller supplied none; no synthesized default, so the
+                // audit row honestly records that no reason was given.
+                // The producer at this boundary is the calling AI, so
+                // MutationKind.setSubject in EstateVerbs.swift.
+                let changed_by = self.changed_by_or_estate();
+                let now = Self::now_ms();
+                self.store
+                    .set_subject_representation(
+                        row_id,
+                        &subject,
+                        SUBJECT_PIPELINE_AI_V1,
+                        now,
+                        &changed_by,
+                        payload,
+                    )
+                    .map(|_| ())
             }
         }
     }
@@ -2440,7 +3344,7 @@ impl Estate {
     /// Reanchor a drawer to a different room and/or lattice position.
     ///
     /// Moves the row's placement: `to_room`/`to_wing` resolve to a new
-    /// room node and update `parent_node_id` via NodeStore (ADR-017);
+    /// room node and update `parent_node_id` via NodeStore;
     /// `to_lattice` updates the lattice anchor columns. At least one must
     /// be supplied (belt-and-suspenders; the primary empty check is GLK's
     /// boundary). An absent row returns `LocusKitError::DrawerNotFound`.
@@ -2507,8 +3411,9 @@ impl Estate {
         } else {
             changed_by
         };
-        // Store expects epoch seconds (it multiplies by 1_000 before HLC).
-        let now = Self::now_secs();
+        // Store expects epoch milliseconds and passes the value straight to the
+        // HLC — the same contract `reanchor_anchor` relies on below.
+        let now = Self::now_ms();
         self.store.reanchor_gated(
             row_id,
             to_room,
@@ -2528,7 +3433,7 @@ impl Estate {
     /// identity and reason into the audit trail instead of inheriting
     /// `reanchor`'s generic "estate owner / reanchored via Estate.reanchor"
     /// attribution). Unlike the Swift port, `now` is generated internally
-    /// via `Self::now_secs()` rather than threaded in as a parameter — this
+    /// via `Self::now_ms()` rather than threaded in as a parameter — this
     /// mirrors `reanchor`'s own `now` handling exactly (same layer, same
     /// convention) rather than introducing a second `now`-unit contract for
     /// `reanchor_gated` in this file.
@@ -2544,9 +3449,9 @@ impl Estate {
                 id: row_id.to_string(),
             });
         }
-        // Store expects epoch seconds (it multiplies by 1_000 before HLC) —
-        // same contract `reanchor` relies on via `Self::now_secs()`.
-        let now = Self::now_secs();
+        // Store expects epoch milliseconds and passes the value straight to the
+        // HLC — same contract `reanchor` relies on via `Self::now_ms()`.
+        let now = Self::now_ms();
         self.store.reanchor_gated(
             row_id,
             None,
@@ -2620,6 +3525,15 @@ impl Estate {
             0,
             6,
         );
+        // Sensitivity inheritance (§D.2): stamp proposal's adjective sensitivity
+        // in bits 6–11 with the target drawer's sensitivity tier. A proposal IS a
+        // derived artifact of its target — it must never be less sensitive than what
+        let adj_bitmap = bit_field::write_field(
+            target_drawer.adjective_sensitivity().raw_value(),
+            adj_bitmap,
+            6,
+            6,
+        );
 
         // Candidate state derives from the target drawer's current adjective_bitmap —
         // the accept path applies this to the target if confirmed.
@@ -2685,12 +3599,12 @@ impl Estate {
             .ok_or_else(|| LocusKitError::DrawerNotFound { id: frame.b.clone() })?;
 
         // Resolve wing/room names from the node tree for each drawer's
-        // parent_node_id. Room node (depth 2) → parent is wing node (depth 1).
+        // parent_node_id, which is a room or a chest under one (ADR-026).
         // Falls back to empty strings if node_store is unavailable.
         let resolve_names = |parent_node_id: &str| -> (String, String) {
             if let Some(ref ns) = self.node_store {
-                let room_uuid = Uuid::parse_str(parent_node_id).ok();
-                let room_node = room_uuid.and_then(|u| ns.get_node(u).ok().flatten());
+                let parent_uuid = Uuid::parse_str(parent_node_id).ok();
+                let room_node = parent_uuid.and_then(|u| ns.room_node_for_parent(u).ok().flatten());
                 let room_name = room_node
                     .as_ref()
                     .map(|n| n.display_name.clone())
@@ -2824,6 +3738,7 @@ impl Estate {
         self.store.add_learned_reference(&reference)?;
         Ok(reference)
     }
+
 }
 
 // ---------------------------------------------------------------------------
@@ -2841,7 +3756,7 @@ impl Estate {
 /// `recalledAt` value written here is parsed back to epoch and re-rendered via
 /// `format_iso8601` on durable-backend reads (the `.timestamp` column decodes
 /// to `TypedValue::Timestamp`); a format drift would make the read-back string
-/// differ from the written string. Input is epoch MILLISECONDS (ADR-023); the
+/// differ from the written string. Input is epoch MILLISECONDS; the
 /// millisecond component is emitted as the 3-digit `.SSS` field.
 fn epoch_to_iso8601(epoch_ms: i64) -> String {
     // Simple Gregorian calendar conversion without external crates.
@@ -2924,7 +3839,7 @@ mod tests {
     fn make_estate() -> Estate {
         // InMemoryDrawerStore::new allocates InMemoryStorage internally —
         // backend identity is visible at the type, not the argument.
-        let store = Arc::new(InMemoryDrawerStore::new(1_700_000_000, None).unwrap());
+        let store = Arc::new(InMemoryDrawerStore::new(1_700_000_000_000, None).unwrap());
         Estate::create(store, OwnerCredentials::new("owner"), None).unwrap()
     }
 
@@ -2937,7 +3852,7 @@ mod tests {
             "alice",
             "test-v1",
         );
-        // Epoch MILLISECONDS (ADR-023).
+        // Epoch MILLISECONDS.
         estate.capture(frame, 1_700_000_001_000).unwrap()
     }
 
@@ -3050,7 +3965,7 @@ mod tests {
         let estate = make_estate();
         let drawer = basic_capture(&estate, "my content", "study");
         assert_eq!(drawer.content, "my content");
-        // ADR-017: room is resolved from the node tree via parent_node_id,
+        // room is resolved from the node tree via parent_node_id,
         // not stored on the Drawer struct. Verify via resolve_node_names.
         let names = estate.store.resolve_node_names(&[drawer.parent_node_id.clone()]).unwrap();
         let (_, room) = names.get(&drawer.parent_node_id).expect("room node must resolve");
@@ -3059,11 +3974,11 @@ mod tests {
 
     #[test]
     fn capture_uses_default_wing_name() {
-        // ADR-016: all captures use the fixed DEFAULT_WING_NAME constant
+        // all captures use the fixed DEFAULT_WING_NAME constant
         // ("Agentic Memory") regardless of the estate's owner identifier.
         // The prior dynamic derivation ("wing_<owner>" / "wing_default")
         // is retired.
-        // ADR-017: wing resolved from node tree via parent_node_id.
+        // wing resolved from node tree via parent_node_id.
         let estate = make_estate();
         let drawer = basic_capture(&estate, "x", "r");
         let names = estate.store.resolve_node_names(&[drawer.parent_node_id.clone()]).unwrap();
@@ -3072,6 +3987,30 @@ mod tests {
     }
 
     // --- capture container-fingerprint maintenance (P0-PARITY #33) ---
+
+    #[test]
+    fn frozen_open_uses_current_private_fingerprints_without_persisting() {
+        let live = make_estate();
+        let drawer = basic_capture(&live, "frozen span candidate", "study");
+        let before = live.store.room_level_fingerprints().unwrap();
+        let names = live.store.resolve_node_names(&[drawer.parent_node_id.clone()]).unwrap();
+        let (wing, _) = names.get(&drawer.parent_node_id).unwrap();
+        let wing_before = live.store.get_container_fingerprint(wing, "").unwrap();
+        live.store.set_span_indexed(&drawer.id).unwrap();
+        assert_eq!(live.store.room_level_fingerprints().unwrap(), before);
+        let manifest_before = live.store.read_manifest().unwrap();
+        let frozen = Estate::open_with_policy(
+            Arc::clone(&live.store), OwnerCredentials::new("frozen-reader"), true, true,
+        ).unwrap();
+        assert_eq!(frozen.store.room_level_fingerprints().unwrap(), before);
+        assert_eq!(frozen.store.get_container_fingerprint(wing, "").unwrap(), wing_before);
+        assert_eq!(frozen.store.read_manifest().unwrap().ed25519_public_key, manifest_before.ed25519_public_key);
+        assert_ne!(frozen.room_level_fingerprints().unwrap()[0].fingerprint.operational & DrawerFeatureFlags::SPAN_INDEXED, 0);
+        let frame = RecallFrame::new(vec![Filter::HasFeatureFlag(DrawerFeatureFlags::SPAN_INDEXED)]);
+        let hits = frozen.recall(frame, 1_700_000_000).collect_all();
+        assert!(hits.iter().any(|hit| hit.id == drawer.id));
+        assert_eq!(frozen.store.room_level_fingerprints().unwrap(), before);
+    }
 
     #[test]
     fn capture_ors_into_room_level_container_fingerprint() {
@@ -3085,7 +4024,7 @@ mod tests {
         let entries = estate.store.room_level_fingerprints().unwrap();
         assert_eq!(entries.len(), 1, "the captured drawer's room is enumerated");
         let entry = &entries[0];
-        // ADR-017: wing is resolved from the node tree, not stored on Drawer.
+        // wing is resolved from the node tree, not stored on Drawer.
         let names = estate.store.resolve_node_names(&[d.parent_node_id.clone()]).unwrap();
         let (d_wing, _) = names.get(&d.parent_node_id).expect("room node must resolve");
         assert_eq!(&entry.wing, d_wing);
@@ -3124,6 +4063,179 @@ mod tests {
         assert_eq!(entry.fingerprint.adjective, expected_adj);
         assert_eq!(entry.fingerprint.operational, expected_op);
         assert_eq!(entry.fingerprint.provenance, expected_prov);
+    }
+
+    /// ADR-026: a chest is a depth-3 node under a room. A room read is the
+    /// subtree (drawers on the room itself plus every chest), and a drawer
+    /// parented to a chest still resolves to (wing, room).
+    #[test]
+    fn room_read_covers_chests_and_a_chest_resolves_to_its_room() {
+        let estate = make_estate();
+        let on_room = basic_capture(&estate, "on the room", "study");
+        let names = estate.store.resolve_node_names(&[on_room.parent_node_id.clone()]).unwrap();
+        let (wing, room) = names.get(&on_room.parent_node_id).cloned().expect("room names");
+        assert_eq!(room, "study");
+        let node_store = estate.node_store().expect("node store").clone();
+        let room_node = Uuid::parse_str(&on_room.parent_node_id).expect("room node id");
+        let chest = node_store.create_node("chest-1", room_node, 1_700_000_002_000).unwrap();
+        assert_eq!(chest.depth, 3);
+        let in_chest = Drawer::new(
+            Uuid::new_v4().to_string(), "in the chest", chest.id.to_string(), "alice",
+            1_700_000_003_000, "test-v1",
+        );
+        estate.store.add_drawer(&in_chest, 1_700_000_003_000).unwrap();
+        basic_capture(&estate, "elsewhere", "kitchen");
+
+        let read: Vec<String> = estate
+            .store
+            .drawers_in_wing_room(&wing, "study")
+            .unwrap()
+            .into_iter()
+            .map(|d| d.id)
+            .collect();
+        assert_eq!(read, vec![on_room.id.clone(), in_chest.id.clone()], "the room read is the subtree, in filed_at order");
+
+        let resolved = estate.store.resolve_node_names(&[chest.id.to_string()]).unwrap();
+        assert_eq!(resolved.get(&chest.id.to_string()).cloned(), Some((wing.clone(), "study".to_string())));
+    }
+
+    // --- chests (ADR-026, spec § 12); twins of ChestTests.swift ---
+
+    fn chest_frame(content: &str, room: &str) -> CaptureFrame {
+        let mut f = CaptureFrame::new(content, CaptureChannel::Typed, room, LatticeAnchor::udc("5"), "bilby", "test-v1");
+        f.wing = Some("w".to_string());
+        f
+    }
+
+    fn key_hex(content: &str) -> String {
+        chest_placement::key(&content_fingerprint::fingerprint(content)).hex()
+    }
+
+    /// Spec § 12 placement rule over a chest list, computed independently of
+    /// `NodeStore::placement_parent`.
+    fn expected_chest(content: &str, chests: &[ChestRange]) -> String {
+        let hex = key_hex(content);
+        chests
+            .iter()
+            .filter(|c| c.low_key.hex() <= hex)
+            .last()
+            .unwrap_or(&chests[0])
+            .chest_node_id
+            .clone()
+    }
+
+    fn audit_count(estate: &Estate) -> usize {
+        estate.store.storage().unwrap().audit_log().count().unwrap()
+    }
+
+    #[test]
+    fn chest_rebin_deals_sorted_keys_into_derived_chests() {
+        let estate = make_estate();
+        let frames: Vec<CaptureFrame> = (0..600).map(|i| chest_frame(&format!("note {i} on topic {}", i % 7), "study")).collect();
+        let drawers = estate.capture_batch(frames, 1_700_000_001_000).unwrap();
+        let ns = estate.node_store().unwrap().clone();
+        let room_id = Uuid::parse_str(&drawers[0].parent_node_id).unwrap();
+        assert_eq!(ns.get_node(room_id).unwrap().unwrap().depth, 2, "before a re-bin a drawer sits on the room");
+        let root_before = estate.compute_room_merkle_root(room_id).unwrap();
+        let audit_before = audit_count(&estate);
+
+        assert_eq!(estate.rebin_room("w", "study", 1_700_000_100_000).unwrap(), 3);
+        let chests = estate.chests_in("w", "study").unwrap();
+        assert_eq!(chests.iter().map(|c| c.count).collect::<Vec<_>>(), vec![250, 250, 100]);
+        let mut lows: Vec<MortonKey> = chests.iter().map(|c| c.low_key).collect();
+        lows.sort();
+        assert_eq!(lows, chests.iter().map(|c| c.low_key).collect::<Vec<_>>(), "chests come back in key order");
+        for chest in &chests {
+            assert_eq!(chest.chest_node_id, crate::node_store::NodeStore::chest_id(room_id, &chest.low_key.hex()).to_string());
+            assert_eq!(ns.get_node(Uuid::parse_str(&chest.chest_node_id).unwrap()).unwrap().unwrap().depth, 3);
+        }
+        assert_eq!(audit_count(&estate), audit_before + 1, "one event per re-bin");
+
+        let after = estate.store.drawers_in_wing_room("w", "study").unwrap();
+        let ids_after: HashSet<String> = after.iter().map(|d| d.id.clone()).collect();
+        assert_eq!(ids_after, drawers.iter().map(|d| d.id.clone()).collect::<HashSet<_>>());
+        let chest_ids: HashSet<String> = chests.iter().map(|c| c.chest_node_id.clone()).collect();
+        for d in &after {
+            assert!(chest_ids.contains(&d.parent_node_id));
+            assert_eq!(d.parent_node_id, expected_chest(&d.content, &chests));
+        }
+        // ADR-027 D1: each chest carries its own root and the room folds
+        // them, so the room root changes shape at the first re-bin; the
+        // incremental rollup and the full recompute must then agree.
+        estate.recompute_all_merkle_roots(1_700_000_101).unwrap();
+        for chest in &chests {
+            let node = ns.get_node(Uuid::parse_str(&chest.chest_node_id).unwrap()).unwrap().unwrap();
+            assert!(node.merkle_root.is_some(), "a chest carries its own Merkle root");
+            assert_eq!(node.merkle_root.unwrap(), estate.compute_chest_merkle_root(node.id).unwrap());
+        }
+        let room_root = estate.compute_room_merkle_root(room_id).unwrap();
+        assert_ne!(room_root, root_before, "the room root folds its chests' roots");
+        assert_eq!(ns.get_node(room_id).unwrap().unwrap().merkle_root.unwrap(), room_root);
+        // Every room-set read and count covers the chests.
+        assert_eq!(estate.store.drawers_in_wing("w").unwrap().len(), 600);
+        assert_eq!(estate.store.list_wings().unwrap().iter().map(|w| w.drawer_count).collect::<Vec<_>>(), vec![600]);
+        assert_eq!(estate.store.list_rooms(Some("w")).unwrap().iter().map(|r| r.drawer_count).collect::<Vec<_>>(), vec![600]);
+
+        let parents_before: BTreeMap<String, String> = after.iter().map(|d| (d.id.clone(), d.parent_node_id.clone())).collect();
+        assert_eq!(estate.rebin_room("w", "study", 1_700_000_200_000).unwrap(), 3);
+        assert_eq!(estate.chests_in("w", "study").unwrap(), chests);
+        for d in estate.store.drawers_in_wing_room("w", "study").unwrap() {
+            assert_eq!(parents_before[&d.id], d.parent_node_id);
+        }
+        assert_eq!(audit_count(&estate), audit_before + 2);
+    }
+
+    #[test]
+    fn chest_capture_and_reanchor_place_by_key_and_withdraw_rolls_up() {
+        let estate = make_estate();
+        let frames: Vec<CaptureFrame> = (0..300).map(|i| chest_frame(&format!("entry {i} about {}", i % 5), "study")).collect();
+        estate.capture_batch(frames, 1_700_000_001_000).unwrap();
+        estate.rebin_room("w", "study", 1_700_000_100_000).unwrap();
+        let chests = estate.chests_in("w", "study").unwrap();
+        assert_eq!(chests.len(), 2);
+        let ns = estate.node_store().unwrap().clone();
+
+        let fresh = estate.capture(chest_frame("a fresh note about gardening", "study"), 1_700_000_101_000).unwrap();
+        assert_eq!(fresh.parent_node_id, expected_chest(&fresh.content, &chests));
+
+        let elsewhere = estate.capture(chest_frame("moved from the kitchen", "kitchen"), 1_700_000_102_000).unwrap();
+        assert_eq!(ns.get_node(Uuid::parse_str(&elsewhere.parent_node_id).unwrap()).unwrap().unwrap().depth, 2);
+        estate.reanchor(&elsewhere.id, Some("study"), None, None).unwrap();
+        let moved = estate.store.get_drawer(&elsewhere.id).unwrap().unwrap();
+        assert_eq!(moved.parent_node_id, expected_chest(&moved.content, &chests));
+        assert_eq!(estate.store.drawers_in_wing_room("w", "study").unwrap().len(), 302);
+        assert!(estate.store.drawers_in_wing_room("w", "kitchen").unwrap().is_empty());
+
+        estate.withdraw(&fresh.id, None, 1_700_000_103_000).unwrap();
+        let room = ns.room_node_for_parent(Uuid::parse_str(&fresh.parent_node_id).unwrap()).unwrap().unwrap();
+        assert!(ns.get_node(room.id).unwrap().unwrap().merkle_root.is_some(), "withdraw rolled the room up through its chest");
+    }
+
+    #[test]
+    fn chest_empty_room_rebin_retires_chests_and_revives_them_by_id() {
+        let estate = make_estate();
+        let frames: Vec<CaptureFrame> = (0..3).map(|i| chest_frame(&format!("short {i}"), "study")).collect();
+        let drawers = estate.capture_batch(frames, 1_700_000_001_000).unwrap();
+        estate.rebin_room("w", "study", 1_700_000_100_000).unwrap();
+        let chests = estate.chests_in("w", "study").unwrap();
+        assert_eq!(chests.len(), 1);
+        for d in &drawers {
+            estate.reanchor(&d.id, Some("attic"), None, None).unwrap();
+        }
+        assert_eq!(estate.rebin_room("w", "study", 1_700_000_200_000).unwrap(), 0);
+        assert!(estate.chests_in("w", "study").unwrap().is_empty());
+        let ns = estate.node_store().unwrap().clone();
+        let retired = ns.get_node(Uuid::parse_str(&chests[0].chest_node_id).unwrap()).unwrap().unwrap();
+        assert!(retired.is_tombstoned());
+        let back = estate.capture(chest_frame("short again", "study"), 1_700_000_201_000).unwrap();
+        let room_id = Uuid::parse_str(&back.parent_node_id).unwrap();
+        assert_eq!(ns.get_node(room_id).unwrap().unwrap().depth, 2);
+        assert_eq!(estate.rebin_room("w", "study", 1_700_000_300_000).unwrap(), 1);
+        let revived = estate.chests_in("w", "study").unwrap();
+        assert_eq!(revived[0].chest_node_id, crate::node_store::NodeStore::chest_id(room_id, &revived[0].low_key.hex()).to_string());
+        assert!(ns.get_node(Uuid::parse_str(&revived[0].chest_node_id).unwrap()).unwrap().unwrap().is_active());
+        assert!(estate.chests_in("w", "no-such-room").unwrap().is_empty());
+        assert!(estate.rebin_room("w", "no-such-room", 1_700_000_400_000).is_err());
     }
 
     #[test]
@@ -3182,7 +4294,7 @@ mod tests {
         // active row. Capture builds the aggregate incrementally; reopening the
         // estate over the same storage rebuilds it from the active drawer set.
         // Either way the room aggregate covers the captured drawer's bits.
-        let store = Arc::new(InMemoryDrawerStore::new(1_700_000_000, None).unwrap());
+        let store = Arc::new(InMemoryDrawerStore::new(1_700_000_000_000, None).unwrap());
         let estate = Estate::create(store.clone(), OwnerCredentials::new("owner"), None).unwrap();
         let d = basic_capture(&estate, "alpha", "study");
 
@@ -3279,7 +4391,7 @@ mod tests {
         // other axis is preserved (room/state unchanged).
         let after = estate.store.get_drawer(&drawer.id).unwrap().unwrap();
         assert_eq!(after.confirmation(), Confirmation::UserConfirmed);
-        // ADR-017: room resolved from node tree via parent_node_id.
+        // room resolved from node tree via parent_node_id.
         let names = estate.store.resolve_node_names(&[after.parent_node_id.clone()]).unwrap();
         let (_, room) = names.get(&after.parent_node_id).expect("room node must resolve");
         assert_eq!(room, "study");
@@ -3614,7 +4726,7 @@ mod tests {
     fn mutate_revive_from_tombstoned_refused_unrecoverable() {
         let estate = make_estate();
         let drawer = basic_capture(&estate, "tombstone target", "r");
-        estate.expunge(&drawer.id, "test", true, 0, true).unwrap();
+        estate.expunge(&drawer.id, "test", true, 0, true, crate::adjectives::AdjectiveSensitivity::Secret).unwrap();
         assert_eq!(state_of(&estate, &drawer.id), State::Tombstoned);
 
         let err = estate.mutate(&drawer.id, MutationKind::Revive, None).unwrap_err();
@@ -4018,7 +5130,7 @@ mod tests {
         let d = basic_capture(&estate, "content", "original-room");
         estate.reanchor(&d.id, Some("new-room"), None, None).unwrap();
         let updated = estate.store.get_drawer(&d.id).unwrap().unwrap();
-        // ADR-017: room resolved from node tree via parent_node_id.
+        // room resolved from node tree via parent_node_id.
         let names = estate.store.resolve_node_names(&[updated.parent_node_id.clone()]).unwrap();
         let (_, room) = names.get(&updated.parent_node_id).expect("room node must resolve");
         assert_eq!(room, "new-room");
@@ -4338,7 +5450,7 @@ mod tests {
     fn estate_expunge_requires_confirmation() {
         let estate = make_estate();
         let d = basic_capture(&estate, "to be expunged", "office");
-        let err = estate.expunge(&d.id, "", false, 0, true).unwrap_err();
+        let err = estate.expunge(&d.id, "", false, 0, true, crate::adjectives::AdjectiveSensitivity::Secret).unwrap_err();
         assert!(
             matches!(err, LocusKitError::InvalidContent(_)),
             "expected InvalidContent for confirmation=false, got {:?}",
@@ -4354,7 +5466,7 @@ mod tests {
     fn estate_expunge_forwards_through_to_store_with_confirmation() {
         let estate = make_estate();
         let d = basic_capture(&estate, "to be expunged", "office");
-        estate.expunge(&d.id, "operator request", true, 0, true).unwrap();
+        estate.expunge(&d.id, "operator request", true, 0, true, crate::adjectives::AdjectiveSensitivity::Secret).unwrap();
         let after = estate.store.get_drawer(&d.id).unwrap().unwrap();
         assert_eq!(after.adjective_bitmap & 0x3F, State::Tombstoned.raw_value());
         assert_ne!(
@@ -4370,7 +5482,7 @@ mod tests {
     fn estate_expunge_rejects_absent_row() {
         let estate = make_estate();
         let err = estate
-            .expunge("cccccccc-cccc-4ccc-8ccc-cccccccccccc", "", true, 0, true)
+            .expunge("cccccccc-cccc-4ccc-8ccc-cccccccccccc", "", true, 0, true, crate::adjectives::AdjectiveSensitivity::Secret)
             .unwrap_err();
         match err {
             LocusKitError::DrawerNotFound { .. } => {}
@@ -4569,7 +5681,7 @@ mod tests {
         let estate = make_sqlite_estate(&db);
         capture_n(&estate, 10);
 
-        // Two recalls at distinct epochs (epoch MILLISECONDS, ADR-023), each
+        // Two recalls at distinct epochs (epoch MILLISECONDS, epoch-millisecond instants), each
         // writing trace rows.
         let old_epoch = 1_700_001_000_000;
         let new_epoch = 1_700_005_000_000;
@@ -5403,36 +6515,80 @@ mod tests {
         );
     }
 
-    // --- secfix/punt-g2: HLC double-multiply regression guard ---
+    /// Twin of Swift `chartersCarrySentinelIdentity`: roster-wing charters
+    /// must carry the fixed charter id and the fixed 2000-01-01 filing
+    /// instant. Failure mode this discriminates: with random UUIDs /
+    /// caller-now stamps restored, both assertions fail — the pre-fix
+    /// behavior that made same-recipe estates rank differently
+    /// (2026-08-24 replay-drift root cause). A non-roster wing keeps the
+    /// ordinary random id + caller now.
+    #[test]
+    fn roster_charters_carry_sentinel_identity() {
+        let estate = make_estate();
+        let now = 1_700_000_000_i64;
+
+        // Roster wing (index 0 in DEFAULT_WINGS): fixed identity.
+        let roster = &crate::default_wings::DEFAULT_WINGS[0];
+        let d = estate
+            .seed_wing(roster.name, roster.hint, "test-model", now)
+            .expect("seed roster wing");
+        assert_eq!(d.id, crate::default_wings::charter_drawer_id(0));
+        assert_eq!(d.filed_at, crate::default_wings::CHARTER_SEED_UNIX_MS);
+
+        // Non-roster wing: ordinary identity (random id, caller now).
+        let custom = estate
+            .seed_wing("Custom Wing", "Custom hint.", "test-model", now)
+            .expect("seed custom wing");
+        assert_ne!(custom.id, crate::default_wings::charter_drawer_id(0));
+        assert_eq!(custom.filed_at, now);
+    }
+
     //
-    // DrawerStore convention: callers pass epoch SECONDS; the store
-    // multiplies by 1_000 before feeding HLC (so HLC physical_time is
-    // always in epoch-millisecond magnitude). The pre-fix `now_millis()`
-    // helper returned epoch milliseconds, causing the store to multiply
-    // again → HLC physical_time was ~1_000× too large (microsecond magnitude).
-    //
-    // now_secs() must return epoch seconds so the store produces the correct
-    // millisecond-magnitude physical_time in audit rows.
+    // The whole boundary is epoch MILLISECONDS: `HLCGenerator::send` stores
+    // `now` directly as `last_physical`, and `TypedValue::Timestamp` is a
+    // millisecond codec. Nothing multiplies on the way in. A verb that supplies
+    // seconds backdates its event to 1970 and breaks HLC audit ordering.
 
     #[test]
-    fn now_secs_returns_epoch_seconds_magnitude() {
-        // Epoch-seconds floor: 2023-01-01 UTC ≈ 1_672_531_200
-        // Epoch-seconds ceil:  2035-01-01 UTC ≈ 2_051_222_400
-        let now = Estate::now_secs();
+    fn now_ms_returns_epoch_millisecond_magnitude() {
+        // Epoch-milliseconds floor: 2023-01-01 UTC ≈ 1_672_531_200_000
+        // Epoch-milliseconds ceil:  2035-01-01 UTC ≈ 2_051_222_400_000
+        let now = Estate::now_ms();
         assert!(
-            now >= 1_672_531_200 && now < 2_051_222_400,
-            "now_secs() must return epoch seconds (magnitude ~1.7e9, got {now}); \
-             if this is ~1_000x too large the double-multiply is not fixed"
+            now >= 1_672_531_200_000 && now < 2_051_222_400_000,
+            "now_ms() must return epoch milliseconds (magnitude ~1.7e12, got {now}); \
+             a ~1_000x smaller value means the helper is still returning seconds"
         );
     }
 
     #[test]
     fn mutate_confirm_hlc_physical_time_is_millisecond_magnitude() {
-        // After mutate(Confirm), the audit event's HLC physical_time must be
-        // in epoch-millisecond range (~1.7e12). Pre-fix it was in microsecond
-        // range (~1.7e15) because now_millis() * 1000 was double-multiplied.
+        // RESTART-HONEST. `HLCGenerator::send` only adopts `now` when
+        // `now > last_physical`; otherwise it bumps the logical counter and
+        // *inherits* the previous physical time. So if a capture in this same
+        // process has already pushed `last_physical` to ~1.7e12, a
+        // seconds-valued mutation silently inherits the correct magnitude and
+        // the defect is invisible — which is exactly why the previous version
+        // of this test passed against the bug.
+        //
+        // Capturing at an early-1970 instant reproduces the condition a daemon
+        // restart creates: a generator whose `last_physical` is NOT already at
+        // millisecond magnitude. A seconds-valued mutation (~1.7e9) then
+        // exceeds it, is adopted as the physical time, and fails this assert.
         let estate = make_estate();
-        let drawer = basic_capture(&estate, "hlc-magnitude check", "study");
+        let frame = CaptureFrame::new(
+            "hlc-magnitude check",
+            CaptureChannel::Typed,
+            "study",
+            LatticeAnchor::udc("5"),
+            "alice",
+            "test-v1",
+        );
+        // 1970-01-12 in epoch ms — a valid instant well below both the
+        // seconds-magnitude (~1.7e9) and millisecond-magnitude (~1.7e12) values.
+        const EARLY_MS: i64 = 1_000_000;
+        let drawer = estate.capture(frame, EARLY_MS).unwrap();
+
         estate
             .mutate(&drawer.id, MutationKind::Confirm, None)
             .unwrap();
@@ -5445,13 +6601,87 @@ mod tests {
         assert_eq!(events.len(), 2, "expected capture + confirm audit events");
 
         let hlc = events[1].hlc;
-        // Epoch-milliseconds floor: 2023-01-01 UTC ≈ 1_672_531_200_000 ms
-        // Epoch-milliseconds ceil:  2035-01-01 UTC ≈ 2_051_222_400_000 ms
         assert!(
             hlc.physical_time >= 1_672_531_200_000 && hlc.physical_time < 2_051_222_400_000,
             "confirm audit HLC physical_time must be epoch milliseconds (~1.7e12, got {}); \
-             if ~1_000x too large the double-multiply is not fixed",
+             a ~1.7e9 value means the verb is still supplying seconds",
             hlc.physical_time
         );
+
+        // Ordering: the mutation must sort AFTER the capture it modified.
+        // This is the consequence the unit bug actually produces in the audit log.
+        assert!(
+            events[1].hlc.physical_time > events[0].hlc.physical_time,
+            "mutation (physical {}) must sort after the capture it modified (physical {})",
+            events[1].hlc.physical_time,
+            events[0].hlc.physical_time
+        );
+    }
+
+    //
+    // These exercise the `Estate` API boundary (estate_verbs.rs), which is
+    // the seam GLK's coordinator actually calls through. The store-layer
+    // boundary (the same validator, reached from
+    // `DrawerStoreCore::append_dream_cycle_marker`) is covered separately
+    // in `drawer_store_inmemory.rs`'s test module — together the two
+    // suites prove the in-memory backend (the only backend these
+    // integration-style Estate tests can reach) is not more permissive
+    // than the shared store-layer boundary that also backs SQLite.
+
+    #[test]
+    fn dream_cycle_marker_every_defined_verb_writes() {
+        let estate = make_estate();
+        for verb in audit_verbs::DREAM_CYCLE {
+            estate
+                .append_dream_cycle_marker(verb, "estate-cycle-ok", 1_700_000_002_000)
+                .unwrap_or_else(|e| panic!("defined verb {verb:?} was rejected: {e:?}"));
+        }
+    }
+
+    #[test]
+    fn dream_cycle_marker_rejects_undefined_verb() {
+        let estate = make_estate();
+        let err = estate
+            .append_dream_cycle_marker("dreamSideload", "estate-cycle-bad", 1_700_000_002_000)
+            .unwrap_err();
+        assert!(matches!(err, LocusKitError::InvalidContent(_)));
+    }
+
+    #[test]
+    fn supplementary_audit_defined_verb_writes() {
+        let estate = make_estate();
+        let drawer = basic_capture(&estate, "dataset handle stand-in", "kitchen");
+        let from = estate
+            .store
+            .audit_events_for_row(&drawer.id)
+            .unwrap()
+            .into_iter()
+            .next()
+            .expect("capture must have produced a sealed audit event to build `from`");
+        estate
+            .append_supplementary_audit(&from, "datasetTableDrop", "dataset table dropped")
+            .expect("the one currently-defined supplementary verb must be accepted");
+        let events = estate.store.audit_events_for_row(&drawer.id).unwrap();
+        assert!(events.iter().any(|e| e.verb == "datasetTableDrop"));
+    }
+
+    #[test]
+    fn supplementary_audit_rejects_undefined_verb() {
+        let estate = make_estate();
+        let drawer = basic_capture(&estate, "dataset handle stand-in", "kitchen");
+        let from = estate
+            .store
+            .audit_events_for_row(&drawer.id)
+            .unwrap()
+            .into_iter()
+            .next()
+            .unwrap();
+        let err = estate
+            .append_supplementary_audit(&from, "datasetTableForge", "attempted forgery")
+            .unwrap_err();
+        assert!(matches!(err, LocusKitError::InvalidContent(_)));
+        // The forged verb must not appear anywhere in the row's audit trail.
+        let events = estate.store.audit_events_for_row(&drawer.id).unwrap();
+        assert!(events.iter().all(|e| e.verb != "datasetTableForge"));
     }
 }

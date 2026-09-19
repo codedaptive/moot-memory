@@ -23,10 +23,11 @@
 // Parity: Rust twin in CorpusKit/rust/src/engine/inverted_index_store.rs.
 
 import Foundation
+import MootProductIdentity
 import OSLog
 import PersistenceKit
 
-private let logger = Logger(subsystem: "com.mootx01.kit", category: "InvertedIndexStore")
+private let logger = Logger(subsystem: MootProductIdentity.Logging.subsystem, category: "CorpusKit.InvertedIndexStore")
 
 // MARK: - InvertedIndexStore
 
@@ -87,13 +88,13 @@ public actor InvertedIndexStore {
 
     private let storage: any Storage
 
-    /// ADR-026: when `.ramResident`, term frequencies and document lengths
-    /// are held in RAM between queries (pre-ADR-026 behavior). When
-    /// `.diskBacked` (default), they are loaded from SQLite on demand.
+    /// When `.ramResident` (default), term frequencies and document lengths
+    /// are held in RAM between queries. When `.diskBacked`, they are loaded
+    /// from SQLite on demand inside `buildIndex` and discarded after use.
     private var ramTermFreqs: BM25Weighting.TermFreqTable?
     private var ramDocLengths: [String: Int]?
 
-    // MARK: - Cached index (ADR-026: no persistent in-memory dictionaries)
+    // MARK: - Cached index
 
     /// Last-built (index, termMapping), served by `buildIndex(parameters:)`
     /// while `isDirty` is false. Term frequencies and document lengths are
@@ -141,20 +142,20 @@ public actor InvertedIndexStore {
 
     // MARK: - Open (load persisted state)
 
-    /// Validate the schema is accessible. ADR-026: term frequencies and
-    /// document lengths are no longer loaded into RAM at open time. They
-    /// are loaded from SQLite on demand inside `buildIndex` and discarded
-    /// after the index is built.
+    /// Validate the schema is accessible. When `residencyHint == .ramResident`
+    /// (the default), term frequencies and document lengths load into RAM at
+    /// open. When `residencyHint == .diskBacked`, only table accessibility is
+    /// confirmed; data stays on disk and loads on demand inside `buildIndex`.
     public func open() async throws {
         if storage.configuration.residencyHint == .ramResident {
-            // Pre-ADR-026 behavior: load everything into RAM at open.
+            // ramResident path: load term frequencies and document lengths into heap at open.
             ramTermFreqs = try await loadTermFreqsTransient()
             ramDocLengths = try await loadDocLengthsTransient()
             let docCount = self.ramDocLengths?.count ?? 0
             let termCount = self.ramTermFreqs?.count ?? 0
             logger.info("InvertedIndexStore opened (ramResident): \(docCount) docs, \(termCount) terms")
         } else {
-            // ADR-026: verify tables are readable. Data stays on disk.
+            // verify tables are readable. Data stays on disk.
             let docRows = try await storage.rowStore.query(
                 table: "iix_doclens", where: nil, orderBy: [], limit: 1, offset: nil)
             let termRows = try await storage.rowStore.query(
@@ -165,7 +166,7 @@ public actor InvertedIndexStore {
 
     /// Load term frequencies from SQLite into a transient dictionary.
     /// Called only inside `buildIndex`; the result is discarded after
-    /// the InvertedIndex is built. ADR-026: no persistent in-memory mirror.
+    /// the InvertedIndex is built.
     private func loadTermFreqsTransient() async throws -> BM25Weighting.TermFreqTable {
         var tf: BM25Weighting.TermFreqTable = [:]
         let rows = try await storage.rowStore.query(
@@ -185,7 +186,7 @@ public actor InvertedIndexStore {
 
     /// Load document lengths from SQLite into a transient dictionary.
     /// Called only inside `buildIndex`; the result is discarded after
-    /// the InvertedIndex is built. ADR-026: no persistent in-memory mirror.
+    /// the InvertedIndex is built.
     private func loadDocLengthsTransient() async throws -> [String: Int] {
         var dl: [String: Int] = [:]
         let rows = try await storage.rowStore.query(
@@ -212,9 +213,20 @@ public actor InvertedIndexStore {
     ///   - itemID: stable item identifier (chunk UUID string or any unique string).
     ///   - tokens: tokenized keyword terms using the same vocabulary as query time.
     ///   - now: present for deterministic-date discipline; not currently read — only term frequencies and document length are persisted.
-    public func index(itemID: String, tokens: [String], now: Date) async throws {
+    ///   - rowStore: destination for the durable writes. Pass a transaction's
+    ///     `txn.rowStore` to batch many index() calls into ONE commit — the
+    ///     per-term upserts otherwise autocommit individually, and SQLite's
+    ///     WAL autocheckpoint then fsyncs per ~1000 frames, which measured as
+    ///     98% of encode-drain wall time on an external volume
+    ///     (DRAIN-BATCH-TXN, 2026-08-29). nil = the store's own rowStore
+    ///     (single-document callers, unchanged behavior).
+    public func index(
+        itemID: String, tokens: [String], now: Date,
+        into rowStore: (any RowStore)? = nil
+    ) async throws {
+        let rows = rowStore ?? storage.rowStore
         // Remove existing state for this item first (idempotent re-index).
-        try await deleteFromStorage(itemID: itemID)
+        try await deleteFromStorage(itemID: itemID, rows: rows)
 
         // ramResident cache coherence (SECURITY): the durable delete above
         // does not touch the RAM mirror, and the re-add below only writes the
@@ -238,7 +250,7 @@ public actor InvertedIndexStore {
 
         // Persist term frequencies — durable SQLite only, no in-memory mirror.
         for (term, freq) in tf {
-            try await storage.rowStore.upsert(
+            try await rows.upsert(
                 table: "iix_termfreqs",
                 values: [
                     "term": .text(term),
@@ -249,7 +261,7 @@ public actor InvertedIndexStore {
             )
         }
         // Persist doc length.
-        try await storage.rowStore.upsert(
+        try await rows.upsert(
             table: "iix_doclens",
             values: [
                 "item_id": .text(itemID),
@@ -277,10 +289,10 @@ public actor InvertedIndexStore {
     /// the next query rebuilds once, not once per folded item. Rust twin:
     /// `InvertedIndexStore::fold_postings`.
     /// Mark the index dirty after an external shard merge writes to the
-    /// durable iix_* tables. ADR-026: no in-memory mirror — the durable
-    /// tables are the source of truth, and `buildIndex` reloads from them
-    /// on the next query. The `items` parameter is accepted for API
-    /// compatibility but the data is NOT copied into RAM dictionaries.
+    /// durable iix_* tables. The durable tables are the source of truth
+    /// and `buildIndex` reloads from them on the next query. The `items`
+    /// parameter is accepted for API compatibility but the data is NOT
+    /// copied into RAM dictionaries.
     public func foldPostings(_ items: [(itemID: String, tf: [String: Int], docLen: Int)]) {
         markDirty()
         // ramResident cache coherence (SECURITY): an external shard merge has
@@ -305,12 +317,15 @@ public actor InvertedIndexStore {
         markDirty()
     }
 
-    private func deleteFromStorage(itemID: String) async throws {
-        _ = try await storage.rowStore.delete(
+    private func deleteFromStorage(
+        itemID: String, rows: (any RowStore)? = nil
+    ) async throws {
+        let rows = rows ?? storage.rowStore
+        _ = try await rows.delete(
             table: "iix_termfreqs",
             where: .eq(Column(table: "iix_termfreqs", name: "item_id"), .text(itemID))
         )
-        _ = try await storage.rowStore.delete(
+        _ = try await rows.delete(
             table: "iix_doclens",
             where: .eq(Column(table: "iix_doclens", name: "item_id"), .text(itemID))
         )
@@ -324,7 +339,7 @@ public actor InvertedIndexStore {
     /// - Returns: (InvertedIndex, term mapping) ready for querying.
     /// Build the BM25-weighted InvertedIndex from the durable iix_* tables.
     ///
-    /// ADR-026: term frequencies and document lengths are loaded from SQLite
+    /// term frequencies and document lengths are loaded from SQLite
     /// into transient locals, used to build the index, then discarded. The
     /// built InvertedIndex is cached; the raw dictionaries are not.
     public func buildIndex(
@@ -338,7 +353,7 @@ public actor InvertedIndexStore {
         // must NOT publish it or clear `isDirty` — otherwise an interleaved
         // remove would be masked and stale postings cached until the next write.
         let builtFromGeneration = dirtyGeneration
-        // ADR-026: use RAM maps when ramResident, else load from SQLite.
+        // use RAM maps when ramResident, else load from SQLite.
         let termFreqs: BM25Weighting.TermFreqTable
         let docLengths: [String: Int]
         if let rt = ramTermFreqs, let rd = ramDocLengths {
@@ -415,8 +430,7 @@ public actor InvertedIndexStore {
 
     // MARK: - Accessors
 
-    /// Number of indexed documents. Queries the durable table
-    /// (ADR-026: no in-memory mirror).
+    /// Number of indexed documents. Queries the durable table directly.
     public func documentCount() async throws -> Int {
         let rows = try await storage.rowStore.query(
             table: "iix_doclens", where: nil)

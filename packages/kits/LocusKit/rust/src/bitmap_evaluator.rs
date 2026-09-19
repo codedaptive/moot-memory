@@ -25,7 +25,8 @@
 //!    `AuditLogFold::project_state_at` (cookbook § 5.3) when
 //!    `frame.as_of` is `Some`; state is keyed on HLC.
 //! 3. **Structured tier** (§ 7.9.4 step 3) — `InRoom`, `InWing`,
-//!    `LineageID`, `CreatedAfter`, `CreatedBefore`, `LatticeAnchor`,
+//!    `LineageID`, `CreatedAfter`, `CreatedBefore`, `EventAfter`,
+//!    `EventBefore`, `LatticeAnchor`,
 //!    `LatticeUnder`, `WikidataConcept`.
 //! 4. **Content tier** (§ 7.9.4 step 4) — `ContentMatches` via a
 //!    case-insensitive substring fold.
@@ -68,7 +69,7 @@ use crate::error::LocusKitError;
 use crate::filter::{Filter, Ordering, RecallFrame, StateCluster};
 use crate::provenance::Confirmation;
 
-// MARK: - Layout constants (derived from §§ 5.5–5.6 and Q1_DECISION_PROVENANCE_BITMAP.md)
+// MARK: - Packed provenance layout constants
 //
 // Mirrors the accessor decoders on `Drawer` exactly. These constants
 // are deliberately module-private — the evaluator's translation
@@ -133,9 +134,16 @@ const OP_CONTENT_KIND_SHIFT: i32 = 6;
 /// primitives and evaluates it against drawer rows. Per spec § 7.9.
 ///
 /// The struct is a unit type — every method is associated. This
-/// mirrors the Swift `internal struct BitmapEvaluator` with static
-/// methods.
+/// mirrors the Swift public `BitmapEvaluator` with static methods.
 pub struct BitmapEvaluator;
+
+/// The evaluator's admitted rows plus the count excluded only by the
+/// default-injected sensitivity ceiling.
+#[derive(Debug, Clone)]
+pub struct BitmapEvaluationResult {
+    pub rows: Vec<Drawer>,
+    pub withheld_by_sensitivity: usize,
+}
 
 impl BitmapEvaluator {
     // -----------------------------------------------------------------
@@ -165,7 +173,62 @@ impl BitmapEvaluator {
         store: &dyn DrawerStore,
         node_names: &BTreeMap<String, (String, String)>,
     ) -> Result<Vec<Drawer>, LocusKitError> {
-        let chain = Self::insert_defaults(&frame.filter_chain);
+        Self::evaluate_with_chain(
+            &Self::insert_defaults(&frame.filter_chain, true),
+            frame,
+            drawers,
+            store,
+            node_names,
+        )
+    }
+
+    /// Evaluates `frame` and reports rows withheld only by the implicit
+    /// sensitivity ceiling.
+    ///
+    /// The count evaluates the same loaded candidates without that default,
+    /// retaining every other default and caller-supplied predicate. An
+    /// explicit sensitivity filter suppresses the default and reports zero.
+    pub fn evaluate_result(
+        frame: &RecallFrame,
+        drawers: &[Drawer],
+        store: &dyn DrawerStore,
+        node_names: &BTreeMap<String, (String, String)>,
+    ) -> Result<BitmapEvaluationResult, LocusKitError> {
+        let rows = Self::evaluate_with_chain(
+            &Self::insert_defaults(&frame.filter_chain, true),
+            frame,
+            drawers,
+            store,
+            node_names,
+        )?;
+
+        if frame.filter_chain.iter().any(Self::is_bitmap_sensitivity_filter) {
+            return Ok(BitmapEvaluationResult {
+                rows,
+                withheld_by_sensitivity: 0,
+            });
+        }
+
+        let rows_without_default_ceiling = Self::evaluate_with_chain(
+            &Self::insert_defaults(&frame.filter_chain, false),
+            frame,
+            drawers,
+            store,
+            node_names,
+        )?;
+        Ok(BitmapEvaluationResult {
+            withheld_by_sensitivity: rows_without_default_ceiling.len() - rows.len(),
+            rows,
+        })
+    }
+
+    fn evaluate_with_chain(
+        chain: &[Filter],
+        frame: &RecallFrame,
+        drawers: &[Drawer],
+        store: &dyn DrawerStore,
+        node_names: &BTreeMap<String, (String, String)>,
+    ) -> Result<Vec<Drawer>, LocusKitError> {
 
         // 1. Per-row bitmap evaluation, with historical reconstruction
         //    when `as_of` is set. Reconstruction touches the
@@ -178,7 +241,7 @@ impl BitmapEvaluator {
             let projected_for_as_of = if let Some(as_of) = frame.as_of {
                 // Fold the row's audit log up to `as_of` (HLC) — one
                 // projection returns all three column snapshots.
-                // (DECISION_CLOCK_TRIANGLE: state evolves in HLC order;
+                // (single-maker HLC and event integrity: state evolves in HLC order;
                 // wall-clock is not a fold axis.)
                 Self::reconstruct_at(&drawer.id, as_of, store)?
             } else {
@@ -202,19 +265,19 @@ impl BitmapEvaluator {
                     drawer.provenance,
                 )
             };
-            if Self::evaluate_bitmap_tier(&chain, adj, op, prov) {
+            if Self::evaluate_bitmap_tier(chain, adj, op, prov) {
                 candidates.push(drawer.clone());
             }
         }
 
         // 2. Structured-tier filters (room / wing / time / lattice).
-        // ADR-017: wing/room resolved from node_names map keyed by parent_node_id.
-        candidates.retain(|d| Self::evaluate_structured_tier(&chain, d, node_names));
+        // wing/room resolved from node_names map keyed by parent_node_id.
+        candidates.retain(|d| Self::evaluate_structured_tier(chain, d, node_names));
 
         // 3. Content-tier filters (substring match).
         let mut result = Vec::with_capacity(candidates.len());
         for d in candidates {
-            if Self::evaluate_content_tier(&chain, &d)? {
+            if Self::evaluate_content_tier(chain, &d)? {
                 result.push(d);
             }
         }
@@ -243,7 +306,7 @@ impl BitmapEvaluator {
     /// No confirmation default is inserted. Freshly captured drawers are
     /// unconfirmed by design; callers that need the aging/retention-vouched
     /// subset must ask for `UserConfirmed` explicitly.
-    fn insert_defaults(chain: &[Filter]) -> Vec<Filter> {
+    fn insert_defaults(chain: &[Filter], include_sensitivity_default: bool) -> Vec<Filter> {
         let mut result: Vec<Filter> = chain.to_vec();
         if !chain.iter().any(Self::is_bitmap_state_filter) {
             result.insert(0, Filter::CurrentlyBelieve);
@@ -251,9 +314,9 @@ impl BitmapEvaluator {
         if !chain.iter().any(Self::is_bitmap_trust_filter) {
             result.insert(0, Filter::Trustworthy);
         }
-        if !chain.iter().any(Self::is_bitmap_sensitivity_filter) {
+        if include_sensitivity_default && !chain.iter().any(Self::is_bitmap_sensitivity_filter) {
             // Sensitivity default — ceiling is `Elevated`, the Normal-tier
-            // ceiling per ADR-007 Decision 2 / VK-TIER-01 mapping (Normal
+            // ceiling per data-movement privacy tiers / VK-TIER-01 mapping (Normal
             // tier = normal + elevated; restricted = Private tier; secret =
             // Secret tier). `Restricted` and `Secret` are excluded from
             // default recall. This is the no-claims posture: § 9.2
@@ -265,6 +328,16 @@ impl BitmapEvaluator {
                 0,
                 Filter::SensitivityAtMost(crate::adjectives::AdjectiveSensitivity::Elevated),
             );
+        }
+        if !chain.iter().any(Self::is_recall_tier_filter) {
+            // Recall tier default (Wave 2, SPEC_CONSOLIDATION_VAGUE_RECALL §4.2).
+            // `CurrentAndVague` includes ordinary drawers and vague items but
+            // excludes absorbed constituents (`represented_by_vague = 1`, bit 21).
+            // For all pre-Wave-2 drawers (bit 21 = 0), this is a no-op predicate —
+            // the default is behaviourally identical to "no tier filter" until the
+            // first vague item is created. Conditional on absence so an explicit
+            // tier from the caller suppresses this default.
+            result.insert(0, Filter::RecallTier(crate::filter::RecallTier::CurrentAndVague));
         }
         result
     }
@@ -299,6 +372,19 @@ impl BitmapEvaluator {
             Filter::Sensitivity(_) | Filter::SensitivityAtMost(_) => true,
             Filter::All(fs) | Filter::Any(fs) => fs.iter().any(Self::is_bitmap_sensitivity_filter),
             Filter::Not(inner) => Self::is_bitmap_sensitivity_filter(inner),
+            _ => false,
+        }
+    }
+
+    /// Classifier for the recall tier default axis (Wave 2, §4.2).
+    /// Returns true when `f` is — or contains (recursively in All/Any/Not)
+    /// — a `RecallTier` filter. Mirrors the `is_bitmap_sensitivity_filter`
+    /// pattern exactly (AC-6 parity).
+    fn is_recall_tier_filter(f: &Filter) -> bool {
+        match f {
+            Filter::RecallTier(_) => true,
+            Filter::All(fs) | Filter::Any(fs) => fs.iter().any(Self::is_recall_tier_filter),
+            Filter::Not(inner) => Self::is_recall_tier_filter(inner),
             _ => false,
         }
     }
@@ -509,6 +595,36 @@ impl BitmapEvaluator {
                 (op & *flag) != 0
             }
 
+            // Recall tier gate (Wave 2, SPEC_CONSOLIDATION_VAGUE_RECALL §4.2,
+            // cookbook §2.4.2). Evaluates against the operational bitmap bits
+            // 20–21: is_vague (bit 20) and represented_by_vague (bit 21).
+            Filter::RecallTier(tier) => {
+                use crate::drawer_operational::DrawerFeatureFlags;
+                use crate::filter::RecallTier;
+                match tier {
+                    RecallTier::CurrentAndVague => {
+                        // Default: include ordinary drawers (bit 21 = 0) and vague
+                        // items (bit 20 = 1, bit 21 = 0). Exclude absorbed constituents
+                        // (bit 21 = 1). Predicate: (op & 0x200000) == 0
+                        (op & DrawerFeatureFlags::REPRESENTED_BY_VAGUE) == 0
+                    }
+                    RecallTier::All => {
+                        // No bitmap gate — include everything.
+                        true
+                    }
+                    RecallTier::VagueOnly => {
+                        // Only vague items: bit 20 must be set.
+                        (op & DrawerFeatureFlags::IS_VAGUE) != 0
+                    }
+                    RecallTier::CurrentOnly => {
+                        // Only ordinary episodic drawers: neither bit 20 nor bit 21.
+                        (op & (DrawerFeatureFlags::IS_VAGUE
+                            | DrawerFeatureFlags::REPRESENTED_BY_VAGUE))
+                            == 0
+                    }
+                }
+            }
+
             // Composition — bitmap-tier portion. Structured / content
             // children pass at this tier and are re-evaluated in the
             // structured / content stages where they belong.
@@ -548,6 +664,8 @@ impl BitmapEvaluator {
             | Filter::LineageID(_)
             | Filter::CreatedAfter(_)
             | Filter::CreatedBefore(_)
+            | Filter::EventAfter(_)
+            | Filter::EventBefore(_)
             | Filter::LatticeAnchor(_)
             | Filter::LatticeUnder(_)
             | Filter::WikidataConcept(_) => true,
@@ -562,7 +680,7 @@ impl BitmapEvaluator {
         drawer: &Drawer,
         node_names: &BTreeMap<String, (String, String)>,
     ) -> bool {
-        // ADR-017: wing/room display names resolved from the node tree via
+        // wing/room display names resolved from the node tree via
         // the caller-supplied node_names map, keyed by drawer.parent_node_id.
         let names = node_names.get(&drawer.parent_node_id);
         let empty = (String::new(), String::new());
@@ -573,6 +691,11 @@ impl BitmapEvaluator {
             Filter::LineageID(l) => drawer.lineage_id == *l,
             Filter::CreatedAfter(d) => drawer.filed_at > *d,
             Filter::CreatedBefore(d) => drawer.filed_at < *d,
+            // Event-time bounds are INCLUSIVE (window semantics), unlike the
+            // strict CreatedAfter/Before pair: a drawer whose event_time
+            // equals a window edge is inside the window.
+            Filter::EventAfter(d) => drawer.event_time >= *d,
+            Filter::EventBefore(d) => drawer.event_time <= *d,
             Filter::LatticeAnchor(a) => drawer.udc_code == a.udc_code,
             Filter::LatticeUnder(p) => drawer.udc_code.starts_with(p),
             Filter::WikidataConcept(q) => {
@@ -759,7 +882,7 @@ impl BitmapEvaluator {
                 });
             }
             Ordering::ByRoomAsc => {
-                // ADR-017: room display name resolved from node_names map.
+                // room display name resolved from node_names map.
                 let empty = String::new();
                 drawers.sort_by(|a, b| {
                     let r_a = node_names.get(&a.parent_node_id).map(|n| &n.1).unwrap_or(&empty);
@@ -850,7 +973,7 @@ mod tests {
 
     #[test]
     fn tier_boundary_default_ceiling_elevated_included_restricted_excluded() {
-        // Per ADR-007 Decision 2 / VK-TIER-01: the Normal-tier ceiling is
+        // Per data-movement privacy tiers / VK-TIER-01: the Normal-tier ceiling is
         // `Elevated`. `Restricted` is Private tier and must be absent from
         // `tierBoundary_defaultCeiling_elevatedIncluded_restrictedExcluded`.
         let store = make_store();
@@ -879,6 +1002,46 @@ mod tests {
             !result.iter().any(|d| d.id == "restricted"),
             "restricted drawer must be absent from default recall (Private tier)"
         );
+    }
+
+    #[test]
+    fn sensitivity_withheld_result_counts_only_default_ceiling_exclusions() {
+        let store = make_store();
+        let d_normal = base_drawer("normal");
+        let mut d_elevated = base_drawer("elevated");
+        d_elevated.adjective_bitmap |= AdjectiveSensitivity::Elevated.raw_value() << 6;
+        let mut d_restricted = base_drawer("restricted");
+        d_restricted.adjective_bitmap |= AdjectiveSensitivity::Restricted.raw_value() << 6;
+        let drawers = vec![d_normal, d_elevated, d_restricted];
+
+        let normal_frame = BitmapEvaluator::evaluate_result(
+            &make_frame(vec![]),
+            &drawers,
+            store.as_ref(),
+            &BTreeMap::new(),
+        )
+        .unwrap();
+        assert_eq!(normal_frame.rows.len(), 2);
+        assert_eq!(normal_frame.withheld_by_sensitivity, 1);
+
+        let elevated_frame = BitmapEvaluator::evaluate_result(
+            &make_frame(vec![Filter::SensitivityAtMost(AdjectiveSensitivity::Secret)]),
+            &drawers,
+            store.as_ref(),
+            &BTreeMap::new(),
+        )
+        .unwrap();
+        assert_eq!(elevated_frame.rows.len(), 3);
+        assert_eq!(elevated_frame.withheld_by_sensitivity, 0);
+
+        let explicit_sensitivity_frame = BitmapEvaluator::evaluate_result(
+            &make_frame(vec![Filter::Sensitivity(AdjectiveSensitivity::Restricted)]),
+            &drawers,
+            store.as_ref(),
+            &BTreeMap::new(),
+        )
+        .unwrap();
+        assert_eq!(explicit_sensitivity_frame.withheld_by_sensitivity, 0);
     }
 
     #[test]
@@ -1177,7 +1340,7 @@ mod tests {
     #[test]
     fn in_room_and_in_wing_filters() {
         let store = make_store();
-        // ADR-017: room/wing resolved from node_names map, not drawer fields.
+        // room/wing resolved from node_names map, not drawer fields.
         // Give each drawer a distinct parent_node_id so they map to different rooms.
         let mut k = base_drawer("k");
         k.parent_node_id = "parent-k".to_string();
@@ -1204,6 +1367,28 @@ mod tests {
         let result = BitmapEvaluator::evaluate(&frame, &[a, b], store.as_ref(), &BTreeMap::new()).unwrap();
         assert_eq!(result.len(), 1);
         assert_eq!(result[0].id, "a");
+    }
+
+    #[test]
+    fn event_after_and_before_inclusive() {
+        let store = make_store();
+        let mut early = base_drawer("early");
+        early.event_time = NOW + 1;
+        let mut edge = base_drawer("edge");
+        edge.event_time = NOW + 50;
+        let mut late = base_drawer("late");
+        late.event_time = NOW + 100;
+        // [NOW+10, NOW+50] — the edge drawer sits exactly on the upper
+        // bound and must be INSIDE (inclusive window semantics, unlike
+        // the strict created* pair).
+        let frame = make_frame(vec![Filter::All(vec![
+            Filter::EventAfter(NOW + 10),
+            Filter::EventBefore(NOW + 50),
+        ])]);
+        let result = BitmapEvaluator::evaluate(
+            &frame, &[early, edge, late], store.as_ref(), &BTreeMap::new()).unwrap();
+        assert_eq!(result.len(), 1);
+        assert_eq!(result[0].id, "edge");
     }
 
     #[test]
@@ -1279,7 +1464,7 @@ mod tests {
         let store = make_store();
         let mut d = base_drawer("d");
         d.content = "pasta recipe".to_string();
-        // ADR-017: room resolved from node_names map via parent_node_id.
+        // room resolved from node_names map via parent_node_id.
         let mut node_names = BTreeMap::new();
         node_names.insert("test-parent".to_string(), ("wing".to_string(), "kitchen".to_string()));
         let frame = make_frame(vec![Filter::All(vec![
@@ -1294,7 +1479,7 @@ mod tests {
     fn any_combinator_short_circuits_on_first_match() {
         let store = make_store();
         let d = base_drawer("d");
-        // ADR-017: room resolved from node_names map via parent_node_id.
+        // room resolved from node_names map via parent_node_id.
         let mut node_names = BTreeMap::new();
         node_names.insert("test-parent".to_string(), ("wing".to_string(), "study".to_string()));
         let frame = make_frame(vec![Filter::Any(vec![
@@ -1345,19 +1530,11 @@ mod tests {
     #[test]
     fn container_survives_drops_only_provably_excluded() {
         let chain = vec![Filter::HasFeatureFlag(DrawerFeatureFlags::IS_PINNED)];
-        let empty_fp = ContainerFingerprint {
-            adjective: 0,
-            operational: 0,
-            provenance: 0,
-        };
+        let empty_fp = ContainerFingerprint::new(0, 0, 0);
         // Empty OR cannot satisfy a set-bit filter — drop.
         assert!(!BitmapEvaluator::container_survives(&chain, empty_fp));
         // Non-empty OR with the bit set — keep.
-        let fp = ContainerFingerprint {
-            adjective: 0,
-            operational: DrawerFeatureFlags::IS_PINNED,
-            provenance: 0,
-        };
+        let fp = ContainerFingerprint::new(0, DrawerFeatureFlags::IS_PINNED, 0);
         assert!(BitmapEvaluator::container_survives(&chain, fp));
     }
 
@@ -1366,11 +1543,7 @@ mod tests {
         // Threshold filters cannot be decided from an OR — they must
         // never exclude a container.
         let chain = vec![Filter::Trustworthy];
-        let empty_fp = ContainerFingerprint {
-            adjective: 0,
-            operational: 0,
-            provenance: 0,
-        };
+        let empty_fp = ContainerFingerprint::new(0, 0, 0);
         assert!(BitmapEvaluator::container_survives(&chain, empty_fp));
     }
 
@@ -1423,7 +1596,7 @@ mod tests {
     #[test]
     fn order_by_room_asc() {
         let store = make_store();
-        // ADR-017: room resolved from node_names map, not drawer fields.
+        // room resolved from node_names map, not drawer fields.
         // Give each drawer a distinct parent_node_id so they map to different rooms.
         let mut k = base_drawer("k");
         k.parent_node_id = "parent-k".to_string();
@@ -1514,7 +1687,7 @@ mod tests {
     fn order_by_room_asc_tiebreak_by_id() {
         let store = make_store();
         // Two drawers in the same room — "a-id" < "z-id".
-        // ADR-017: room resolved from node_names map, not drawer.room field.
+        // room resolved from node_names map, not drawer.room field.
         let d_z = base_drawer("z-id");
         let d_a = base_drawer("a-id");
         // Both drawers share the same parent_node_id (from base_drawer),

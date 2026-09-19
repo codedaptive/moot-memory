@@ -37,8 +37,9 @@ import SubstrateTypes
 ///    `AuditLogFold.projectStateAt` (cookbook § 5.3) when
 ///    `frame.asOf` is non-nil; state is keyed on HLC.
 /// 3. Structured tier (§ 7.9.4 step 3) — `.inRoom`, `.inWing`,
-///    `.lineageID`, `.createdAfter`, `.createdBefore`,
-///    `.latticeAnchor`, `.latticeUnder`, `.wikidataConcept`.
+///    `.lineageID`, `.createdAfter`, `.createdBefore`, `.eventAfter`,
+///    `.eventBefore`, `.latticeAnchor`, `.latticeUnder`,
+///    `.wikidataConcept`.
 /// 4. Content tier (§ 7.9.4 step 4) — `.contentMatches` via
 ///    `localizedCaseInsensitiveContains`.
 ///
@@ -53,13 +54,31 @@ import SubstrateTypes
 ///
 /// Entry point: `BitmapEvaluator.evaluate(frame:drawers:store:)`.
 ///
-/// Declared `internal` rather than `public` because `DrawerStore` is
-/// internal — the substrate handle never crosses the kit boundary,
-/// so neither can a function that takes it. Public callers reach this
-/// pipeline through `Estate.recall(_:)` in `EstateVerbs.swift`.
-struct BitmapEvaluator {
+/// Public callers normally reach this pipeline through `Estate.recall(_:)` in
+/// `EstateVerbs.swift`; the evaluator result is also available to composition
+/// layers that need the count withheld by the default sensitivity ceiling.
+public struct BitmapEvaluationResult: Sendable {
+    /// The ordered drawers admitted by the complete effective filter chain.
+    public let rows: [Drawer]
 
-    // MARK: - Layout constants (derived from §§ 5.5–5.6 and Q1_DECISION_PROVENANCE_BITMAP.md)
+    /// Rows excluded only by the default-injected sensitivity ceiling.
+    ///
+    /// This is zero when the caller supplied any sensitivity filter because
+    /// the default ceiling is then not part of the effective filter chain.
+    public let withheldBySensitivity: Int
+
+    /// Creates a result whose `rows` are admitted by the effective filter
+    /// chain and whose count covers only rows excluded by its default-injected
+    /// sensitivity ceiling.
+    public init(rows: [Drawer], withheldBySensitivity: Int) {
+        self.rows = rows
+        self.withheldBySensitivity = withheldBySensitivity
+    }
+}
+
+public struct BitmapEvaluator {
+
+    // MARK: - Packed provenance layout constants
     //
     // Mirrors the accessor decoders on `Drawer` exactly. These constants
     // are deliberately private — the evaluator's translation table, not
@@ -144,13 +163,62 @@ struct BitmapEvaluator {
     ///   `RecallStream` to page out.
     /// - Throws: Propagates substrate errors from `DrawerStore.auditEventsForRow`
     ///   during historical reconstruction.
-    static func evaluate(
+    public static func evaluate(
         frame: RecallFrame,
         drawers: [Drawer],
         store: DrawerStore,
         nodeNames: [String: (wing: String, room: String)] = [:]
     ) async throws -> [Drawer] {
+        try await evaluate(
+            chain: insertDefaults(frame.filterChain),
+            frame: frame,
+            drawers: drawers,
+            store: store,
+            nodeNames: nodeNames
+        )
+    }
+
+    /// Evaluates `frame` and reports rows withheld only by the implicit
+    /// sensitivity ceiling.
+    ///
+    /// The count is derived by evaluating the same loaded candidates with all
+    /// non-sensitivity defaults intact and the implicit ceiling omitted. Rows
+    /// withheld by another predicate never contribute to this value.
+    public static func evaluateResult(
+        frame: RecallFrame,
+        drawers: [Drawer],
+        store: DrawerStore,
+        nodeNames: [String: (wing: String, room: String)] = [:]
+    ) async throws -> BitmapEvaluationResult {
         let chain = insertDefaults(frame.filterChain)
+        let rows = try await evaluate(
+            chain: chain, frame: frame, drawers: drawers, store: store, nodeNames: nodeNames
+        )
+
+        guard !frame.filterChain.contains(where: isBitmapSensitivityFilter) else {
+            return BitmapEvaluationResult(rows: rows, withheldBySensitivity: 0)
+        }
+
+        let rowsWithoutDefaultCeiling = try await evaluate(
+            chain: insertDefaults(frame.filterChain, includeSensitivityDefault: false),
+            frame: frame,
+            drawers: drawers,
+            store: store,
+            nodeNames: nodeNames
+        )
+        return BitmapEvaluationResult(
+            rows: rows,
+            withheldBySensitivity: rowsWithoutDefaultCeiling.count - rows.count
+        )
+    }
+
+    private static func evaluate(
+        chain: [Filter],
+        frame: RecallFrame,
+        drawers: [Drawer],
+        store: DrawerStore,
+        nodeNames: [String: (wing: String, room: String)]
+    ) async throws -> [Drawer] {
 
         // 1. Per-row bitmap evaluation, with historical reconstruction
         //    when `asOf` is set. Reconstruction touches the substrate;
@@ -164,7 +232,7 @@ struct BitmapEvaluator {
             if let asOf = frame.asOf {
                 // Fold the row's audit log up to `asOf` (HLC) — one
                 // projection returns all three column snapshots in a
-                // single pass (DECISION_CLOCK_TRIANGLE: state evolves
+                // single pass (single-maker HLC and event integrity: state evolves
                 // in HLC order; wall-clock is not a fold axis).
                 let projected = try await reconstructAt(
                     rowID: drawer.id, asOf: asOf, store: store)
@@ -218,7 +286,9 @@ struct BitmapEvaluator {
     /// No confirmation default is inserted. Freshly captured drawers are
     /// unconfirmed by design; callers that need the aging/retention-vouched
     /// subset must ask for `.userConfirmed` explicitly.
-    private static func insertDefaults(_ chain: [Filter]) -> [Filter] {
+    private static func insertDefaults(
+        _ chain: [Filter], includeSensitivityDefault: Bool = true
+    ) -> [Filter] {
         var result = chain
         if !chain.contains(where: isBitmapStateFilter) {
             result.insert(.currentlyBelieve, at: 0)
@@ -226,9 +296,9 @@ struct BitmapEvaluator {
         if !chain.contains(where: isBitmapTrustFilter) {
             result.insert(.trustworthy, at: 0)
         }
-        if !chain.contains(where: isBitmapSensitivityFilter) {
+        if includeSensitivityDefault && !chain.contains(where: isBitmapSensitivityFilter) {
             // Sensitivity default — ceiling is `.elevated`, the Normal-tier
-            // ceiling per ADR-007 Decision 2 / VK-TIER-01 mapping (Normal
+            // ceiling per data-movement privacy tiers / VK-TIER-01 mapping (Normal
             // tier = normal + elevated; restricted = Private tier; secret =
             // Secret tier). `restricted` and `secret` are excluded from
             // default recall. This is the no-claims posture: § 9.2
@@ -237,6 +307,16 @@ struct BitmapEvaluator {
             // on absence so an explicit sensitivity constraint from the caller
             // suppresses this default rather than AND-ing against it.
             result.insert(.sensitivityAtMost(.elevated), at: 0)
+        }
+        if !chain.contains(where: isRecallTierFilter) {
+            // Recall tier default (Wave 2, SPEC_CONSOLIDATION_VAGUE_RECALL §4.2).
+            // `.currentAndVague` includes ordinary drawers and vague items but
+            // excludes absorbed constituents (`represented_by_vague = 1`, bit 21).
+            // For all pre-Wave-2 drawers (bit 21 = 0), this is a no-op predicate —
+            // the default is behaviourally identical to "no tier filter" until the
+            // first vague item is created. Conditional on absence so an explicit
+            // tier from the caller suppresses this default.
+            result.insert(.recallTier(.currentAndVague), at: 0)
         }
         return result
     }
@@ -276,6 +356,23 @@ struct BitmapEvaluator {
             return fs.contains(where: isBitmapSensitivityFilter)
         case .not(let inner):
             return isBitmapSensitivityFilter(inner)
+        default:
+            return false
+        }
+    }
+
+    /// Classifier for the recall tier default axis (Wave 2, §4.2).
+    /// Returns true when `f` is — or contains (recursively in .all/.any/.not)
+    /// — a `.recallTier` filter. Mirrors the `isBitmapSensitivityFilter`
+    /// pattern exactly (AC-6 parity).
+    private static func isRecallTierFilter(_ f: Filter) -> Bool {
+        switch f {
+        case .recallTier:
+            return true
+        case .all(let fs), .any(let fs):
+            return fs.contains(where: isRecallTierFilter)
+        case .not(let inner):
+            return isRecallTierFilter(inner)
         default:
             return false
         }
@@ -483,6 +580,28 @@ struct BitmapEvaluator {
             // requested flag is set.
             return (op & f.rawValue) != 0
 
+        // Recall tier gate (Wave 2, SPEC_CONSOLIDATION_VAGUE_RECALL §4.2,
+        // cookbook §2.4.2). Evaluates against the operational bitmap bits
+        // 20–21: is_vague (bit 20) and represented_by_vague (bit 21).
+        case .recallTier(let tier):
+            switch tier {
+            case .currentAndVague:
+                // Default: include ordinary drawers (bit 21 = 0) and vague items
+                // (bit 20 = 1, bit 21 = 0). Exclude absorbed constituents (bit 21 = 1).
+                // Predicate: (operationalBitmap & 0x200000) == 0
+                return (op & DrawerFeatureFlags.representedByVague.rawValue) == 0
+            case .all:
+                // No bitmap gate — include everything.
+                return true
+            case .vagueOnly:
+                // Only vague items: bit 20 must be set.
+                return (op & DrawerFeatureFlags.isVague.rawValue) != 0
+            case .currentOnly:
+                // Only ordinary episodic drawers: neither bit 20 nor bit 21 set.
+                return (op & (DrawerFeatureFlags.isVague.rawValue
+                              | DrawerFeatureFlags.representedByVague.rawValue)) == 0
+            }
+
         // Composition — bitmap-tier portion (structured / content cases
         // inside the children pass at this tier and are re-evaluated
         // in the structured / content stages where they belong).
@@ -519,6 +638,7 @@ struct BitmapEvaluator {
     private static func isStructuralFilter(_ f: Filter) -> Bool {
         switch f {
         case .inRoom, .inWing, .lineageID, .createdAfter, .createdBefore,
+             .eventAfter, .eventBefore,
              .latticeAnchor, .latticeUnder, .wikidataConcept:
             return true
         case .all(let fs), .any(let fs):
@@ -541,6 +661,11 @@ struct BitmapEvaluator {
         case .lineageID(let l):     return drawer.lineageID == l
         case .createdAfter(let d):  return drawer.filedAt > d
         case .createdBefore(let d): return drawer.filedAt < d
+        // Event-time bounds are INCLUSIVE (window semantics), unlike the
+        // strict createdAfter/Before pair: a drawer whose eventTime equals
+        // a window edge is inside the window.
+        case .eventAfter(let d):    return drawer.eventTime >= d
+        case .eventBefore(let d):   return drawer.eventTime <= d
         case .latticeAnchor(let a): return drawer.udcCode == a.udcCode
         case .latticeUnder(let p):  return drawer.udcCode.hasPrefix(p)
         case .wikidataConcept(let q):

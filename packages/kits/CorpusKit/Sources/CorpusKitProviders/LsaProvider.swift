@@ -1,7 +1,8 @@
-// LsaProvider.swift
+// LsaProvider.swift — Latent Semantic Analysis embedding provider.
+// Part of the default recall ensemble alongside RandomIndexingProvider.
 //
 // Latent Semantic Analysis (LSA / LSI) distributional-semantics
-// embedding provider. Part 2 of the ADR-010 Decision B honest
+// embedding provider. Part 2 of the honest semantic fusion honest
 // classical-fusion signal set.
 //
 // ## Algorithm
@@ -68,11 +69,11 @@
 //
 //   LSA_DIMENSION = configured at training time via `rank` (default 64)
 //   LSA_PROJECTION_SEED = 0x4C53415F56315F4D  ("LSA_V1_M" in ASCII)
-//   Model ID = "lsa-v1",  version = "1.0.0"
+//   Model ID = "lsa-v1",  version = "1.1.0"
 //
 // Rust port: packages/kits/CorpusKit/rust-providers/src/lsa.rs
 //
-// ADR-010 reference: Decision B, signal #1 (LSA/SVD) of the honest
+// honest semantic fusion reference: Decision B, signal #1 (LSA/SVD) of the honest
 // classical-fusion. The SVD kernel (JacobiSVD) lives in SubstrateML;
 // only LSA-specific composition (TF-IDF matrix, folding-in) lives here.
 
@@ -85,7 +86,7 @@ import SubstrateKernel
 // SubstrateML: JacobiSVD (deterministic one-sided Jacobi SVD) and
 // FloatSimHash.project (canonical projection to Engram).
 import SubstrateML
-import VectorKit
+import SynapseKit
 
 // ─────────────────────────────────────────────────────────────────
 // DO NOT REIMPLEMENT SUBSTRATE MATH.
@@ -102,8 +103,8 @@ import VectorKit
 // MARK: - Constants
 
 /// FloatSimHash projection seed for LSA. Encodes "LSA_V1_M" in ASCII.
-/// MUST differ from riProjectionSeed and ppmiProjectionSeed so LSA
-/// engrams key to a separate storage bucket when all three providers
+/// MUST differ from riProjectionSeed so LSA
+/// engrams key to a separate storage bucket when both providers
 /// coexist in one estate. Must not drift from the Rust constant
 /// LSA_PROJECTION_SEED.
 public let lsaProjectionSeed: UInt64 = 0x4C53415F56315F4D
@@ -139,11 +140,11 @@ public let lsaDefaultRank: Int = 64
 ///
 /// ## Conformance
 ///
-/// Conforms to `VectorKit.EmbeddingProvider`.
-/// modelID = "lsa-v1", modelVersion = "1.0.0".
+/// Conforms to `SynapseKit.EmbeddingProvider`.
+/// modelID = "lsa-v1", modelVersion = "1.1.0".
 /// Projection seed = `lsaProjectionSeed`.
 ///
-/// ADR-010 Decision B, signal #1 — LSA/SVD provider in the classical-
+/// honest semantic fusion, signal #1 — LSA/SVD provider in the classical-
 /// fusion dense recall lane.
 public final class LsaProvider: EmbeddingProvider, @unchecked Sendable {
 
@@ -155,7 +156,7 @@ public final class LsaProvider: EmbeddingProvider, @unchecked Sendable {
     /// Requested LSA rank k.
     public let rank: Int
 
-    /// Reduced-vocabulary cap K for the dense factorization (ADR-022). The SVD
+    /// Reduced-vocabulary cap K for the dense factorization. The SVD
     /// factors a `docs × K` matrix over the top-K informative terms instead of
     /// `docs × full-vocab`. Optimizer knob; default `defaultReducedVocabCap`.
     public let reducedVocabCap: Int
@@ -179,11 +180,11 @@ public final class LsaProvider: EmbeddingProvider, @unchecked Sendable {
     /// SVD result from finalize(). Nil until finalize() is called.
     private var svd: SVDResult?
 
-    /// IDF weights, indexed by REDUCED vocabulary column (ADR-022).
+    /// IDF weights, indexed by REDUCED vocabulary column.
     private var idfWeights: [Float]
 
     /// The frozen reduced vocabulary (term → reduced column) the basis was
-    /// trained on (ADR-022). Query projection and basis serialization key on
+    /// trained on. Query projection and basis serialization key on
     /// THIS, not the full `counts.vocab`. Empty until `finalize()`.
     private var basisVocab: [String: Int]
 
@@ -191,7 +192,7 @@ public final class LsaProvider: EmbeddingProvider, @unchecked Sendable {
 
     public init(
         modelID: String = "lsa-v1",
-        modelVersion: String = "1.0.0",
+        modelVersion: String = "1.1.0",
         rank: Int = lsaDefaultRank,
         svdSweeps: Int = 30,
         projectionSeed: UInt64 = lsaProjectionSeed,
@@ -256,13 +257,24 @@ public final class LsaProvider: EmbeddingProvider, @unchecked Sendable {
     ///
     /// Natural log on both sides; add-1 smoothing in IDF denominator.
     public func finalize() {
-        let N = counts.documentCount
-        guard N > 0, counts.vocabularySize > 0 else { return }
+        _ = finalize(budget: .unbounded)
+    }
 
-        // ADR-022: factor over a reduced, informative sub-vocabulary so the
+    /// cancellation budget. Cancellation is checked inside the Jacobi sweep so
+    /// a resident retrain does not have to wait for the full factorization.
+    @discardableResult
+    public func finalize(budget: RetrainingBudget) -> RetrainingOutcome {
+        let N = counts.documentCount
+        guard N <= budget.maxDocuments else {
+            return .skipped(.documentLimit(actual: N, limit: budget.maxDocuments))
+        }
+        if let reason = budget.cancellationReason { return .skipped(reason) }
+        guard N > 0, counts.vocabularySize > 0 else { return .completed }
+
+        // factor over a reduced, informative sub-vocabulary so the
         // dense SVD is `docs × K` (feasible) instead of `docs × full-vocab`
         // (~10^15 ops, infeasible). The reduced vocab is a corpus property
-        // shared with NMF; it is frozen here and drives query projection.
+        // (`ReducedVocab`); it is frozen here and drives query projection.
         // `vocabSize` below is the REDUCED column count — the SVD block that
         // follows is unchanged and keys on it.
         let reduced = selectReducedVocabulary(
@@ -273,15 +285,15 @@ public final class LsaProvider: EmbeddingProvider, @unchecked Sendable {
         )
         basisVocab = reduced.termToColumn
         let vocabSize = reduced.size
-        guard vocabSize > 0 else { svd = nil; idfWeights = []; return }
+        guard vocabSize > 0 else { svd = nil; idfWeights = []; return .completed }
 
         // IDF over REDUCED columns, using the full-corpus df (informativeness is
-        // corpus-wide). idfWeights[col] = log((N+1)/(df+1)); natural log with
-        // add-1 smoothing — matches Rust's f32::ln().
+        // corpus-wide), through the one smoothed IDF every distributional
+        // provider shares: idfWeights[col] = max(0, ln((N+1)/(df+1))).
         idfWeights = [Float](repeating: 0, count: vocabSize)
         for (fullIdx, col) in reduced.fullIndexToColumn {
-            let df = counts.dfCounts[fullIdx] ?? 0
-            idfWeights[col] = max(0, log(Float(N + 1) / Float(df + 1)))
+            idfWeights[col] = smoothedInverseDocumentFrequency(
+                documentFrequency: counts.dfCounts[fullIdx] ?? 0, documentCount: N)
         }
 
         // Build the TF-IDF matrix M (numDocs × K, row-major). Map each doc's TF
@@ -306,7 +318,13 @@ public final class LsaProvider: EmbeddingProvider, @unchecked Sendable {
         // for on-device estates; we handle both orientations.
         if N >= vocabSize {
             // Tall matrix: SVD on M directly (numDocs × vocabSize).
-            svd = JacobiSVD.decompose(A: M, rank: effectiveRank, sweeps: svdSweeps)
+            do {
+                svd = try JacobiSVD.decompose(
+                    A: M, rank: effectiveRank, sweeps: min(svdSweeps, budget.maxSweeps),
+                    shouldCancel: { budget.cancellationReason != nil })
+            } catch {
+                return .skipped(budget.cancellationReason ?? .cancelled)
+            }
         } else {
             // Wide matrix: SVD on Mᵀ (vocabSize × numDocs), then swap U/Vt.
             var Mt: [[Float]] = [[Float]](repeating: [Float](repeating: 0, count: N), count: vocabSize)
@@ -315,7 +333,14 @@ public final class LsaProvider: EmbeddingProvider, @unchecked Sendable {
                     Mt[j][i] = M[i][j]
                 }
             }
-            let transposedSVD = JacobiSVD.decompose(A: Mt, rank: effectiveRank, sweeps: svdSweeps)
+            let transposedSVD: SVDResult
+            do {
+                transposedSVD = try JacobiSVD.decompose(
+                    A: Mt, rank: effectiveRank, sweeps: min(svdSweeps, budget.maxSweeps),
+                    shouldCancel: { budget.cancellationReason != nil })
+            } catch {
+                return .skipped(budget.cancellationReason ?? .cancelled)
+            }
             // Swap: U becomes Vt, Vt becomes U (transposed).
             // For the wide case: M = V Σ Uᵀ where V is vocabSize × k,
             // U is numDocs × k. We want docVec = U[d] · Σ and queryVec
@@ -334,6 +359,7 @@ public final class LsaProvider: EmbeddingProvider, @unchecked Sendable {
             }
             svd = SVDResult(U: uNew, singularValues: transposedSVD.singularValues, Vt: vtNew, rank: k)
         }
+        return .completed
     }
 
     // MARK: EmbeddingProvider
@@ -357,7 +383,7 @@ public final class LsaProvider: EmbeddingProvider, @unchecked Sendable {
     /// the projection produces an all-zero result (e.g. all-zero SVD from a
     /// 1-doc corpus — a basis quality issue, not a vocabulary miss).
     ///
-    /// Throws `VectorKitError.embedFloatVocabMiss` when the provider HAS a
+    /// Throws `SynapseKitError.embedFloatVocabMiss` when the provider HAS a
     /// finalized basis and non-empty vocabulary, but all query tokens are
     /// OOV — distinguishing a vocabulary coverage gap from a structural
     /// opt-out so `Corpus.floatNearest` maps to the correct dark-lane reason.
@@ -375,7 +401,7 @@ public final class LsaProvider: EmbeddingProvider, @unchecked Sendable {
         // throw embedFloatVocabMiss so the corpus layer surfaces the reason.
         let hasInVocab = terms.contains { basisVocab[$0] != nil }
         guard hasInVocab else {
-            throw VectorKitError.embedFloatVocabMiss(
+            throw SynapseKitError.embedFloatVocabMiss(
                 "lsa: reduced vocab size \(basisVocab.count), but 0 of \(terms.count) query token(s) matched"
             )
         }
@@ -416,7 +442,7 @@ public final class LsaProvider: EmbeddingProvider, @unchecked Sendable {
         guard !terms.isEmpty else { return nil }
 
         let k = svdResult.rank
-        // Query projection keys on the REDUCED basis vocab (ADR-022), not the
+        // Query projection keys on the REDUCED basis vocab, not the
         // full counts vocab. Reduced-set terms map to their column; OOV terms
         // (outside top-K) contribute nothing and are covered by RI.
         let vocabSize = basisVocab.count
@@ -512,6 +538,7 @@ public final class LsaProvider: EmbeddingProvider, @unchecked Sendable {
     /// the corpus has fewer documents or terms than requested).
     public var effectiveRank: Int { svd?.rank ?? 0 }
 
+    // MARK: Basis serialization
 
     /// 4-byte magic identifying an LSA basis blob ("LSB1").
     static let basisMagic: [UInt8] = Array("LSB1".utf8)
@@ -555,7 +582,7 @@ public final class LsaProvider: EmbeddingProvider, @unchecked Sendable {
         w.writeU64(projectionSeed)
         w.writeU32(UInt32(counts.documentCount))
         w.writeU32(UInt32(svd?.rank ?? 0))
-        // ADR-022: persist the REDUCED basis vocab (term → reduced column) —
+        // persist the REDUCED basis vocab (term → reduced column) —
         // projection keys on it. The full counts vocab is persisted separately
         // by serializeCounts() as the drift-trigger anchor.
         w.writeStringU32Map(basisVocab)
@@ -596,7 +623,7 @@ public final class LsaProvider: EmbeddingProvider, @unchecked Sendable {
                   projectionSeed: projectionSeed)
         // Restore the term-document support (vocab + doc count) without
         // re-tokenizing; raw TF rows are not embed-relevant.
-        // The persisted map IS the reduced basis vocab (ADR-022); projection
+        // The persisted map IS the reduced basis vocab; projection
         // keys on `basisVocab`. counts is restored from the same map so a
         // reconstructed provider reports the basis vocab it embeds against
         // (round-trip). The FULL vocab lives in the counts blob, not here.
@@ -659,6 +686,7 @@ public final class LsaProvider: EmbeddingProvider, @unchecked Sendable {
     }
 }
 
+// MARK: - TrainableEmbeddingBasis
 
 extension LsaProvider: TrainableEmbeddingBasis {
 
@@ -670,7 +698,7 @@ extension LsaProvider: TrainableEmbeddingBasis {
     /// one document column per text. The `finalize()` pass then computes the
     /// TF-IDF matrix and runs the deterministic Jacobi SVD. This reproduces the
     /// exact trained+finalized state of per-document `train` + `finalize`, so a
-    /// basis serialized after `trainOnCorpus` is byte-identical to the 6a-i
+    /// basis serialized after `trainOnCorpus` is byte-identical to the shared
     /// fixture trained on the same texts.
     public func trainOnCorpus(texts: [String]) {
         for text in texts {
@@ -679,13 +707,39 @@ extension LsaProvider: TrainableEmbeddingBasis {
         finalize()
     }
 
+    public func trainOnCorpus(
+        texts: [String], budget: RetrainingBudget
+    ) -> RetrainingOutcome {
+        guard texts.count <= budget.maxDocuments else {
+            return .skipped(.documentLimit(actual: texts.count, limit: budget.maxDocuments))
+        }
+        if let reason = budget.cancellationReason { return .skipped(reason) }
+        for text in texts {
+            if let reason = budget.cancellationReason { return .skipped(reason) }
+            train(document: text)
+        }
+        return finalize(budget: budget)
+    }
+
+    /// Streamed-training page: the same per-document accumulation
+    /// `trainOnCorpus` runs, finalization deferred to `finalizeTraining`.
+    public func accumulateTraining(texts: [String]) {
+        for text in texts {
+            train(document: text)
+        }
+    }
+
+    public func finalizeTraining() {
+        finalize()
+    }
+
     /// Reconstruct a fresh `LsaProvider` from a serialized basis, type-erased.
-    /// Delegates to `init(deserializing:)` (6a-i).
+    /// Delegates to `init(deserializing:)`.
     public func reconstructBasis(from basis: Data) throws -> any EmbeddingProvider & Sendable {
         try LsaProvider(deserializing: basis)
     }
 
-    /// ADR-026: release the in-memory SVD result and weights.
+    /// release the in-memory SVD result and weights.
     public func releaseBasis() {
         svd = nil
         idfWeights.removeAll(keepingCapacity: false)
@@ -705,6 +759,22 @@ extension LsaProvider: TrainableEmbeddingBasis {
         counts.addDocumentForCountsAnchor(text)
     }
 
+    /// LSA's counts blob holds only vocabulary and documentCount trigger anchors —
+    /// NOT the per-document TF rows the TF-IDF matrix and Jacobi SVD require.
+    /// `finalize()` needs the full per-document term-frequency input, which is
+    /// re-derived by re-tokenizing the corpus at refactor time (open design
+    /// decision: re-tokenize at refactor). No counts-only basis derivation is
+    /// possible; this method makes no state change and returns `false`.
+    ///
+    /// This explicit override documents at-site why LSA cannot support
+    /// counts-only refactoring, rather than relying silently on the protocol
+    /// default. The caller must keep the corpus re-tokenization path.
+    public func finalizeFromCounts() -> Bool { false }
+
     /// Maintained vocabulary size for the growth trigger.
     public var countsVocabularySize: Int { counts.vocabularySize }
+
+    public func countsContainsTerm(_ term: String) -> Bool {
+        counts.vocab[term] != nil
+    }
 }

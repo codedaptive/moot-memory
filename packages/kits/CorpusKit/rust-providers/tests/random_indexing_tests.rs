@@ -1,5 +1,5 @@
 //! Rust leg of the cross-language bit-identity gate for
-//! `RandomIndexingProvider` (ADR-010 Decision B, signal #2).
+//! `RandomIndexingProvider` (honest semantic fusion, signal #2).
 //!
 //! Reads the SAME canonical fixture the Swift leg emits:
 //!   `Tests/SharedVectors/ri_canonical_vectors.json`
@@ -28,7 +28,7 @@ use corpus_kit_providers::{
     ri_index_vector,
 };
 use serde::Deserialize;
-use vectorkit::EmbeddingProvider;
+use synapsekit::EmbeddingProvider;
 
 // The canonical file is emitted by the Swift leg's
 // `emitCanonicalIfRequested` test into Tests/SharedVectors/. Embedded
@@ -202,6 +202,7 @@ fn canonical_document_embeddings_match_swift() {
         let terms: Vec<&str> = doc.iter().map(String::as_str).collect();
         provider.train(&terms, RI_WINDOW);
     }
+    provider.finalize();
 
     for entry in &f.document_embeddings {
         // --- Binary Engram lane ---
@@ -277,6 +278,7 @@ fn semantic_relatedness_holds_after_training() {
     for doc in &corpus {
         provider.train(doc, RI_WINDOW);
     }
+    provider.finalize();
 
     let car = provider.embed_float("car").unwrap();
     let vehicle = provider.embed_float("vehicle").unwrap();

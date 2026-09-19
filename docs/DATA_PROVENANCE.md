@@ -3,10 +3,10 @@
 
 This venue contains package source loaded by the public-library publisher.
 
-- Venue release: `v1.0.32`
+- Venue release: `v1.1.0`
 - Canonical source repository: `mootx01-ee`
-- Canonical source commit: `6fe29be84ff7ccdae2aaa0dcffb78ecada6076cb`
-- Source snapshot date: `2026-07-15T02:11:28-05:00`
+- Canonical source commit: `79de0b6db03bcd8a1768e99dcab6fc20c44217d5`
+- Source snapshot date: `2026-09-18T21:16:22-05:00`
 - Publisher: `scripts/lib_publish/publish-libraries.py`
 - Venue license: Apache-2.0, subject to any exception recorded in
   [`LICENSES_THIRD_PARTY.md`](LICENSES_THIRD_PARTY.md)
@@ -14,23 +14,33 @@ This venue contains package source loaded by the public-library publisher.
 ## Loaded packages
 
 - `packages/kits/LocusKit`
-- `packages/kits/VectorKit`
+- `packages/kits/SynapseKit`
 - `packages/kits/CorpusKit`
+- `packages/kits/FactExtractionKit`
 
 ## Bundled and generated data inventory
 
 | Artifact | Role | SHA-256 |
 |---|---|---|
+| [`packages/kits/LocusKit/rust/tests/fixtures/manifest.json`](../packages/kits/LocusKit/rust/tests/fixtures/manifest.json) | test/conformance vector | `70f631f6bec14d47db9c219554e2ade85f7a1f64ee4f234cbc4b4352d697399d` |
+| [`packages/kits/SynapseKit/Tests/Conformance/hamming_topk_boundary_ties.json`](../packages/kits/SynapseKit/Tests/Conformance/hamming_topk_boundary_ties.json) | test/conformance vector | `eaf8eceb877f3a0b18a7a25f333ceec8267008f7b918c9a08c9e770ecc253e2d` |
+| [`packages/kits/SynapseKit/Tests/Fixtures/encoder/cross_encoder_parity.json`](../packages/kits/SynapseKit/Tests/Fixtures/encoder/cross_encoder_parity.json) | test/conformance vector | `caba65418abfdd0fd4b4896f59310f9fde553915646ccfc18bcf97be88cfb43b` |
+| [`packages/kits/SynapseKit/Tests/Fixtures/encoder/cross_encoder_tokenizer_parity.json`](../packages/kits/SynapseKit/Tests/Fixtures/encoder/cross_encoder_tokenizer_parity.json) | test/conformance vector | `c5084d268747c2f51baf7e824abae15ae680191e60ec8c14e5859031dd9c3564` |
+| [`packages/kits/SynapseKit/Tests/Fixtures/encoder/int8_vectors.json`](../packages/kits/SynapseKit/Tests/Fixtures/encoder/int8_vectors.json) | test/conformance vector | `a738c452a2c0baf75707796020ce53f2c8d64e6836f01f232a7d58acb7c16034` |
+| [`packages/kits/SynapseKit/Tests/Fixtures/encoder/span_rerank_parity.json`](../packages/kits/SynapseKit/Tests/Fixtures/encoder/span_rerank_parity.json) | test/conformance vector | `7ff6071b1cccedc5ae1963eca548a55b18f5e88e34d9fbe2d1a626050c5ed04e` |
+| [`packages/kits/SynapseKit/Tests/Fixtures/encoder/spanner_vectors.json`](../packages/kits/SynapseKit/Tests/Fixtures/encoder/spanner_vectors.json) | test/conformance vector | `21314d8de55f5cdc31caf98ba4997b5b0e161078b835345683a57f323f80bf71` |
 | [`packages/kits/CorpusKit/Tests/SharedVectors/bm25_impact_vectors.json`](../packages/kits/CorpusKit/Tests/SharedVectors/bm25_impact_vectors.json) | test/conformance vector | `cb1276ddbe1b9a937cd9d3f4ed85829f7f0c45975197d7db5cbe79d96fc0c98a` |
+| [`packages/kits/CorpusKit/Tests/SharedVectors/dense_pooling_vectors.json`](../packages/kits/CorpusKit/Tests/SharedVectors/dense_pooling_vectors.json) | test/conformance vector | `25dcd5cecff1ef622a6953f7b190bc3e680f7f355879985b1361dbf3325c9fec` |
 | [`packages/kits/CorpusKit/Tests/SharedVectors/embedding_provider_vectors.json`](../packages/kits/CorpusKit/Tests/SharedVectors/embedding_provider_vectors.json) | test/conformance vector | `c19de305b6376c11b56ef548791d0edac8322705070f8e49bbd783acd4faa295` |
 | [`packages/kits/CorpusKit/Tests/SharedVectors/fdc_canonical_vectors.json`](../packages/kits/CorpusKit/Tests/SharedVectors/fdc_canonical_vectors.json) | test/conformance vector | `f01aa8302f2abef100774c52b61f041f62d114b6f8ccae699cca18092eb428df` |
-| [`packages/kits/CorpusKit/Tests/SharedVectors/lsa_basis_blob.json`](../packages/kits/CorpusKit/Tests/SharedVectors/lsa_basis_blob.json) | test/conformance vector | `b14b44cfc472de8a976a14aa885614503e68037101832543c67e643ea4ce0326` |
-| [`packages/kits/CorpusKit/Tests/SharedVectors/n_provider_per_signal.json`](../packages/kits/CorpusKit/Tests/SharedVectors/n_provider_per_signal.json) | test/conformance vector | `36b6c98bb4cf08c3d9cb0f7a6383f08460022d207dabe2cda44f403ed4f6024b` |
-| [`packages/kits/CorpusKit/Tests/SharedVectors/nmf_basis_blob.json`](../packages/kits/CorpusKit/Tests/SharedVectors/nmf_basis_blob.json) | test/conformance vector | `54705d92f86c76c66344aa1f799a2fa2c03d944bc35f48c8943053c870d8645a` |
-| [`packages/kits/CorpusKit/Tests/SharedVectors/ppmi_basis_blob.json`](../packages/kits/CorpusKit/Tests/SharedVectors/ppmi_basis_blob.json) | test/conformance vector | `4cc0654b8579595a97a17200921e32e4559d0fba22387b9034b23e18a7daac30` |
-| [`packages/kits/CorpusKit/Tests/SharedVectors/ppmi_canonical_vectors.json`](../packages/kits/CorpusKit/Tests/SharedVectors/ppmi_canonical_vectors.json) | test/conformance vector | `9766b68ef86093579639f6f694b32fed01d585c456b47c46b89d6f5d5f7adfeb` |
-| [`packages/kits/CorpusKit/Tests/SharedVectors/ri_basis_blob.json`](../packages/kits/CorpusKit/Tests/SharedVectors/ri_basis_blob.json) | test/conformance vector | `8da0ce58855cadf12ed6ed4ca8c3f4b21e41cc1032312d4a572c018db655bc70` |
-| [`packages/kits/CorpusKit/Tests/SharedVectors/ri_canonical_vectors.json`](../packages/kits/CorpusKit/Tests/SharedVectors/ri_canonical_vectors.json) | test/conformance vector | `071ea233f9cd549a48bcfe39f548c485158d134c85266edb5fc1d14897ab608e` |
+| [`packages/kits/CorpusKit/Tests/SharedVectors/lsa_basis_blob.json`](../packages/kits/CorpusKit/Tests/SharedVectors/lsa_basis_blob.json) | test/conformance vector | `ae116dbd52772af96e64f0f36355852e087fdeeefe0981f9a6ab0b1149a46f02` |
+| [`packages/kits/CorpusKit/Tests/SharedVectors/n_provider_per_signal.json`](../packages/kits/CorpusKit/Tests/SharedVectors/n_provider_per_signal.json) | test/conformance vector | `c478b0ef552276f79c259761ebbba47adf888aaa73d9ee49d262c9da3240aa28` |
+| [`packages/kits/CorpusKit/Tests/SharedVectors/nmf_basis_blob.json`](../packages/kits/CorpusKit/Tests/SharedVectors/nmf_basis_blob.json) | test/conformance vector | `f9ff4a1ed1def436b517992df295b2df76dbf5007138c414fc99edbaa5d9a323` |
+| [`packages/kits/CorpusKit/Tests/SharedVectors/ppmi_basis_blob.json`](../packages/kits/CorpusKit/Tests/SharedVectors/ppmi_basis_blob.json) | test/conformance vector | `64c150b4790da45a9f17f1295e9562426afd0ae39f25724c8701ea5635f539a9` |
+| [`packages/kits/CorpusKit/Tests/SharedVectors/ppmi_canonical_vectors.json`](../packages/kits/CorpusKit/Tests/SharedVectors/ppmi_canonical_vectors.json) | test/conformance vector | `07b216ae2ad2ffe81989c4be2edb697989c7c5e459542d51c111236ff62a7d79` |
+| [`packages/kits/CorpusKit/Tests/SharedVectors/ri_basis_blob.json`](../packages/kits/CorpusKit/Tests/SharedVectors/ri_basis_blob.json) | test/conformance vector | `555fe9a0c8e5b6c46eb5cac6eee65b7bd70ee50e44bade78d8edef03ccc2fd91` |
+| [`packages/kits/CorpusKit/Tests/SharedVectors/ri_canonical_vectors.json`](../packages/kits/CorpusKit/Tests/SharedVectors/ri_canonical_vectors.json) | test/conformance vector | `269c0e54e6487c2619f9e9b03255010a227efc29ed5fd83119146e64bfb5ab34` |
+| [`packages/kits/FactExtractionKit/Tests/Conformance/fact_grounding_offsets.json`](../packages/kits/FactExtractionKit/Tests/Conformance/fact_grounding_offsets.json) | test/conformance vector | `54b26a788f5804e0cb3627005589f623ffc462a4c1c81bf0a996fe5e798befcd` |
 
 No runtime/package resources are present. The listed artifacts are test and conformance vectors; they are not user data or model weights.
 

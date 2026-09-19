@@ -18,7 +18,7 @@
 //!   See `kg_fact_operational.rs` for the four enums and the
 //!   computed accessors.
 //! - `provenance_bitmap` — source type, confirmation, confidence,
-//!   channel, sensitivity per `Q1_DECISION_PROVENANCE_BITMAP.md`.
+//!   channel, sensitivity per `the packed provenance layout`.
 //!   Carried verbatim from the source drawer's provenance at extraction
 //!   time.
 //!
@@ -29,7 +29,7 @@
 //!
 //! ## Swift-to-Rust shape changes
 //!
-//! - `Date filedAt` → `i64 filed_at` (epoch milliseconds, ADR-023). Same convention
+//! - `Date filedAt` → `i64 filed_at` (epoch milliseconds, epoch-millisecond instants). Same convention
 //!   used across the LocusKit Rust port.
 //! - `id: String = UUID().uuidString` Swift default → Rust callers
 //!   supply `id` explicitly. Tests build deterministic ids;
@@ -50,6 +50,64 @@ use crate::adjectives::{AdjectiveExportability, AdjectiveSensitivity, State, Tru
 // substrate-kernel, or substrate-ml. CI catches drift four ways.
 // ─────────────────────────────────────────────────────────────────
 use substrate_kernel::bit_field;
+
+/// The three provenance strings a fact carries alongside its
+/// `source_drawer_id`: who filed it, and — for palace-imported facts —
+/// which foreign key and foreign record it came from.
+///
+/// Swift expresses these as defaulted initializer parameters
+/// (`addedBy: String = ""` and friends). Rust has no default arguments,
+/// so the same "callers who do not record an origin say nothing extra"
+/// ergonomics come from `KGFactOrigin::default()`, which is all-empty.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
+pub struct KGFactOrigin {
+    /// Identity of the agent or host binary filing the fact.
+    pub added_by: String,
+    /// The foreign palace's stable source key for the anchoring drawer.
+    pub foreign_source_key: String,
+    /// The foreign palace's own id for the record that produced the fact.
+    pub foreign_record_id: String,
+
+}
+
+/// Optional machine-extraction fields threaded through the composed KGFact
+/// capture door. Manual and imported callers use `Default::default()`.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct KGFactExtractionMetadata {
+    pub evidence_quote: String,
+    pub evidence_start: i64,
+    pub evidence_end: i64,
+    pub evidence_start_utf8_byte: i64,
+    pub evidence_end_utf8_byte: i64,
+    pub source_digest: String,
+    pub extractor_provider_id: String,
+    pub extractor_model_id: String,
+    pub extractor_model_version: String,
+    pub extraction_schema_version: String,
+    pub search_projection: String,
+    pub search_projection_version: String,
+    pub operational_bitmap: i64,
+}
+
+impl Default for KGFactExtractionMetadata {
+    fn default() -> Self {
+        Self {
+            evidence_quote: String::new(),
+            evidence_start: -1,
+            evidence_end: -1,
+            evidence_start_utf8_byte: -1,
+            evidence_end_utf8_byte: -1,
+            source_digest: String::new(),
+            extractor_provider_id: String::new(),
+            extractor_model_id: String::new(),
+            extractor_model_version: String::new(),
+            extraction_schema_version: String::new(),
+            search_projection: String::new(),
+            search_projection_version: String::new(),
+            operational_bitmap: 0,
+        }
+    }
+}
 
 /// A knowledge-graph fact extracted from drawer content.
 ///
@@ -77,9 +135,56 @@ pub struct KGFact {
     /// predicate; the value type makes no distinction.
     pub object: String,
 
-    /// Identifier of the drawer this fact was extracted from. Every
-    /// fact must trace back to a drawer.
+    /// Identifier of the drawer this fact was extracted from — a
+    /// **local** drawer id, or `""` when the fact is not anchored to a
+    /// drawer. Nothing else is ever stored here: a host identity, a
+    /// foreign palace's key, and a foreign record id each have their own
+    /// field below. A non-empty value must resolve to a drawer in this
+    /// estate; the capture verb fails the write when it does not.
     pub source_drawer_id: String,
+
+    /// Identity of the agent or host binary that filed this fact — for
+    /// example `"mootx01"` or `"aria-mcp-server"` when the fact arrives
+    /// through the MCP surface. Free-form; `""` when the filer is not
+    /// recorded. Provenance about *who wrote the row*, which is a
+    /// different question from which drawer the fact was drawn from.
+    pub added_by: String,
+
+    /// The foreign palace's stable source key for the drawer this fact
+    /// anchors to, carried verbatim from the exporting estate. Set only
+    /// on palace-imported facts; `""` otherwise. The key is meaningful in
+    /// the *foreign* estate's namespace and resolves to no local drawer,
+    /// which is why it cannot live in `source_drawer_id`.
+    ///
+    /// The palace re-import dedup signature (CAND-049) is built over this
+    /// value, so it must survive round-trips byte-for-byte.
+    pub foreign_source_key: String,
+
+    /// The foreign palace's own identifier for the record that produced
+    /// Set only on palace-imported facts; `""` otherwise. Like
+    /// `foreign_source_key` this names a row in the foreign estate, not a
+    /// local drawer.
+    ///
+    /// The Rust importer signs the CAND-049 signature with this value when
+    /// `foreign_source_key` is empty, so it too must round-trip verbatim.
+    pub foreign_record_id: String,
+
+    /// Verbatim evidence and its half-open source ranges. Negative offsets
+    /// denote a legacy/manual fact without machine-resolved grounding.
+    pub evidence_quote: String,
+    pub evidence_start: i64,
+    pub evidence_end: i64,
+    pub evidence_start_utf8_byte: i64,
+    pub evidence_end_utf8_byte: i64,
+
+    /// Source and extractor provenance plus the rebuildable recall projection.
+    pub source_digest: String,
+    pub extractor_provider_id: String,
+    pub extractor_model_id: String,
+    pub extractor_model_version: String,
+    pub extraction_schema_version: String,
+    pub search_projection: String,
+    pub search_projection_version: String,
 
     /// Adjective bitmap encoding state, trust, sensitivity, and
     /// exportability per spec § 5.5. Shares the encoding with
@@ -92,17 +197,24 @@ pub struct KGFact {
     pub operational_bitmap: i64,
 
     /// Provenance bitmap carried from the source drawer at extraction
-    /// time per `Q1_DECISION_PROVENANCE_BITMAP.md`.
+    /// time per `the packed provenance layout`.
     pub provenance_bitmap: i64,
 
-    /// When this fact was filed. Epoch seconds in the Rust port; the
-    /// SQLite column is TEXT ISO8601 per the fleet rule.
+    /// When this fact was filed. Epoch milliseconds — the granularity
+    /// that survives SQLite TEXT ISO8601 storage (three fractional
+    /// digits). The SQLite column is TEXT ISO8601 per the fleet rule.
     pub filed_at: i64,
 }
 
 impl KGFact {
-    /// Construct a fact with all-zero bitmaps. Mirrors the Swift
-    /// designated initializer's safe-baseline defaults.
+    /// Construct a fact with all-zero bitmaps and empty provenance
+    /// strings. Mirrors the Swift designated initializer's safe-baseline
+    /// defaults, where `addedBy`, `foreignSourceKey`, and
+    /// `foreignRecordID` all default to `""`.
+    ///
+    /// Rust has no default arguments, so callers that do record a filing
+    /// host or a foreign palace origin set those fields with struct-update
+    /// syntax on the returned value — the same pattern the bitmaps use.
     pub fn new(
         id: String,
         subject: String,
@@ -117,6 +229,21 @@ impl KGFact {
             predicate,
             object,
             source_drawer_id,
+            added_by: String::new(),
+            foreign_source_key: String::new(),
+            foreign_record_id: String::new(),
+            evidence_quote: String::new(),
+            evidence_start: -1,
+            evidence_end: -1,
+            evidence_start_utf8_byte: -1,
+            evidence_end_utf8_byte: -1,
+            source_digest: String::new(),
+            extractor_provider_id: String::new(),
+            extractor_model_id: String::new(),
+            extractor_model_version: String::new(),
+            extraction_schema_version: String::new(),
+            search_projection: String::new(),
+            search_projection_version: String::new(),
             adjective_bitmap: 0,
             operational_bitmap: 0,
             provenance_bitmap: 0,

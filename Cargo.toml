@@ -4,8 +4,10 @@ resolver = "2"
 members = [
     "packages/kits/CorpusKit/rust",
     "packages/kits/CorpusKit/rust-providers",
+    "packages/kits/FactExtractionKit/rust",
+    "packages/kits/FactExtractionKit/rust-providers",
     "packages/kits/LocusKit/rust",
-    "packages/kits/VectorKit/rust",
+    "packages/kits/SynapseKit/rust",
 ]
 
 [workspace.package]

@@ -9,7 +9,7 @@ import Foundation
 /// what was filed.
 ///
 /// Every drawer belongs to a room node in the estate's containment
-/// tree (ADR-017). The `parentNodeId` field is the UUID of the room
+/// tree. The `parentNodeId` field is the UUID of the room
 /// node that contains this drawer. Display names (wing, room) are
 /// resolved via `DrawerStore.resolveNodeNames(parentNodeIds:)` when
 /// needed — they are not stored on the Drawer struct.
@@ -48,7 +48,7 @@ public struct Drawer: Equatable, Hashable, Sendable {
     /// The content as filed. Verbatim, no transformation.
     public let content: String
 
-    /// UUID of the room node that contains this drawer (ADR-017 §3).
+    /// UUID of the room node that contains this drawer.
     /// Foreign key to nodes.id; the referenced node has depth=2
     /// (room level) in the estate containment tree.
     public let parentNodeId: String
@@ -100,7 +100,7 @@ public struct Drawer: Equatable, Hashable, Sendable {
 
     /// Provenance bitmap encoding source_type, confirmation state,
     /// confidence, channel, and sensitivity per
-    /// Q1_DECISION_PROVENANCE_BITMAP.md. See computed accessors in
+    /// the packed provenance layout. See computed accessors in
     /// the extension below for type-safe access to each axis.
     /// Defaults to `0` (all axes unknown / sensitivity normal) when
     /// the caller does not declare provenance at capture time. The
@@ -174,6 +174,45 @@ public struct Drawer: Equatable, Hashable, Sendable {
     /// internal whitespace (e.g., `Q41487,Q170978`).
     public let wikidataQidsSecondary: String?
 
+    /// The SSC facts of this drawer's content (Encoder Rerank Program §6):
+    /// the grammar-v1 fact anchors as inner text without the `(*[` `]*)`
+    /// delimiters, pairs comma-separated, e.g. `kind: hobby, entity:
+    /// painting, place: brazil`. NULL when the content has no fact anchors
+    /// and NULL after every content write (the same statement that bumps
+    /// `content_hash` clears it), which is the enrichment stage's "needs
+    /// facts" predicate. Written by `DrawerStore.setSSCFacts(_:for:)`; the
+    /// BM25 document takes its tokens (SSCFacts.lexicalSupplement) and the
+    /// candidate row renders it. Rides the structured hydration tier so a
+    /// candidate row never needs `content` to show it.
+    public let sscFacts: String?
+
+    /// The one-sentence AI-FACING subject line for this drawer's content
+    /// (progressive recall PR-01): telegraphic register, entities and
+    /// claims front-loaded, length-contracted (~120 chars) at every
+    /// producer boundary. RETURNED on recall rows so a consuming AI can
+    /// judge pursue-or-skip without reading the body; NEVER indexed or
+    /// searched — ranking math is content-only by design ruling. NULL
+    /// means "no subject yet" and is the backfill-eligibility predicate —
+    /// no separate staleness flag and no Bool accessor; callers test
+    /// `subject != nil`. The three `subject*` fields are NULL together or
+    /// populated together (one atomic write,
+    /// `DrawerStore.setSubjectRepresentation`), and every write that
+    /// touches `content` NULLs all three in the same statement (derived
+    /// text must not outlive edited or erased content).
+    public let subject: String?
+
+    /// Identifier of the producer contract that wrote `subject`, carrying
+    /// the provenance tier: "ai-v1" (filing or backfill AI) or
+    /// "minillm-v1" (on-device model rider). A row whose value differs
+    /// from the estate's current best contract is a regeneration
+    /// candidate. Nil iff `subject` is nil.
+    public let subjectPipelineVersion: String?
+
+    /// When the subject was generated. Audit and sweep observability
+    /// only. Stored as TEXT ISO8601 per the fleet date rule. Nil iff
+    /// `subject` is nil.
+    public let subjectAt: Date?
+
     /// Designated initializer.
     public init(
         id: String = UUID().uuidString,
@@ -198,7 +237,11 @@ public struct Drawer: Equatable, Hashable, Sendable {
         udcCode: String = "",
         udcFacets: String? = nil,
         wikidataQID: String? = nil,
-        wikidataQidsSecondary: String? = nil
+        wikidataQidsSecondary: String? = nil,
+        sscFacts: String? = nil,
+        subject: String? = nil,
+        subjectPipelineVersion: String? = nil,
+        subjectAt: Date? = nil
     ) {
         self.id = id
         self.lineageID = lineageID
@@ -219,6 +262,10 @@ public struct Drawer: Equatable, Hashable, Sendable {
         self.udcFacets = udcFacets
         self.wikidataQID = wikidataQID
         self.wikidataQidsSecondary = wikidataQidsSecondary
+        self.sscFacts = sscFacts
+        self.subject = subject
+        self.subjectPipelineVersion = subjectPipelineVersion
+        self.subjectAt = subjectAt
     }
 }
 
@@ -233,6 +280,12 @@ extension Drawer: Codable {
         case embeddingModelID, tombstonedAt, removedByBatch
         case provenance, adjectiveBitmap, operationalBitmap
         case udcCode, udcFacets, wikidataQID, wikidataQidsSecondary
+        case sscFacts
+        case subject, subjectPipelineVersion, subjectAt
+        // Keys of retired fields (`adornment`, the five `distilled*` keys)
+        // are absent on purpose: a payload encoded before schema 19 that
+        // still carries them decodes with those keys ignored (no
+        // decodeIfPresent call = key not consumed, tolerated by Codable).
     }
 
     public init(from decoder: Decoder) throws {
@@ -256,6 +309,14 @@ extension Drawer: Codable {
         udcFacets = try c.decodeIfPresent(String.self, forKey: .udcFacets)
         wikidataQID = try c.decodeIfPresent(String.self, forKey: .wikidataQID)
         wikidataQidsSecondary = try c.decodeIfPresent(String.self, forKey: .wikidataQidsSecondary)
+        // decodeIfPresent: payloads encoded before ssc_facts existed decode
+        // with nil facts, which reads as "needs facts".
+        sscFacts = try c.decodeIfPresent(String.self, forKey: .sscFacts)
+        // Subject trio (PR-01): decodeIfPresent so payloads encoded before
+        // the trio existed decode with nil subjects (missing = truthful).
+        subject = try c.decodeIfPresent(String.self, forKey: .subject)
+        subjectPipelineVersion = try c.decodeIfPresent(String.self, forKey: .subjectPipelineVersion)
+        subjectAt = try c.decodeIfPresent(Date.self, forKey: .subjectAt)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -279,5 +340,9 @@ extension Drawer: Codable {
         try c.encodeIfPresent(udcFacets, forKey: .udcFacets)
         try c.encodeIfPresent(wikidataQID, forKey: .wikidataQID)
         try c.encodeIfPresent(wikidataQidsSecondary, forKey: .wikidataQidsSecondary)
+        try c.encodeIfPresent(sscFacts, forKey: .sscFacts)
+        try c.encodeIfPresent(subject, forKey: .subject)
+        try c.encodeIfPresent(subjectPipelineVersion, forKey: .subjectPipelineVersion)
+        try c.encodeIfPresent(subjectAt, forKey: .subjectAt)
     }
 }

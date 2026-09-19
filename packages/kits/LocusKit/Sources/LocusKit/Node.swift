@@ -1,9 +1,10 @@
 // Node.swift
 //
-// Container node in the estate's containment tree (ADR-017 §1–§2).
+// Container node in the estate's containment tree.
 //
 // The estate is a fixed-depth tree: estate (depth 0), wing (depth 1),
-// room (depth 2). Drawers are leaf nodes and live in the `drawers`
+// room (depth 2), chest (depth 3, the internal container below a room,
+// ADR-026). Drawers are leaf nodes and live in the `drawers`
 // table, not the `nodes` table. Container nodes carry lifecycle state
 // (active/tombstoned) with HLC timestamps for temporal filtering,
 // supporting the as-of read surface (NT-P1).
@@ -37,7 +38,7 @@ public struct Node: Sendable, Equatable, Codable, Hashable {
     /// All resolution, uniqueness enforcement, and index keys use this field.
     public let lookupName: String
 
-    /// Tree depth: 0 = estate, 1 = wing, 2 = room. Write-once, no reparent.
+    /// Tree depth: 0 = estate, 1 = wing, 2 = room, 3 = chest. Write-once, no reparent.
     public let depth: Int
 
     /// Lifecycle state: 0 = active, 1 = tombstoned (§5).
@@ -65,7 +66,7 @@ public struct Node: Sendable, Equatable, Codable, Hashable {
     /// Wall-clock last-update timestamp (ISO8601 TEXT in SQLite).
     public var updatedAt: Date
 
-    /// Forward-compat JSON extension slot (ADR-012). Nil in 1.0.
+    /// Forward-compat JSON extension slot. Nil in 1.0.
     public var ext: String?
 
     public init(

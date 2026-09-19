@@ -7,8 +7,9 @@ source tree.
 | Package | Responsibility | Swift product | Rust crate | Documentation |
 |---|---|---|---|---|
 | `LocusKit` | Structured estate memory, knowledge graph, audit, and recall | `LocusKit` | `locus-kit` | [overview](../packages/kits/LocusKit/docs/OVERVIEW.md) · [details](../packages/kits/LocusKit/docs/DETAILS.md) · [agent map](../packages/kits/LocusKit/docs/AGENT_MAP.md) |
-| `VectorKit` | Durable on-device vector and fingerprint search | `VectorKit` | `vectorkit` | [overview](../packages/kits/VectorKit/docs/OVERVIEW.md) · [details](../packages/kits/VectorKit/docs/DETAILS.md) · [agent map](../packages/kits/VectorKit/docs/AGENT_MAP.md) |
+| `SynapseKit` | Durable on-device vector and fingerprint search | `SynapseKit` | `synapsekit` | [overview](../packages/kits/SynapseKit/docs/OVERVIEW.md) · [details](../packages/kits/SynapseKit/docs/DETAILS.md) · [agent map](../packages/kits/SynapseKit/docs/AGENT_MAP.md) |
 | `CorpusKit` | Chunking, BM25, embeddings, and hybrid local RAG | `CorpusKit and CorpusKitProviders` | `corpus-kit and corpus-kit-providers` | [overview](../packages/kits/CorpusKit/docs/OVERVIEW.md) · [details](../packages/kits/CorpusKit/docs/DETAILS.md) · [agent map](../packages/kits/CorpusKit/docs/AGENT_MAP.md) |
+| `FactExtractionKit` | Fact extraction over a provider seam a host supplies out of process | `FactExtractionKit and FactExtractionKitProviders` | `fact-extraction-kit` | [overview](../packages/kits/FactExtractionKit/docs/OVERVIEW.md) · [details](../packages/kits/FactExtractionKit/docs/DETAILS.md) · [agent map](../packages/kits/FactExtractionKit/docs/AGENT_MAP.md) |
 
 ## Reading a package
 
@@ -20,5 +21,6 @@ source tree.
 ## Loaded paths
 
 - `packages/kits/LocusKit`
-- `packages/kits/VectorKit`
+- `packages/kits/SynapseKit`
 - `packages/kits/CorpusKit`
+- `packages/kits/FactExtractionKit`

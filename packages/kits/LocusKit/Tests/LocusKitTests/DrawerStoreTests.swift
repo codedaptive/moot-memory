@@ -37,6 +37,9 @@ struct DrawerStoreTests {
         chunkIndex: Int? = nil,
         filedAt: Date? = nil
     ) -> Drawer {
+        // operationalBitmap is 0 by default. Round-trip tests compare the constructed
+        // struct against getDrawer() results; drawerValues stores operationalBitmap
+        // as-is, so both sides agree at 0. Bits 27-30 are FREE (ADORN-STORE-02 v17).
         Drawer(
             id: TestStorage.tid(id),
             content: "content-\(id)",
@@ -45,7 +48,8 @@ struct DrawerStoreTests {
             chunkIndex: chunkIndex,
             addedBy: "bilby",
             filedAt: filedAt ?? t(1_700_000_000),
-            embeddingModelID: "minilm-v6"
+            embeddingModelID: "minilm-v6",
+            operationalBitmap: 0
         )
     }
 
@@ -59,6 +63,50 @@ struct DrawerStoreTests {
         try await store.addDrawer(d)
         let loaded = try await store.getDrawer(id: d.id)
         #expect(loaded == d)
+    }
+
+    @Test("active corpus IDs filter in storage before applying the deterministic limit")
+    func activeCorpusContentIDsAreFilteredBeforeLimit() async throws {
+        let (store, url) = try await makeStore()
+        defer { cleanup(url) }
+
+        func drawer(
+            _ id: String,
+            content: String,
+            filedAt: TimeInterval,
+            embeddingModelID: String = "minilm-v6",
+            tombstonedAt: Date? = nil,
+            operationalBitmap: Int64 = 0
+        ) -> Drawer {
+            Drawer(
+                id: TestStorage.tid(id),
+                content: content,
+                parentNodeId: "test-parent",
+                addedBy: "bilby",
+                filedAt: t(filedAt),
+                embeddingModelID: embeddingModelID,
+                tombstonedAt: tombstonedAt,
+                operationalBitmap: operationalBitmap
+            )
+        }
+
+        let datasetKind = Int64(ContentKind.dataset.rawValue) << 6
+        let rows = [
+            drawer("empty", content: "placeholder", filedAt: 1),
+            drawer("dataset", content: "dataset", filedAt: 2, operationalBitmap: datasetKind),
+            drawer("tombstoned", content: "removed", filedAt: 3, tombstonedAt: t(4)),
+            drawer("beta", content: "beta", filedAt: 10),
+            drawer("alpha", content: "alpha", filedAt: 10),
+            drawer("gamma", content: "gamma", filedAt: 10),
+        ]
+        for row in rows { try await store.addDrawer(row) }
+        _ = try await store.storage.rowStore.update(
+            table: "drawers",
+            values: ["content": .text("")],
+            where: .eq(Column(table: "drawers", name: "id"), .text(TestStorage.tid("empty"))))
+
+        let ids = try await store.activeCorpusContentIDs(limit: 2)
+        #expect(ids == [TestStorage.tid("alpha"), TestStorage.tid("beta")])
     }
 
     @Test("getDrawer returns nil for unknown id")
@@ -92,6 +140,28 @@ struct DrawerStoreTests {
         let (store, url) = try await makeStore()
         defer { cleanup(url) }
         #expect(try await store.getDrawers(ids: []) == [])
+    }
+
+    @Test("strict active maintenance page fails instead of skipping a corrupt row")
+    func strictActivePageRejectsCorruptDrawer() async throws {
+        let url = makeTempURL()
+        defer { cleanup(url) }
+        let storage = TestStorage.sqlite(url)
+        let store = try await DrawerStore(storage: storage)
+        let corrupt = sampleDrawer(id: "00000000-0000-4000-8000-000000000001")
+        let later = sampleDrawer(id: "00000000-0000-4000-8000-000000000002")
+        try await store.addDrawer(corrupt)
+        try await store.addDrawer(later)
+        _ = try await storage.rowStore.update(
+            table: "drawers",
+            values: ["lineageID": .text("not-a-uuid")],
+            where: .eq(Column(table: "drawers", name: "id"), .text(corrupt.id)))
+
+        let resilient = try await store.activeDrawersAfter(id: nil, limit: 200)
+        #expect(resilient.map(\.id) == [later.id])
+        await #expect(throws: (any Error).self) {
+            _ = try await store.activeDrawersAfterStrict(id: nil, limit: 200)
+        }
     }
 
     @Test("getDrawers(ids:) omits unknown ids and de-duplicates repeats")
@@ -273,6 +343,44 @@ struct DrawerStoreTests {
         // Only drawers in wing "w" / room "r1": dA and dC.
         let result = try await store.drawersIn(wing: "w", room: "r1")
         #expect(Set(result.map(\.id)) == [TestStorage.tid("a"), TestStorage.tid("c")])
+    }
+
+    @Test("drawersIn(wing:room:) covers the room's chests, and a chest resolves to its room's names")
+    func drawersInWingRoomCoversChests() async throws {
+        // ADR-026: a chest is a depth-3 node under a room. A room read is the
+        // subtree (drawers on the room itself plus every chest), and a
+        // drawer parented to a chest still resolves to (wing, room).
+        let url = makeTempURL()
+        defer { cleanup(url) }
+        let storage = TestStorage.sqlite(url)
+        let store = try await DrawerStore(storage: storage)
+        let nodeStore = NodeStore(storage: storage)
+        let root = try await nodeStore.createRoot(displayName: "Estate", now: t(0))
+        let wingNode = try await nodeStore.createNode(displayName: "w", parentId: root.id, now: t(1))
+        let roomR1 = try await nodeStore.createNode(displayName: "r1", parentId: wingNode.id, now: t(2))
+        let roomR2 = try await nodeStore.createNode(displayName: "r2", parentId: wingNode.id, now: t(3))
+        let chest = try await nodeStore.createNode(displayName: "chest-1", parentId: roomR1.id, now: t(4))
+        #expect(chest.depth == 3)
+
+        try await store.addDrawer(Drawer(
+            id: TestStorage.tid("a"), content: "content-a", parentNodeId: roomR1.id.uuidString,
+            addedBy: "bilby", filedAt: t(1), embeddingModelID: "minilm-v6"))
+        try await store.addDrawer(Drawer(
+            id: TestStorage.tid("b"), content: "content-b", parentNodeId: chest.id.uuidString,
+            addedBy: "bilby", filedAt: t(2), embeddingModelID: "minilm-v6"))
+        try await store.addDrawer(Drawer(
+            id: TestStorage.tid("c"), content: "content-c", parentNodeId: roomR2.id.uuidString,
+            addedBy: "bilby", filedAt: t(3), embeddingModelID: "minilm-v6"))
+
+        let result = try await store.drawersIn(wing: "w", room: "r1")
+        #expect(result.map(\.id) == [TestStorage.tid("a"), TestStorage.tid("b")],
+                "the room read is the subtree, in filedAt order")
+        #expect(try await store.chestNodeIds(roomNodeId: roomR1.id.uuidString) == [chest.id.uuidString])
+
+        let names = try await store.resolveNodeNames(parentNodeIds: [chest.id.uuidString, roomR2.id.uuidString])
+        #expect(names[chest.id.uuidString]?.wing == "w")
+        #expect(names[chest.id.uuidString]?.room == "r1")
+        #expect(names[roomR2.id.uuidString]?.room == "r2")
     }
 
     @Test("drawersBySource(file:) returns only matching source")
@@ -523,7 +631,7 @@ struct DrawerStoreTests {
 
     /// Round-trip a non-trivial adjective bitmap value through insert
     /// state=active(0) | sensitivity=elevated(16<<6) | trust=observed(1<<18).
-    /// Capture's initial state must be active or pending (DECISION_CLOCK_TRIANGLE:
+    /// Capture's initial state must be active or pending (single-maker HLC and event integrity:
     /// genesis can't start contested — that arises via the contest verb).
     @Test("addDrawer persists adjectiveBitmap and fetch returns it byte-for-byte")
     func adjectiveBitmapRoundTrip() async throws {
@@ -554,7 +662,9 @@ struct DrawerStoreTests {
 
     /// Round-trip a non-trivial operational bitmap value through insert
     /// captureChannel=ocr(2) | contentKind=code(1<<6) = 0x42.
-    /// (The earlier 0x1412 set capture_channel to 18 — illegal: legal [0..5].)
+    /// drawerValues uses the struct's operationalBitmap directly (no OR-in of
+    /// bit 27); EstateVerbs.capture() sets bit 27 on the struct before calling
+    /// addDrawer. Tests that call addDrawer directly get exactly what they pass.
     @Test("addDrawer persists operationalBitmap and fetch returns it byte-for-byte")
     func operationalBitmapRoundTrip() async throws {
         let (store, url) = try await makeStore()
@@ -566,17 +676,21 @@ struct DrawerStoreTests {
         )
         try await store.addDrawer(d)
         let loaded = try await store.getDrawer(id: TestStorage.tid("ob-1"))
+        // Stored value is exactly what was passed in the struct; bit 27 is not
+        // ORed in by drawerValues — that was the removed OR-at-persist hack.
         #expect(loaded?.operationalBitmap == 0x42)
     }
 
-    /// A drawer constructed without an explicit `operationalBitmap`
-    /// argument round-trips with the column-default value of 0.
+    /// A drawer constructed without an explicit `operationalBitmap` argument
+    /// is stored with whatever is in the struct (default = 0); no write path
+    /// ORs bits into it at insert.
     @Test("addDrawer persists default operationalBitmap = 0")
     func operationalBitmapDefaultZero() async throws {
         let (store, url) = try await makeStore()
         defer { cleanup(url) }
         try await store.addDrawer(sampleDrawer(id: "ob-default"))
         let loaded = try await store.getDrawer(id: TestStorage.tid("ob-default"))
+        // Struct has operationalBitmap = 0; drawerValues stores it as-is.
         #expect(loaded?.operationalBitmap == 0)
     }
 

@@ -27,7 +27,7 @@ LocusKit is the right kit when you need exactly one estate. For coordinating mul
 ## What this kit does NOT provide
 
 - Multiple estates or cross-estate coordination → **GeniusLocusKit**
-- Embedding generation or vector search → **VectorKit**
+- Embedding generation or vector search → **SynapseKit**
 - Content-plus-vector RAG bundles → **CorpusKit**
 - Brain layer (standing signals, daemons, matrix layer) → **GeniusLocusKit**
 - AI reasoning algorithms → **NeuronKit**
@@ -45,11 +45,11 @@ LocusKit is the right kit when you need exactly one estate. For coordinating mul
 ## Key specs
 
 - `docs/specs/GENIUSLOCUS_ARCHITECTURE_SPEC_v0.35.md` — §§ 5–8
-- `docs/specs/Q1_DECISION_PROVENANCE_BITMAP.md`
-- `docs/specs/Q1_DECISION_MANIFEST_SCHEMA.md`
+- `docs/specs/Q1_the provenance-bitmap contract`
+- `docs/specs/Q1_the estate-manifest contract`
 
 ## Scope
 
 **Belongs here** if it touches: storage nouns, bitmap columns, DrawerStore, the single Estate actor and its verbs, Filter algebra, bitmap evaluator, audit enforcement, state/combination validation.
 
-**Does not belong here** if it: coordinates multiple estates → GeniusLocusKit · generates embeddings → VectorKit · bundles content+vector → CorpusKit · implements algorithms → NeuronKit · sequences workflows → CognitionKit · exposes MCP → ARIA_MCP.
+**Does not belong here** if it: coordinates multiple estates → GeniusLocusKit · generates embeddings → SynapseKit · bundles content+vector → CorpusKit · implements algorithms → NeuronKit · sequences workflows → CognitionKit · exposes MCP → ARIA_MCP.

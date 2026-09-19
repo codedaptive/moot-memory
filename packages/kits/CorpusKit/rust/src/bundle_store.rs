@@ -1,12 +1,12 @@
 //! BundleStore: persistence-kit-backed chunks table. Mirror of
 //! Swift's `BundleStore`. Schema mirrors the Swift declaration
-//! exactly. v3 adds hash-on-write via HashingRowStore (ADR-017 §14).
+//! exactly. v3 adds hash-on-write via HashingRowStore.
 //!
 //! CORPUSKIT_REPORT_001 (cp-corpuskit-report): added IntellectusLib
 //! self-report telemetry to `insert`. The `report!` macro calls are
 //! placed at the operation boundary, after the batch completes,
 //! so storage behaviour is unchanged. `insert` unconditionally reads
-//! SystemTime::now() for start_ts, now_secs per chunk, and end_ts
+//! SystemTime::now() for start_ts, now_ms per chunk, and end_ts
 //! before the `report!` calls; the disabled-monitoring path does not
 //! short-circuit these clock reads.
 
@@ -107,9 +107,9 @@ impl BundleStore {
     /// Schema declaration consumed by `Storage::open`. Mirrors
     /// the Swift `BundleStore.schemaDeclaration` exactly.
     pub fn schema_declaration() -> SchemaDeclaration {
-        // v2 adds the nullable `.json` `ext` forward-compat slot (ADR-012).
+        // v2 adds the nullable `.json` `ext` forward-compat slot.
         // v3 adds `content_hash` BLOB column and marks the table `hashable`
-        // for hash-on-write via HashingRowStore (ADR-017 §14, NT-C1).
+        // for hash-on-write via HashingRowStore (node-tree integrity, NT-C1).
         // The `content_hash` column is nullable: NULL for rows inserted
         // before v3 (backward-compatible migration, no backfill required).
         SchemaDeclaration::new(
@@ -126,7 +126,7 @@ impl BundleStore {
                     ColumnDeclaration::hlc("hlc"),
                     ColumnDeclaration::json("metadata"),
                     ColumnDeclaration::timestamp("created_at"),
-                    // ADR-012 forward-compat slot (v2). Nullable JSON; distinct
+                    // nullable entity ext slots forward-compat slot (v2). Nullable JSON; distinct
                     // from `metadata`. 1.0 omits it on insert and never reads it.
                     ColumnDeclaration::json("ext").nullable(),
                     // NT-C1 (v3): SHA-256 content hash computed by
@@ -172,7 +172,7 @@ impl BundleStore {
             hashable_tables,
             hash_provider: Box::new(|_table, row_key, values| {
                 // Extract chunk text for hashing. Vectors live in
-                // VectorKit (not inline), so vector input is empty.
+                // SynapseKit (not inline), so vector input is empty.
                 let content_bytes: Vec<u8> = match values.get("text") {
                     Some(TypedValue::Text(t)) => t.as_bytes().to_vec(),
                     _ => Vec::new(),
@@ -250,9 +250,11 @@ impl BundleStore {
             .map(|d| d.as_secs_f64())
             .unwrap_or(0.0);
 
-        let now_secs = SystemTime::now()
+        // Epoch MILLISECONDS — `TypedValue::Timestamp` is a millisecond codec
+        // (`persistence_kit::sqlite`). Seconds here files every chunk as 1970.
+        let now_ms = SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_secs() as i64)
+            .map(|d| d.as_millis() as i64)
             .unwrap_or(0);
         let root_uuid = corpus_root_uuid();
         for chunk in chunks {
@@ -272,7 +274,7 @@ impl BundleStore {
             values.insert("text".into(), TypedValue::Text(chunk.text.clone()));
             values.insert("hlc".into(), TypedValue::Hlc(chunk.hlc));
             values.insert("metadata".into(), TypedValue::Json(metadata_json));
-            values.insert("created_at".into(), TypedValue::Timestamp(now_secs));
+            values.insert("created_at".into(), TypedValue::Timestamp(now_ms));
             // Pre-populate parent chain cache so the synchronous
             // HashParentChainProvider callback can map this chunk
             // to its corpus-level parent in the Merkle tree.
@@ -439,6 +441,30 @@ impl BundleStore {
             .storage
             .row_store()
             .query_as_of("chunks", None, &order, None, None, as_of)
+            .map_err(|e| CorpusKitError::StoreUnavailable(e.to_string()))?;
+        Ok(rows.iter().filter_map(decode_chunk).collect())
+    }
+
+    pub fn active_chunks_limited(
+        &self,
+        limit: usize,
+        removed_source_ids: &std::collections::HashSet<String>,
+    ) -> CorpusKitResult<Vec<Chunk>> {
+        let predicate = if removed_source_ids.is_empty() {
+            None
+        } else {
+            let mut removed: Vec<String> = removed_source_ids.iter().cloned().collect();
+            removed.sort();
+            Some(StoragePredicate::Not(Box::new(StoragePredicate::In(
+                Column::new("chunks", "source_id"),
+                removed.into_iter().map(TypedValue::Text).collect(),
+            ))))
+        };
+        let order = vec![OrderClause::new(
+            Column::new("chunks", "hlc"), OrderDirection::Ascending,
+        )];
+        let rows = self.storage.row_store()
+            .query_as_of("chunks", predicate.as_ref(), &order, Some(limit), None, None)
             .map_err(|e| CorpusKitError::StoreUnavailable(e.to_string()))?;
         Ok(rows.iter().filter_map(decode_chunk).collect())
     }

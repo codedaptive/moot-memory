@@ -40,9 +40,9 @@
 //     attributes without a schema change. No speculative reserved
 //     columns: the json column is the single width-independent
 //     container for the unknown-future case. This `ext` slot is the
-//     governing convention recorded in ADR-012 (ext forward-compat
+//     governing convention recorded in nullable entity ext slots (ext forward-compat
 //     slot); 1.0 writes NULL and never reads it. The `keys` table
-//     gained its `ext` column in schema v2 (ADR-012), completing the
+//     gained its `ext` column in schema v2, completing the
 //     convention across every persistent LocusKit entity table.
 //
 // Bitmap reservation map (low bit = 0). Ranges marked FREE are
@@ -60,9 +60,16 @@
 //     bits 0-3   capture channel                        ASSIGNED
 //     bits 4-7   content kind                           ASSIGNED
 //     bits 8-15  feature flags                          ASSIGNED
-//     bits 16-63 FREE (48 bits headroom)
+//     bits 16-19 FREE (4 bits headroom)
+//     bit  20    is_vague (Wave-2 consolidation)        ASSIGNED
+//     bit  21    represented_by_vague (Wave-2)          ASSIGNED
+//     bits 22-23 vague_level 2-bit sub-field (Wave-2)   ASSIGNED
+//     bits 24-26 isAnomalous etc.                       ASSIGNED
+//     bit  27    spanIndexed (Encoder Rerank Program)   ASSIGNED
+//     bits 28-30 FREE (3 bits headroom)
+//     bits 31-63 FREE (33 bits headroom)
 //
-//   drawers.provenance (Q1_DECISION_PROVENANCE_BITMAP.md)
+//   drawers.provenance
 //     bits 0-3   source type                            ASSIGNED
 //     bits 4-6   confirmation                           ASSIGNED
 //     bits 7-63  FREE (57 bits headroom)
@@ -79,26 +86,64 @@ public enum LocusKitSchema {
     /// The kit identifier recorded in PersistenceKit's migrations table.
     public static let kitID = "LocusKit"
 
-    /// Current schema version. v10 adds a UNIQUE constraint on the
-    /// associations table natural key (sourceWing, sourceRoom,
-    /// sourceDrawerId, targetWing, targetRoom, targetDrawerId, label)
-    /// — FINDING-3 duplicate-edge fix. The migration from v9 first
-    /// de-duplicates existing rows, then adds a unique index so the
-    /// constraint is enforced on upgrade paths. Fresh installs carry
-    /// the constraint inline in the table declaration. v9 added
-    /// content_fingerprint BLOB nullable to drawers (CRITICAL fix —
-    /// `fingerprintsCaptured`/`fingerprintBitSeries` previously
-    /// recomputed every drawer's Fingerprint256 from scratch on every
-    /// call; the value is now computed once at write time and read back
-    /// from this column). v8 changes nodes.merkle_root from TEXT to
-    /// BLOB (NT-Q1). v7 added content_hash BLOB nullable to drawers
-    /// (NT-L3) and snapshot_registry + snapshot_attestations tables.
-    /// v6 added order_key REAL nullable to tunnels (NT-L5). v5 added
-    /// erasure_ledger (NT-L4). v4 replaced wing/room with
-    /// parent_node_id (NT-L2). v3 added nodes (NT-L1). v2 added
-    /// keys.ext (ADR-012). No migration ladder beyond v8→v9 and
-    /// v9→v10 — no estate data has shipped.
-    public static let version = 10
+    /// Current schema version.
+    ///
+    /// v20 (Distilled Fact Extraction, 2026-09-08). Delta from v19:
+    /// `+ fact_extractor_models`, source-grounding and extractor-provenance
+    /// columns on `kg_facts`, and the rebuildable `searchProjection` field.
+    /// Drawer bit 28 records extraction completion for the active recipe.
+    ///
+    /// v19 (Encoder Rerank Program, 2026-09-05). Delta from v18:
+    /// `+ encoder_models` (the span-encoder registry, one row per shipped
+    /// model, exactly one `is_active = 1`), `+ drawers.ssc_facts` (the
+    /// grammar-v1 fact anchors as a text column, NULL until the enrichment
+    /// stage writes it), `+ operationalBitmap bit 27 = spanIndexed`;
+    /// `− adornments`, `− adornment_minters`, `− drawers.adornment`,
+    /// `− drawers.distilled`, `− distilled_pipeline_version`,
+    /// `− distilled_token_count`, `− distilled_at`,
+    /// `− distilled_source_digest`. `subject`, `subject_pipeline_version`
+    /// and `subject_at` stay.
+    ///
+    /// Migration policy: TWO ladder entries — v10 → v19 and v19 → v20. CE
+    /// 1.0.35 and 1.0.37 ship schema 10 (a supported version); estates already
+    /// at 19 receive only the v19 → v20 hop. Development estates at 11–18
+    /// are brought to a supported version by the SQL surgery script, never by
+    /// this ladder. The v10 → v19 hop applies only the deltas that survive at
+    /// 19 and never creates the v16–v18 adornment or distilled objects.
+    /// `mootx01 upgrade` decides with `upgradePath(storedVersion:)` BEFORE
+    /// opening the schema, because PersistenceKit's runner stamps the declared
+    /// version whenever no ladder entry matches, which would silently mark an
+    /// unsupported estate current.
+    ///
+    /// Version history (versions before the ladder live in the base CREATE):
+    /// v2 keys.ext; v3 nodes; v4 parent_node_id replaces wing/room; v5
+    /// erasure_ledger; v6 tunnels.order_key; v7 drawers.content_hash and the
+    /// snapshot tables; v8 nodes.merkle_root BLOB; v9
+    /// drawers.content_fingerprint; v10 associations natural-key UNIQUE
+    /// (dedup then index); v11 container_fingerprints.operationalAND (AND
+    /// identity default -1, recomputed at open); v12 subject trio; v13
+    /// kg_facts identity trio; v14 idx_drawers_filedAt; v15 recall_trace
+    /// door/composition/laneRanks; v16–v18 adornment and distilled storage,
+    /// retired at v19.
+    public static let version = 20
+
+    /// The lowest stored schema version `mootx01 upgrade` brings to
+    /// `version` in two hops, v10 → v19 → v20: the version CE 1.0.35 and 1.0.37 shipped.
+    public static let supportedUpgradeFloor = 10
+
+    /// What an upgrade does with an estate whose LocusKit ledger row carries
+    /// `storedVersion`. Read the ledger raw and call this BEFORE
+    /// `Storage.open(schema:)`: the runner stamps `version` whenever no
+    /// ladder entry matches, so an unsupported estate opened blind would be
+    /// marked current with none of the v20 objects in place.
+    public static func upgradePath(storedVersion: Int) -> SchemaUpgradePath {
+        switch storedVersion {
+        case 0: return .fresh
+        case supportedUpgradeFloor, 19: return .upgrade(from: storedVersion)
+        case version: return .current
+        default: return .unsupported(found: storedVersion)
+        }
+    }
 
     /// The complete LocusKit schema as a PersistenceKit declaration.
     /// `Storage.open(schema:)` creates every table, generated column,
@@ -127,45 +172,95 @@ public enum LocusKitSchema {
                 ErasureLedgerSchema.ledgerTable,
                 SnapshotSchema.registryTable,
                 SnapshotSchema.attestationsTable,
+                // The span-encoder registry (Encoder Rerank Program, v19).
+                encoderModelsTable,
+                // Distilled Fact Extraction provider/model registry (v20).
+                factExtractorModelsTable,
             ],
             indices: indices,
             migrations: [
-                // v8 → v9: add content_fingerprint BLOB nullable to drawers.
-                // Without this, an estate created at v8 hits "no such column"
-                // on every write after the daemon binary is upgraded to v9.
-                Migration(fromVersion: 8, toVersion: 9, operations: [
-                    .addColumn(table: "drawers", column: .blob("content_fingerprint", nullable: true))
-                ]),
-                // v9 → v10: add unique index on the associations natural key
-                // (FINDING-3 duplicate-edge fix). Order is mandatory:
-                // de-duplicate first, then create the unique index — a
-                // CREATE UNIQUE INDEX fails if duplicate rows already exist.
-                // The custom SQL removes all but the earliest (MIN rowid)
-                // duplicate for each (sourceWing, sourceRoom, sourceDrawerId,
-                // targetWing, targetRoom, targetDrawerId, label) group.
-                // SQLite's GROUP BY treats NULL values as equal, so
-                // wing/room-level associations (NULL drawer IDs) are also
-                // deduplicated correctly. After dedup, the unique index is
-                // equivalent to the table-level uniqueConstraints declared
-                // on `associationsTable` for fresh installs.
-                Migration(fromVersion: 9, toVersion: 10, operations: [
-                    .custom(
-                        sqlite: """
-                        DELETE FROM "associations" WHERE rowid NOT IN (
-                            SELECT MIN(rowid) FROM "associations"
-                            GROUP BY "sourceWing", "sourceRoom", "sourceDrawerId",
-                                     "targetWing", "targetRoom", "targetDrawerId", "label"
-                        )
-                        """,
-                        postgresql: nil
-                    ),
+                // TWO hops: v10 → v19 and v19 → v20. A v10 estate (CE 1.0.35/
+                // 1.0.37) traverses both; a v19 estate receives only the second.
+                // Every operation is idempotent — addColumn skips a present
+                // column, the DDL is CREATE ... IF NOT EXISTS, addIndex is IF
+                // NOT EXISTS — so a fresh estate, which the runner creates at
+                // the current layout before replaying the ladder, is unchanged
+                // by either hop. Populated estates exist at 10 or 19; nothing
+                // in between is supported here (see `upgradePath(storedVersion:)`).
+                Migration(fromVersion: 10, toVersion: 19, operations: [
+                    // v11: AND-aggregate on container_fingerprints. Default -1
+                    // (AND identity, all bits set) so an empty container never
+                    // falsely satisfies an AND-check before the first
+                    // rebuildAll; the table is derived and recomputed at open.
+                    .addColumn(table: "container_fingerprints",
+                               column: .bitmap("operationalAND", default: Int64(-1))),
+                    // v12: the subject trio. All nullable, no backfill — NULL
+                    // `subject` is the backfill-eligibility predicate, so
+                    // pre-v12 rows are subject debt, not a data migration.
+                    .addColumn(table: "drawers", column: .text("subject", nullable: true)),
+                    .addColumn(table: "drawers", column: .text("subject_pipeline_version", nullable: true)),
+                    .addColumn(table: "drawers", column: .timestamp("subject_at", nullable: true)),
+                    // v13: the kg_facts identity trio, NOT NULL DEFAULT '' so a
+                    // locally-filed, unanchored fact writes the shape it always
+                    // did. The DATA move (pre-KH sourceDrawerID values into
+                    // these columns) is KGFactIdentityBackfill, run only by
+                    // `mootx01 upgrade`, never a schema operation.
+                    .addColumn(table: "kg_facts", column: ColumnDeclaration(
+                        name: "addedBy", type: .text, nullable: false, defaultValue: .text(""))),
+                    .addColumn(table: "kg_facts", column: ColumnDeclaration(
+                        name: "foreignSourceKey", type: .text, nullable: false, defaultValue: .text(""))),
+                    .addColumn(table: "kg_facts", column: ColumnDeclaration(
+                        name: "foreignRecordID", type: .text, nullable: false, defaultValue: .text(""))),
+                    // v14: idx_drawers_filedAt — the Director recall path sorts
+                    // by `filedAt DESC LIMIT 256`; without the index SQLite
+                    // sorts every row before truncating.
                     .addIndex(IndexDeclaration(
-                        name: "idx_associations_natural_key",
-                        table: "associations",
-                        columns: ["sourceWing", "sourceRoom", "sourceDrawerId",
-                                  "targetWing", "targetRoom", "targetDrawerId", "label"],
-                        unique: true
-                    )),
+                        name: "idx_drawers_filedAt",
+                        table: "drawers",
+                        columns: ["filedAt"])),
+                    // v15: recall_trace lane-attribution trio. Nullable TEXT,
+                    // no backfill — NULL is the correct value for rows written
+                    // before attribution existed; no query text is stored
+                    // (privacy ruling 2026-08-20).
+                    .addColumn(table: "recall_trace", column: .text("door", nullable: true)),
+                    .addColumn(table: "recall_trace", column: .text("composition", nullable: true)),
+                    .addColumn(table: "recall_trace", column: .text("laneRanks", nullable: true)),
+                    // v19: the span-encoder registry. CREATE TABLE IF NOT EXISTS
+                    // through .custom (the same idiom the v17 tables used) so
+                    // the hop is a no-op when the declared-table pass has
+                    // already created it; sqlite and postgresql strings are
+                    // identical. Mirrors `encoderModelsTable`.
+                    .custom(sqlite: encoderModelsDDL, postgresql: encoderModelsDDL),
+                    // v19: ssc_facts — NULL on every existing row, which is the
+                    // enrichment stage's "needs facts" predicate; no backfill.
+                    .addColumn(table: "drawers", column: .text("ssc_facts", nullable: true)),
+                ]),
+                Migration(fromVersion: 19, toVersion: 20, operations: [
+                    .addColumn(table: "kg_facts", column: ColumnDeclaration(
+                        name: "evidenceQuote", type: .text, nullable: false, defaultValue: .text(""))),
+                    .addColumn(table: "kg_facts", column: ColumnDeclaration(
+                        name: "evidenceStart", type: .int, nullable: false, defaultValue: .int(-1))),
+                    .addColumn(table: "kg_facts", column: ColumnDeclaration(
+                        name: "evidenceEnd", type: .int, nullable: false, defaultValue: .int(-1))),
+                    .addColumn(table: "kg_facts", column: ColumnDeclaration(
+                        name: "evidenceStartUTF8Byte", type: .int, nullable: false, defaultValue: .int(-1))),
+                    .addColumn(table: "kg_facts", column: ColumnDeclaration(
+                        name: "evidenceEndUTF8Byte", type: .int, nullable: false, defaultValue: .int(-1))),
+                    .addColumn(table: "kg_facts", column: ColumnDeclaration(
+                        name: "sourceDigest", type: .text, nullable: false, defaultValue: .text(""))),
+                    .addColumn(table: "kg_facts", column: ColumnDeclaration(
+                        name: "extractorProviderID", type: .text, nullable: false, defaultValue: .text(""))),
+                    .addColumn(table: "kg_facts", column: ColumnDeclaration(
+                        name: "extractorModelID", type: .text, nullable: false, defaultValue: .text(""))),
+                    .addColumn(table: "kg_facts", column: ColumnDeclaration(
+                        name: "extractorModelVersion", type: .text, nullable: false, defaultValue: .text(""))),
+                    .addColumn(table: "kg_facts", column: ColumnDeclaration(
+                        name: "extractionSchemaVersion", type: .text, nullable: false, defaultValue: .text(""))),
+                    .addColumn(table: "kg_facts", column: ColumnDeclaration(
+                        name: "searchProjection", type: .text, nullable: false, defaultValue: .text(""))),
+                    .addColumn(table: "kg_facts", column: ColumnDeclaration(
+                        name: "searchProjectionVersion", type: .text, nullable: false, defaultValue: .text(""))),
+                    .custom(sqlite: factExtractorModelsDDL, postgresql: factExtractorModelsDDL),
                 ]),
             ]
         )
@@ -187,7 +282,7 @@ public enum LocusKitSchema {
             .text("id"),
             .text("content"),
             // FK to nodes.id (the room node containing this drawer).
-            // Replaces the stored wing/room text columns (ADR-017 NT-L2).
+            // Replaces the stored wing/room text columns (node-tree integrity NT-L2).
             .text("parent_node_id"),
             .text("sourceFile", nullable: true),
             .int("chunkIndex", nullable: true),
@@ -198,9 +293,9 @@ public enum LocusKitSchema {
             // world. Declared nullable so a row written before this
             // column existed (or a raw insert that omits it) does not
             // violate a NOT NULL constraint; drawerFromRow backfills a
-            // NULL/absent eventTime to that row's filedAt. New columns
-            // land in the v1 declaration with no migration ladder, per
-            // this file's design note — no estate data has shipped.
+            // NULL/absent eventTime to that row's filedAt. This column
+            // predates the migration-ladder discipline; columns added
+            // from v13 on ship a ladder entry (populated estates exist).
             .timestamp("eventTime", nullable: true),
             .text("embeddingModelID"),
             .timestamp("tombstonedAt", nullable: true),
@@ -224,7 +319,7 @@ public enum LocusKitSchema {
             // Absorbs unforeseeable per-drawer typed attributes
             // (future axes, experimental fields) with no migration.
             .json("ext", nullable: true),
-            // DECISION_FEDERATION_SHARING_MODEL_2026-05-21 Appendix A.1).
+            // federation disclosure controls Appendix A.1).
             // NULL = plaintext row (mode 1). Non-null references
             // keys.key_id and means the content column is ciphertext under
             // that key. Nullable so plaintext estates write nothing here.
@@ -247,7 +342,35 @@ public enum LocusKitSchema {
             // DrawerStore's refresh helper; DrawerStore always populates
             // it and treats a NULL/malformed value at read time as a
             // fail-loud LocusKitError, not a silent fallback.
-            .blob("content_fingerprint", nullable: true)
+            .blob("content_fingerprint", nullable: true),
+            // SSC facts (Encoder Rerank Program §6): the grammar-v1 fact
+            // anchors of `content` as inner text without the `(*[` `]*)`
+            // delimiters, pairs comma-separated (`kind: hobby, entity:
+            // painting, place: brazil`). NULL when the content has no fact
+            // anchors, and NULL after every content write — the statement
+            // that bumps content_hash clears it — which is the enrichment
+            // stage's "needs facts" predicate. Written by
+            // `DrawerStore.setSSCFacts(_:for:)`; read into the BM25 document
+            // (SSCFacts.lexicalSupplement) and the candidate row. A plain
+            // `drawers` column, so it rides the sync manifest unchanged.
+            .text("ssc_facts", nullable: true),
+            // Subject trio (progressive recall PR-01): the one-sentence
+            // AI-facing summary of this drawer's content. The three columns
+            // are NULL together or populated together (one atomic UPDATE via
+            // DrawerStore.setSubjectRepresentation); every write that
+            // touches `content` NULLs all three in the same statement
+            // (regeneration trigger + erasure scrub). NULL `subject` is
+            // the backfill-eligibility predicate. The subject is RETURNED
+            // on recall rows, never indexed or searched (design ruling:
+            // ranking math is content-only), so it is excluded from the
+            // content digest/revision that feed the index pipeline.
+            // `subject_pipeline_version` carries the producer provenance
+            // tier ("ai-v1" filing/backfill AI; "minillm-v1" model rider).
+            // No token-count column: the subject is length-contracted
+            // (~120 chars) at every producer boundary.
+            .text("subject", nullable: true),
+            .text("subject_pipeline_version", nullable: true),
+            .timestamp("subject_at", nullable: true),
         ],
         primaryKey: ["id"],
         generatedColumns: [
@@ -310,7 +433,7 @@ public enum LocusKitSchema {
             .bitmap("operationalBitmap"),
             .bitmap("provenanceBitmap"),
             // Fractional-index sibling ordering for .parent tunnels
-            // (ADR-017 §11, NT-L5). REAL nullable; nil for non-parent kinds.
+            // (node-tree integrity, NT-L5). REAL nullable; nil for non-parent kinds.
             .float("order_key", nullable: true),
             .json("ext", nullable: true)
         ],
@@ -374,16 +497,28 @@ public enum LocusKitSchema {
     // operational / provenance axes, same headroom convention.
     // MARK: - container fingerprints (recall-pruning OR-reductions)
 
-    /// Per-container OR-reductions of the three bitmap fields, the
-    /// pruning fingerprints of spec section 11.5 that recall filter
-    /// ordering (section 7.9.4 step 1) tests before any per-row scan.
-    /// A room-level row (room non-empty) holds the OR of every active
-    /// drawer's bitmaps in that room; a wing-level row (room == "") is
-    /// the OR of its rooms. The OR is monotone, so a capture ORs the
-    /// new row's bits in incrementally; bit-clearing mutations leave
-    /// the row a sound over-approximation until a periodic rebuild
-    /// tightens it (extra set bits never prune a container that holds
-    /// a match, they only forgo a prune). Not append-only.
+    /// Per-container bitmap aggregates used by two independent pruning
+    /// mechanisms (spec § 11.5).
+    ///
+    /// **OR columns** (`adjectiveOR`, `operationalOR`, `provenanceOR`)
+    /// hold the bitwise OR of every active drawer's bitmaps in that
+    /// container. The OR is an over-approximation (a sound upper bound):
+    /// a capture ORs the new row's bits in incrementally; bit-clearing
+    /// mutations leave the row a harmless over-approximation until a
+    /// periodic rebuild tightens it. Recall filter ordering (§ 7.9.4
+    /// step 1) uses these to prune containers that cannot hold a match.
+    ///
+    /// **AND column** (`operationalAND`) holds the bitwise AND of every
+    /// active drawer's `operationalBitmap`. The AND is an
+    /// under-approximation (a sound lower bound): a false-absent bit
+    /// merely prevents a prune (safe); a false-present bit would
+    /// incorrectly skip a container with eligible work (UNSAFE). The
+    /// default is -1 (AND-identity, all bits set) so an empty container
+    /// does not falsely satisfy an AND-check. The distillation sweep
+    /// uses `(operationalAND & (1<<19)) != 0` to skip rooms whose every
+    /// drawer carries bit 19 (`hasCurrentRepresentation`). `rebuildAll`
+    /// at estate open recomputes the AND from scratch to raise any stale
+    /// under-approximation. Not append-only.
     static let containerFingerprintsTable = TableDeclaration(
         name: "container_fingerprints",
         columns: [
@@ -392,7 +527,13 @@ public enum LocusKitSchema {
             .bitmap("adjectiveOR"),
             .bitmap("operationalOR"),
             .bitmap("provenanceOR"),
-            .timestamp("updatedAt")
+            .timestamp("updatedAt"),
+            // AND-aggregate: under-approximation (lower bound). Default
+            // -1 = AND-identity (all bits set) so fresh/empty rows do
+            // not falsely suppress skipping. See v11 comment above.
+            // Column order matches Rust schema.rs to keep cross-port
+            // layout signatures byte-identical (composite fixture gate).
+            .bitmap("operationalAND", default: Int64(-1))
         ],
         primaryKey: ["wing", "room"]
     )
@@ -400,8 +541,8 @@ public enum LocusKitSchema {
     // MARK: - node bundles (bundle-algebra count-vector aggregates)
 
     /// Per-node count-vector bundles for the bundle algebra
-    /// (DECISION_BUNDLE_ALGEBRA_AND_ERASURE_2026-05-20,
-    /// DECISION_LOCUSKIT_BUNDLE_HIERARCHY_2026-05-20). The node is the
+    /// (bundle algebra and erasure,
+    /// estate node containment). The node is the
     /// wing/room grouping: a room-level row (room non-empty) bundles
     /// the drawers in that room, and a wing-level row (room == "") is
     /// the merge of its rooms. `bundleKind` is "A" for the active
@@ -430,6 +571,27 @@ public enum LocusKitSchema {
             .text("predicate"),
             .text("object"),
             .text("sourceDrawerID"),
+            // Provenance columns that are deliberately NOT sourceDrawerID:
+            // the filing host identity, and the foreign palace's own key and
+            // record id for imported facts. sourceDrawerID carries a local
+            // drawer id or "" and nothing else. All three default to "" so a
+            // locally-filed, unanchored fact writes the same shape it always
+            // did. The palace re-import dedup signature reads foreignSourceKey.
+            .text("addedBy"),
+            .text("foreignSourceKey"),
+            .text("foreignRecordID"),
+            .text("evidenceQuote"),
+            ColumnDeclaration(name: "evidenceStart", type: .int, nullable: false, defaultValue: .int(-1)),
+            ColumnDeclaration(name: "evidenceEnd", type: .int, nullable: false, defaultValue: .int(-1)),
+            ColumnDeclaration(name: "evidenceStartUTF8Byte", type: .int, nullable: false, defaultValue: .int(-1)),
+            ColumnDeclaration(name: "evidenceEndUTF8Byte", type: .int, nullable: false, defaultValue: .int(-1)),
+            .text("sourceDigest"),
+            .text("extractorProviderID"),
+            .text("extractorModelID"),
+            .text("extractorModelVersion"),
+            .text("extractionSchemaVersion"),
+            .text("searchProjection"),
+            .text("searchProjectionVersion"),
             .bitmap("adjectiveBitmap"),
             .bitmap("operationalBitmap"),
             .bitmap("provenanceBitmap"),
@@ -645,6 +807,13 @@ public enum LocusKitSchema {
     // `score` is REAL nullable: the recall may not produce a score for
     // every row (e.g. ordered-by-capture-time queries).
     // `recalledAt` is TEXT ISO8601 (fleet date-storage rule).
+    //
+    // Lane-attribution trio (v15, W2.5 Track R(a)): `door` names the
+    // tool/recipe that issued the recall, `composition` the lane
+    // composition active at trace time, `laneRanks` the target's 1-based
+    // per-lane rank packed as JSON (RecallTraceItem.packLaneRanks). All
+    // nullable TEXT; NULL = written without attribution (pre-v15 rows,
+    // plain locus-verb traces). No query text is stored (privacy ruling).
     static let recallTraceTable = TableDeclaration(
         name: "recall_trace",
         columns: [
@@ -655,6 +824,9 @@ public enum LocusKitSchema {
             // exposes Double precision via the .float column type.
             .float("score", nullable: true),
             .bitmap("operationalBitmap"),
+            .text("door", nullable: true),
+            .text("composition", nullable: true),
+            .text("laneRanks", nullable: true),
             .json("ext", nullable: true)
         ],
         primaryKey: ["id"]
@@ -662,7 +834,7 @@ public enum LocusKitSchema {
 
     // MARK: - keys
     //
-    // DECISION_FEDERATION_SHARING_MODEL_2026-05-21 Appendix A.1). Maps a
+    // federation disclosure controls Appendix A.1). Maps a
     // stable key identifier to the wrapped key bytes. `wrapped` is intended
     // to hold the data key wrapped by the platform keystore (Secure Enclave
     // / TPM) — the registry must never hold a raw unwrapped key.
@@ -683,7 +855,7 @@ public enum LocusKitSchema {
             .text("algorithm"),     // e.g. "AES-GCM-256"
             .blob("wrapped"),       // key bytes wrapped by platform keystore
             .timestamp("created_at"),
-            // Reserve-space forward-compat slot (ADR-012). Nullable
+            // Reserve-space forward-compat slot. Nullable
             // `.json`, present from schema v2. Reserves the slot, not a
             // shape: future key-registry metadata (rotation lineage,
             // KMS provider tags) serializes here migration-free. 1.0
@@ -693,7 +865,7 @@ public enum LocusKitSchema {
         primaryKey: ["key_id"]
     )
 
-    // MARK: - nodes (ADR-017 §2)
+    // MARK: - nodes
 
     /// Container nodes for the estate's containment tree. Estate
     /// (depth 0), wing (depth 1), room (depth 2). Drawers reference
@@ -704,7 +876,7 @@ public enum LocusKitSchema {
     ///
     /// HLC columns (`created_hlc`, `tombstoned_hlc`) are tagged with
     /// ColumnRole so PersistenceKit's as-of filter operates over nodes
-    /// identically to drawers (ADR-017 §15).
+    /// identically to drawers.
     static let nodesTable = TableDeclaration(
         name: "nodes",
         columns: [
@@ -731,12 +903,16 @@ public enum LocusKitSchema {
     /// bit-range functional indices, which now name generated columns
     /// rather than inline "column & mask" SQL expressions.
     static let indices: [IndexDeclaration] = [
-        // drawers — parent_node_id replaces the wing/room indices (ADR-017 NT-L2)
+        // drawers — parent_node_id replaces the wing/room indices (node-tree integrity NT-L2)
         IndexDeclaration(name: "idx_drawers_parent_node_id", table: "drawers", columns: ["parent_node_id"]),
         IndexDeclaration(name: "idx_drawers_sourceFile", table: "drawers", columns: ["sourceFile"]),
         IndexDeclaration(name: "idx_drawers_tombstoned", table: "drawers", columns: ["tombstonedAt"]),
         IndexDeclaration(name: "idx_drawers_lineageID", table: "drawers", columns: ["lineageID"]),
         IndexDeclaration(name: "idx_drawers_udcCode", table: "drawers", columns: ["udcCode"]),
+        // filedAt — ORDER BY filedAt DESC LIMIT 256 on the Director recall path
+        // scanned all ~53,000 rows without this index. With it, SQLite walks the
+        // index in reverse order and stops after 256 entries.
+        IndexDeclaration(name: "idx_drawers_filedAt", table: "drawers", columns: ["filedAt"]),
         // bit-range functional indices, now on generated columns
         IndexDeclaration(name: "idx_drawers_provenance_source", table: "drawers", columns: ["g_provenance_source"]),
         IndexDeclaration(name: "idx_drawers_provenance_confirmation", table: "drawers", columns: ["g_provenance_confirmation"]),
@@ -746,7 +922,7 @@ public enum LocusKitSchema {
         IndexDeclaration(name: "idx_tunnels_source", table: "tunnels", columns: ["sourceWing", "sourceRoom"]),
         IndexDeclaration(name: "idx_tunnels_target", table: "tunnels", columns: ["targetWing", "targetRoom"]),
         // Parent-edge lookup: find the parent tunnel for a child drawer,
-        // and find all children of a parent drawer (ADR-017 §11, NT-L5).
+        // and find all children of a parent drawer (node-tree integrity, NT-L5).
         IndexDeclaration(name: "idx_tunnels_kind_source_drawer", table: "tunnels", columns: ["kind_id", "sourceDrawerId"]),
         IndexDeclaration(name: "idx_tunnels_kind_target_drawer", table: "tunnels", columns: ["kind_id", "targetDrawerId"]),
         // diary
@@ -781,12 +957,127 @@ public enum LocusKitSchema {
         // recalledAt (chronological reward sweep)
         IndexDeclaration(name: "idx_recall_trace_target", table: "recall_trace", columns: ["target"]),
         IndexDeclaration(name: "idx_recall_trace_recalledAt", table: "recall_trace", columns: ["recalledAt"]),
-        // nodes — ADR-017 §2: parent_id for child queries,
+        // nodes — node-tree integrity: parent_id for child queries,
         // (parent_id, lookup_name) supports I-NT-4 active-uniqueness lookup
         // (app-layer enforcement only — partial unique not DB-enforceable),
         // (depth, lookup_name) for depth-scoped resolution.
         IndexDeclaration(name: "idx_nodes_parent_id", table: "nodes", columns: ["parent_id"]),
         IndexDeclaration(name: "idx_nodes_parent_lookup", table: "nodes", columns: ["parent_id", "lookup_name"]),
-        IndexDeclaration(name: "idx_nodes_depth_lookup", table: "nodes", columns: ["depth", "lookup_name"])
+        IndexDeclaration(name: "idx_nodes_depth_lookup", table: "nodes", columns: ["depth", "lookup_name"]),
     ]
+
+    // MARK: - encoder_models (Encoder Rerank Program §2)
+
+    /// The span-encoder registry: one row per shipped encoder per device,
+    /// exactly one row with `is_active = 1` at a time. The active row is what
+    /// the recall stage and the span-encode duty read; `EncoderModelStore` is
+    /// the only writer (`upsert`, `activate`).
+    ///
+    /// Column notes. `model_id` is `<model>-w<window_words>`: the span
+    /// window is part of the identity, so a different window is a different
+    /// index and is never compared. `model_version` is the weights revision;
+    /// a weights change is a new version and a re-index. `query_prefix` /
+    /// `doc_prefix` are "" when the model card has none. `pooling` is "mean"
+    /// or "cls". `tokenizer_hash` is the sha256 hex of the vendored vocab
+    /// file, checked at load. `overlap_divisor` 2 = half overlap (step =
+    /// window / 2). `max_spans` caps the spans per drawer (32). `max_sequence`
+    /// is the model's token limit. `is_active` is INTEGER per house style
+    /// (no Bool stored properties). `ext` is the fleet forward-compat slot.
+    static let encoderModelsTable = TableDeclaration(
+        name: "encoder_models",
+        columns: [
+            .text("model_id"),
+            .text("model_version"),
+            .int("dim"),
+            .text("query_prefix"),
+            .text("doc_prefix"),
+            .text("pooling"),
+            .text("tokenizer_hash"),
+            .int("window_words"),
+            .int("overlap_divisor"),
+            .int("max_spans"),
+            .int("max_sequence"),
+            // is_active: 1 = the configured model on this device, 0 = shipped
+            // but idle. INTEGER per house style; decoded by a computed Bool.
+            ColumnDeclaration(name: "is_active", type: .int, nullable: false,
+                              defaultValue: .int(0)),
+            .json("ext", nullable: true),
+        ],
+        primaryKey: ["model_id"]
+    )
+
+    /// The `encoder_models` DDL the v10 → v19 hop issues (sqlite and
+    /// postgresql identical). Column for column the same shape as
+    /// `encoderModelsTable`; kept as text so the migration is a plain
+    /// CREATE TABLE IF NOT EXISTS, idempotent against the declared-table
+    /// pass that runs before the ladder.
+    static let encoderModelsDDL = """
+        CREATE TABLE IF NOT EXISTS "encoder_models" (
+            "model_id"        TEXT NOT NULL,
+            "model_version"   TEXT NOT NULL,
+            "dim"             INTEGER NOT NULL,
+            "query_prefix"    TEXT NOT NULL,
+            "doc_prefix"      TEXT NOT NULL,
+            "pooling"         TEXT NOT NULL,
+            "tokenizer_hash"  TEXT NOT NULL,
+            "window_words"    INTEGER NOT NULL,
+            "overlap_divisor" INTEGER NOT NULL,
+            "max_spans"       INTEGER NOT NULL,
+            "max_sequence"    INTEGER NOT NULL,
+            "is_active"       INTEGER NOT NULL DEFAULT 0,
+            "ext"             TEXT NULL,
+            PRIMARY KEY ("model_id")
+        )
+        """
+
+    // MARK: - fact_extractor_models (Distilled Fact Extraction v20)
+
+    static let factExtractorModelsTable = TableDeclaration(
+        name: "fact_extractor_models",
+        columns: [
+            .text("recipe_id"),
+            .text("provider_id"),
+            .text("model_id"),
+            .text("model_version"),
+            .text("schema_version"),
+            .text("extractor_kind"),
+            .int("maximum_input_characters"),
+            .int("maximum_facts_per_source"),
+            ColumnDeclaration(name: "is_active", type: .int, nullable: false,
+                              defaultValue: .int(0)),
+            .json("ext", nullable: true),
+        ],
+        primaryKey: ["recipe_id"]
+    )
+
+    static let factExtractorModelsDDL = """
+        CREATE TABLE IF NOT EXISTS "fact_extractor_models" (
+            "recipe_id"                 TEXT NOT NULL,
+            "provider_id"               TEXT NOT NULL,
+            "model_id"                  TEXT NOT NULL,
+            "model_version"             TEXT NOT NULL,
+            "schema_version"            TEXT NOT NULL,
+            "extractor_kind"            TEXT NOT NULL,
+            "maximum_input_characters"  INTEGER NOT NULL,
+            "maximum_facts_per_source"  INTEGER NOT NULL,
+            "is_active"                 INTEGER NOT NULL DEFAULT 0,
+            "ext"                       BLOB,
+            PRIMARY KEY ("recipe_id")
+        )
+        """
+}
+
+/// What `mootx01 upgrade` does with an estate whose LocusKit ledger row
+/// carries a given stored version (`LocusKitSchema.upgradePath(storedVersion:)`).
+public enum SchemaUpgradePath: Equatable, Sendable {
+    /// No ledger row (0): a fresh estate; opening creates the v20 layout.
+    case fresh
+    /// Stored version 10 or 19: opening applies the remaining migration hops.
+    case upgrade(from: Int)
+    /// Already at the current version: nothing to apply.
+    case current
+    /// Any other version. Newer than this build, or a pre-release development
+    /// version (11–18) that only the surgery script moves. Refuse before the
+    /// schema is opened, naming the version found.
+    case unsupported(found: Int)
 }

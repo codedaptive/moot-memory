@@ -18,7 +18,7 @@ import SubstrateLib
 
 /// Tests for `Estate.auditTrail(rowID:)` and `Estate.bitmapState(rowID:asOf:)`.
 /// The cross-row wall-clock window form was dropped: state evolves in
-/// ingest-HLC order (DECISION_CLOCK_TRIANGLE_TIME_MODEL §11; wall-clock
+/// ingest-HLC order (single-maker HLC and event integrity; wall-clock
 /// is not a fold/ordering axis). Capture now emits a sealed genesis
 /// event, so a freshly-captured drawer's trail holds the capture event.
 ///
@@ -107,6 +107,10 @@ struct AuditAPITests {
         guard let capHLC = events.first?.hlc else { return }
         let state = try await estate.bitmapState(rowID: drawer.id, asOf: capHLC)
         #expect(state.adjectiveBitmap == drawer.adjectiveBitmap)
+        // AuditGate.admit includes all declared vocabulary slots in the capture
+        // event's afterBitmaps.operational. AuditLogFold reconstruction therefore
+        // matches live storage exactly — no masking required. Bits 27-30 are FREE
+        // as of ADORN-STORE-02 v17 (removed from vocabulary).
         #expect(state.operationalBitmap == drawer.operationalBitmap)
         #expect(state.provenanceBitmap == drawer.provenance)
     }

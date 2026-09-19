@@ -1,3 +1,8 @@
+#if APPLE_ENCODERS
+// Apple encoder provider — compiled only when the AppleEncoders trait is on.
+// Retained in case Apple improves the NaturalLanguage framework, or for a device class
+// that cannot host a Core AI encoder.
+// Off by default; held for v1.2 iOS and Apple cloud compute. See Package.swift.
 // NLEmbeddingProvider.swift
 //
 // Apple NaturalLanguage sentence embedding provider.
@@ -6,16 +11,15 @@
 // Apple sentence similarity model; guarded by `#if canImport(NaturalLanguage)`.
 // No model asset download required: the embedding model ships with the
 // OS. This makes it the "cheap, immediate" Apple-native comparative
-// surface (vs. the CoreML bring-your-own-model path in the named
+// surface (vs. the Core AI bring-your-own-model path in the named
 // EmbeddingModel cases).
 //
 // ## Design
 //
 //   item-local: the vector is a pure function of the input text,
 //   computed once on write. No trainable basis, no counts, no shadow
-//   swap machinery. Sits alongside FDCProvider as a stateless,
-//   compute-once-on-write provider (ADR-010 Decision B extended by
-//   ADR-019).
+//   swap machinery. Stateless, compute-once-on-write provider in the
+//   opt-in Apple embedding provider family.
 //
 //   float lane: NLEmbedding.vector(for:) returns [Double] with the
 //   underlying sentence-embedding dimension. We cast to [Float] and
@@ -29,13 +33,13 @@
 //
 //   NaturalLanguage is an Apple system framework. It is gated
 //   `#if canImport(NaturalLanguage)` and confined to the Apple layer —
-//   exactly the same pattern as the `.nlTagger` novel-token fallback
-//   in FDCProvider (and in LocusKit's word-class tagger). Rust has no
+//   the same pattern as the `.nlTagger` novel-token fallback used in
+//   LocusKit's word-class tagger. Rust has no
 //   counterpart; both ports remain conformant because the parity
 //   baseline is the classical deterministic providers (bit-identical).
 //   The NL lanes are present/absent per platform; recall fusion already
 //   handles absent lanes correctly. This divergence is recorded in
-//   ADR-019 (Apple NL Embedding Providers).
+//   opt-in Apple embedding providers (Apple NL Embedding Providers).
 //
 // ## Projection seed
 //
@@ -46,8 +50,8 @@
 // Model ID  = "apple-nlembedding-v1"
 // Version   = "1.0.0"
 //
-// Rust port: none — sanctioned Swift-only divergence (see ADR-019).
-// ADR-019 reference: Swift-only Apple NL embedding providers.
+// Rust port: none — sanctioned Swift-only divergence (see opt-in Apple embedding providers).
+// opt-in Apple embedding providers reference: Swift-only Apple NL embedding providers.
 
 #if canImport(NaturalLanguage)
 import NaturalLanguage
@@ -56,7 +60,7 @@ import CorpusKit
 import EngramLib
 import SubstrateKernel
 import SubstrateML
-import VectorKit
+import SynapseKit
 
 // ─────────────────────────────────────────────────────────────────
 // DO NOT REIMPLEMENT SUBSTRATE MATH.
@@ -71,7 +75,7 @@ import VectorKit
 ///
 /// Encodes "APNLEMB1" in ASCII bytes. Must not match any other
 /// provider's seed so NL-embedding engrams key to a separate storage
-/// bucket and are never compared against RI, PPMI, FDC, or deterministic
+/// bucket and are never compared against RI, LSA, or deterministic
 /// engrams (per invariant I-4 of CORPUSKIT_SPEC).
 public let nlEmbeddingProjectionSeed: UInt64 = 0x4150_4E4C_454D_4231
 
@@ -80,7 +84,7 @@ public let nlEmbeddingProjectionSeed: UInt64 = 0x4150_4E4C_454D_4231
 /// Apple NaturalLanguage sentence embedding provider.
 ///
 /// Uses the OS-bundled `NLEmbedding.sentenceEmbedding(for:)` model.
-/// No external model asset, no training step, no CoreML dependency:
+/// No external model asset, no training step, no model dependency:
 /// the model ships with macOS 15+/iOS 18+ and is available immediately.
 ///
 /// This is an item-local, stateless provider — the same text always
@@ -104,7 +108,7 @@ public let nlEmbeddingProjectionSeed: UInt64 = 0x4150_4E4C_454D_4231
 /// ## Sanctioned divergence
 ///
 /// This provider is Swift-only (`#if canImport(NaturalLanguage)`).
-/// See ADR-019 for the rationale; parity is preserved by the deterministic
+/// See opt-in Apple embedding providers for the rationale; parity is preserved by the deterministic
 /// providers.
 ///
 /// The package minimum deployment target is macOS 26 / iOS 26, which is
@@ -223,3 +227,5 @@ public struct NLEmbeddingProvider: EmbeddingProvider, Sendable {
     }
 }
 #endif // canImport(NaturalLanguage)
+
+#endif // APPLE_ENCODERS

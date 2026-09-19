@@ -65,17 +65,18 @@ import SubstrateLib
 // dependency graph points the other way). Touch one side and the
 // Guardian warns at your desk, before it ships.
 //
-// Nine pairs total: six set-equality pairs (legalValues ↔ allCases)
+// Ten pairs total: seven set-equality pairs (legalValues ↔ allCases)
 // and three singleton-raw pairs (single comparison literal ↔ single
 // case rawValue). The singleton-raw pairs cover the I-22/S-1 threshold
 // constants at RowStateAutomaton.swift.
 //
-// Test backstop: GuardianPairParityTests (CI-level pin for all nine).
+// Test backstop: GuardianPairParityTests (CI-level pin for all ten).
 // ──────────────────────────────────────────────────────────────────────
 
 // @guardian-pair: state-basis State.allCases <-> AuditGate.basis[state].legalValues (raw set equality)
 // @guardian-pair: drawerstore-mutate-state State.allCases <-> DrawerStore.mutateState.stateSlot.legalValues (raw set equality)
 // @guardian-pair: drawerstore-expunge-state State.allCases <-> DrawerStore.expungeGated.stateSlot.legalValues (raw set equality)
+// @guardian-pair: drawerstore-withdraw-kgfact State.allCases <-> DrawerStore.withdrawKGFact.stateSlot.legalValues (raw set equality)
 /// State axis — where the row sits in the AI's epistemic timeline.
 /// Lives in bits 0–5 of `Drawer.adjectiveBitmap` (6 bits, 64 values;
 /// 10 used at scale-gapped raws, 54 reserved). Per cookbook §2.3 /
@@ -177,19 +178,19 @@ public enum AdjectiveSensitivity: Int, Sendable, Codable {
     case secret = 48
 }
 
-// MARK: - Privacy-tier predicates (ADR-007 Decision 2)
+// MARK: - Privacy-tier predicates
 
 public extension AdjectiveSensitivity {
 
     /// `true` for sensitivity values that belong to the **Normal tier**
-    /// per ADR-007 Decision 2: `.normal` (raw 0) and `.elevated` (raw 16).
+    /// per data-movement privacy tiers: `.normal` (raw 0) and `.elevated` (raw 16).
     ///
     /// Normal-tier drawers are eligible for free bulk export. This predicate
     /// is the enforcement hook that VaultKit's export path consults to
     /// determine whether a drawer may ride a bulk channel without additional
     /// friction.
     ///
-    /// ADR-007 Decision 2 tier mapping (four sensitivity values → three tiers):
+    /// data-movement privacy tiers tier mapping (four sensitivity values → three tiers):
     ///   `.normal`     → Normal tier  → `isBulkExportable = true`
     ///   `.elevated`   → Normal tier  → `isBulkExportable = true`
     ///   `.restricted` → Private tier → `isBulkExportable = false`
@@ -202,14 +203,14 @@ public extension AdjectiveSensitivity {
     }
 
     /// `true` for sensitivity values that belong to the **Private tier**
-    /// per ADR-007 Decision 2: `.restricted` (raw 32).
+    /// per data-movement privacy tiers: `.restricted` (raw 32).
     ///
     /// Private-tier drawers require an owner-held key at execution time before
     /// participating in bulk operations (v1.0 gold deliverable). By default
     /// they are excluded from bulk export; an explicit scope option in VaultKit
     /// may include them when the key ceremony is satisfied.
     ///
-    /// ADR-007 Decision 2 tier mapping:
+    /// data-movement privacy tiers tier mapping:
     ///   `.normal`     → Normal tier  → `requiresOwnerKeyForBulk = false`
     ///   `.elevated`   → Normal tier  → `requiresOwnerKeyForBulk = false`
     ///   `.restricted` → Private tier → `requiresOwnerKeyForBulk = true`
@@ -222,14 +223,14 @@ public extension AdjectiveSensitivity {
     }
 
     /// `true` for sensitivity values that belong to the **Secret tier**
-    /// per ADR-007 Decision 2: `.secret` (raw 48).
+    /// per data-movement privacy tiers: `.secret` (raw 48).
     ///
     /// Secret-tier drawers never ride bulk channels under any scope option.
     /// This predicate is the hard exclusion gate: VaultKit's export path
     /// must reject secret-tier drawers regardless of any other scope
     /// configuration.
     ///
-    /// ADR-007 Decision 2 tier mapping:
+    /// data-movement privacy tiers tier mapping:
     ///   `.normal`     → Normal tier  → `isExcludedFromBulk = false`
     ///   `.elevated`   → Normal tier  → `isExcludedFromBulk = false`
     ///   `.restricted` → Private tier → `isExcludedFromBulk = false`
