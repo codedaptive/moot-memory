@@ -1,0 +1,122 @@
+// CoreAIEntrypointActor.swift
+//
+// The actor that holds a loaded Core AI encoder model, its placement and the
+// functions looked up so far, and re-attempts the engine from a fallback.
+
+import Dispatch
+import OSLog
+import CorpusKit
+import MootProductIdentity
+
+private let log = Logger(subsystem: MootProductIdentity.Logging.subsystem, category: "CorpusKit")
+
+/// A Core AI encoder asset with an entrypoint per shape of its ladder, its
+/// placement, and the functions looked up so far. Generic over the model and
+/// function it stores so the re-attempt and its install can be tested with
+/// stand-ins; production is `CoreAIEntrypointModel`.
+actor CoreAIEntrypointActor<Model: Sendable, Function: Sendable> {
+    /// The actor's own serial queue, created with no target, so it targets the overcommit root queue
+    /// (`CoreAITimerExecutor` cites libdispatch), which starts a thread past the constrained limit that stuck
+    /// Core AI calls use up. Not the default executor: the gate's calls hand their results back to the actor
+    /// (`CoreAICallGate`'s entry points run on their caller's executor), and on the cooperative pool that
+    /// hand-back would wait for a pool thread to free while every one is held.
+    private let queue = DispatchSerialQueue(label: "CorpusKit.CoreAIEntrypoint")
+    nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
+
+    /// One load: the model, its shape ladder, and the smallest shape's function.
+    typealias Loaded = (model: Model, ladder: ShapeLadder, probe: Function)
+
+    /// One input's values, row-major `[rows, length]`, in the scalar type
+    /// the export fixes for it.
+    enum InputValues: Sendable {
+        /// Token and segment ids.
+        case int16([Int16])
+        /// The attention mask (1 real, 0 pad).
+        case float16([Float16])
+    }
+
+    let modelID: String
+    let inputNames: [String]
+    let outputName: String
+    private let policy: EngineLoadPolicy
+    /// The unit the caller asked for.
+    private let requestedUnit: ComputePlacement.Unit
+    /// The shapes the asset carries, read from its function names at load.
+    let ladder: ShapeLadder
+    /// The loaded model; readable for tests (`private(set)` is the test seam).
+    private(set) var model: Model
+    private var placement: ComputePlacement
+    /// The functions looked up so far, by entrypoint name; `function(named:)`
+    /// adds each lookup, and tests read it.
+    var functions: [String: Function]
+    /// Bumped each time a re-attempt replaces `model`, so a lookup that
+    /// awaited across the replacement is not kept for the new model; readable
+    /// for tests.
+    private(set) var generation = 0
+    private var lastReattempt: ContinuousClock.Instant?
+    /// The bounds of this model's Core AI calls and its dead mark.
+    let gate: CoreAICallGate
+    /// One load attempt on a unit; a re-attempt loads through it.
+    private let open: @Sendable (ComputePlacement.Unit) async throws -> Loaded
+
+    /// A model already loaded (`loaded`, at `placement`) for a caller that
+    /// requested `requestedUnit`; a fallback placement is logged as a fault.
+    init(modelID: String, inputNames: [String], outputName: String, requestedUnit: ComputePlacement.Unit,
+         policy: EngineLoadPolicy, gate: CoreAICallGate, loaded: Loaded, placement: ComputePlacement,
+         open: @escaping @Sendable (ComputePlacement.Unit) async throws -> Loaded) {
+        self.gate = gate
+        self.modelID = modelID
+        self.inputNames = inputNames
+        self.outputName = outputName
+        self.policy = policy
+        self.requestedUnit = requestedUnit
+        self.ladder = loaded.ladder
+        self.model = loaded.model
+        self.placement = placement
+        self.functions = [loaded.ladder.smallest.entrypointName: loaded.probe]
+        self.open = open
+        if placement.fallbackReason != nil {
+            log.fault(
+                "encoder: \(modelID, privacy: .public) requested \(requestedUnit.rawValue, privacy: .public), loaded on \(placement.description, privacy: .public)")
+        }
+    }
+
+    /// Where the model was loaded to run.
+    func computePlacement() -> ComputePlacement { placement }
+
+    /// Load the asset again when the model asked for the engine, is on a
+    /// fallback, and the last re-attempt is at least `reattemptInterval` old
+    /// (`EngineLoadPolicy.reattemptDue`): the engine only, never the GPU
+    /// (`EngineLoadPolicy.dueReattempt`). A load that succeeds replaces the
+    /// model and puts it back on the engine; otherwise the fallback stays, its
+    /// reason updated when the attempt failed and kept when the re-attempt
+    /// ends by cancellation or death. Each attempt is bounded by the load bound
+    /// (`CoreAICallGate.reattemptLoad`). A model dead before the re-attempt
+    /// starts no load and nothing changes (dead is final for this model); the
+    /// same once a re-attempt load has overrun its bound. A model that dies
+    /// during the re-attempt (a concurrent call marks it) starts no further
+    /// load, and when the death is recorded before `dueReattempt`'s end check
+    /// nothing is installed: model, generation, functions and placement stay
+    /// as they were. A death the gate records after that check, before the
+    /// install, is not caught: the loaded model is installed (or the reason
+    /// updated), the gate keeps the dead mark, and the next run throws
+    /// `EncoderError.modelDead`.
+    func reattemptEngine() async {
+        guard let outcome = await policy.dueReattempt(
+            requested: requestedUnit, placement: placement, last: lastReattempt, gate: gate,
+            started: { lastReattempt = $0 }, open
+        ) else { return }
+        switch outcome {
+        case .moved(let loaded, let moved):
+            model = loaded.model
+            generation += 1
+            functions = [loaded.ladder.smallest.entrypointName: loaded.probe]
+            placement = moved
+            log.notice("encoder: \(self.modelID, privacy: .public) back on the neural-engine")
+        case .stayed(let stayed):
+            placement = stayed
+            log.fault(
+                "encoder: \(self.modelID, privacy: .public) stays on the fallback: \(self.placement.description, privacy: .public)")
+        }
+    }
+}

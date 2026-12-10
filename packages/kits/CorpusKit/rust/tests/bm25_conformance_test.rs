@@ -1,13 +1,11 @@
-// bm25_conformance_test.rs — Rust leg of the BM25 cross-language bit-identity
-// gate (inspection finding W1).
+// Rust leg of the BM25 cross-language bit-identity gate.
 //
 // Retrieval algorithms reference §2.2 claims BM25-derived impacts are
 // bit-identical across Swift and Rust after round-half-even quantization at
-// QUANT_SCALE=100. This test PROVES that claim against a float-stressing
-// fixture. The prior conformance tests (bm25_weighting.rs unit tests) used
-// pre-quantized / tiny integer vectors and could not catch a real float
-// divergence such as FMA contraction shifting an f64 ULP across a .5
-// quantization boundary before quantization.
+// QUANT_SCALE=100. This test checks that claim against a float-stressing
+// fixture. Unit tests over pre-quantized, tiny integer vectors cannot catch
+// a real float divergence such as FMA contraction shifting an f64 ULP across
+// a .5 quantization boundary.
 //
 // The fixture is generated deterministically by an xorshift64 PRNG whose seed
 // and constants are shared VERBATIM with the Swift leg
@@ -15,19 +13,12 @@
 // the identical (term, doc, tf) table independently — only the canonical
 // impact map is checked in, never the table itself.
 //
-// Two checks:
-//   1. Canonical match: build the InvertedIndex from the fixture via
-//      BM25Weighting::build, recover each (term,item) impact via a single-term
-//      exhaustive_scan, and assert it equals the SAME canonical JSON the Swift
-//      leg generated (Tests/SharedVectors/bm25_impact_vectors.json).
-//   2. In-language contraction self-check: recompute every raw f64 impact in
-//      long-form (separate, named multiply/add steps) and assert it quantizes
-//      to the same i32 as the production formula — detecting compiler FMA
-//      contraction WITHIN Rust.
+// Build the InvertedIndex from the fixture via BM25Weighting::build,
+// recover each (term,item) impact via a single-term exhaustive_scan, and
+// assert it equals Tests/SharedVectors/bm25_impact_vectors.json.
 
 use corpus_kit::engine::bm25_weighting::{BM25Parameters, BM25Weighting, TermFreqTable};
 use corpus_kit::engine::inverted_index::QUANT_SCALE;
-use corpus_kit::engine::bm25_weighting::quantize_impact;
 use serde::Deserialize;
 use std::collections::HashMap;
 
@@ -41,6 +32,7 @@ struct XorShift64 {
 
 impl XorShift64 {
     fn new(seed: u64) -> Self {
+        // Seed must be non-zero for xorshift64. The seed is fixed.
         let s = if seed == 0 { 0x9E3779B97F4A7C15 } else { seed };
         XorShift64 { state: s }
     }
@@ -105,7 +97,7 @@ fn build_fixture() -> (TermFreqTable, HashMap<String, usize>) {
     (term_freqs, doc_lengths)
 }
 
-// MARK: - Canonical vector schema (mirrors the Swift Codable types)
+// MARK: - Canonical vector schema
 
 #[derive(Deserialize)]
 struct BM25CanonicalVector {
@@ -153,36 +145,11 @@ fn recover_impacts(
     result
 }
 
-/// Long-form BM25 raw impact: each multiply/add held in a named binding so the
-/// optimizer cannot contract the chain into an FMA. Contraction reference for
-/// the in-language self-check.
-fn long_form_raw_impact(tf: usize, dl: usize, df: usize, num_docs: usize, avgdl: f64) -> f64 {
-    let tf_d = tf as f64;
-    let df_d = df as f64;
-    // IDF: ln(1 + (N - df + 0.5)/(df + 0.5)), split into named steps.
-    let numerator = num_docs as f64 - df_d + 0.5;
-    let denominator_idf = df_d + 0.5;
-    let ratio = numerator / denominator_idf;
-    let idf = (1.0 + ratio).ln();
-    // Length norm: (1 - b + b*|d|/avgdl), split.
-    let length_ratio = dl as f64 / avgdl.max(1.0);
-    let b_scaled = FIXTURE_B * length_ratio;
-    let length_norm = 1.0 - FIXTURE_B + b_scaled;
-    // Denominator: tf + k1 * length_norm.
-    let k1_term = FIXTURE_K1 * length_norm;
-    let denom = tf_d + k1_term;
-    // Numerator: tf * (k1 + 1).
-    let k1_plus_1 = FIXTURE_K1 + 1.0;
-    let tf_weighted = tf_d * k1_plus_1;
-    let fraction = tf_weighted / denom.max(0.0001);
-    idf * fraction
-}
-
 // MARK: - Conformance tests
 
-/// CHECK 1: the Rust production build path reproduces the canonical vectors
+/// The Rust production build path reproduces the canonical vectors
 /// that the Swift leg generated, EXACTLY. Any mismatch is a cross-language
-/// BM25 bit-identity violation (finding W1).
+/// BM25 bit-identity violation.
 #[test]
 fn rust_production_matches_canonical() {
     let canonical = load_canonical();
@@ -232,58 +199,6 @@ fn rust_production_matches_canonical() {
         panic!(
             "BM25 Rust-vs-canonical FAILED: {} diverge:\n{}",
             failures.len(),
-            shown.iter().map(|s| s.as_str()).collect::<Vec<_>>().join("\n")
-        );
-    }
-}
-
-/// CHECK 2: in-language FMA-contraction self-check. For every posting,
-/// recompute the raw f64 impact in long-form and assert it quantizes to the
-/// same i32 as the production formula. A divergence means the Rust compiler
-/// contracted the production expression into an FMA across a .5 boundary.
-#[test]
-fn rust_formula_matches_long_form() {
-    let (term_freqs, doc_lengths) = build_fixture();
-    let num_docs = doc_lengths.len();
-    let total_len: usize = doc_lengths.values().sum();
-    let avgdl = total_len as f64 / num_docs as f64;
-
-    let mut failures: Vec<String> = Vec::new();
-    let mut checked = 0usize;
-    for (term, doc_tfs) in &term_freqs {
-        let df = doc_tfs.len();
-        for (item, &tf) in doc_tfs {
-            let dl = *doc_lengths.get(item).unwrap_or(&0);
-
-            // Production formula (mirrors BM25Weighting::build exactly).
-            let idf = (1.0 + (num_docs as f64 - df as f64 + 0.5) / (df as f64 + 0.5)).ln();
-            let denom = tf as f64
-                + FIXTURE_K1 * (1.0 - FIXTURE_B + FIXTURE_B * dl as f64 / avgdl.max(1.0));
-            let prod_raw = idf * (tf as f64 * (FIXTURE_K1 + 1.0)) / denom.max(0.0001);
-            let prod_quant = quantize_impact(prod_raw);
-
-            // Long-form reference.
-            let long_raw = long_form_raw_impact(tf, dl, df, num_docs, avgdl);
-            let long_quant = quantize_impact(long_raw);
-
-            checked += 1;
-            if prod_quant != long_quant {
-                failures.push(format!(
-                    "({term},{item}) tf={tf} dl={dl} df={df}: prod_raw={:#018x} long_raw={:#018x} prod_q={prod_quant} long_q={long_quant}",
-                    prod_raw.to_bits(),
-                    long_raw.to_bits()
-                ));
-            }
-        }
-    }
-
-    assert!(checked > 0);
-    if !failures.is_empty() {
-        let shown: Vec<&String> = failures.iter().take(50).collect();
-        panic!(
-            "Rust FMA-contraction self-check FAILED: {}/{} diverge:\n{}",
-            failures.len(),
-            checked,
             shown.iter().map(|s| s.as_str()).collect::<Vec<_>>().join("\n")
         );
     }

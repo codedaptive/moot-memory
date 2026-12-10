@@ -1,0 +1,26 @@
+mod fact_assertion_kind;
+mod fact_candidate;
+mod fact_extraction_error;
+mod fact_extraction_error_from_string;
+mod fact_extraction_request;
+mod fact_extraction_response;
+mod fact_extractor;
+mod fact_extractor_kind;
+mod fact_extractor_model_spec;
+mod fact_source_chunk;
+mod fact_source_chunks;
+mod fact_source_span;
+mod grounded_fact_candidate;
+
+pub use fact_assertion_kind::FactAssertionKind;
+pub use fact_candidate::FactCandidate;
+pub use fact_extraction_error::FactExtractionError;
+pub use fact_extraction_request::FactExtractionRequest;
+pub use fact_extraction_response::FactExtractionResponse;
+pub use fact_extractor::FactExtractor;
+pub use fact_extractor_kind::FactExtractorKind;
+pub use fact_extractor_model_spec::FactExtractorModelSpec;
+pub use fact_source_chunk::FactSourceChunk;
+pub use fact_source_chunks::fact_source_chunks;
+pub use fact_source_span::FactSourceSpan;
+pub use grounded_fact_candidate::GroundedFactCandidate;

@@ -1,0 +1,100 @@
+[package]
+name = "fact-extraction-kit-providers"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.81"
+description = "Concrete providers for FactExtractionKit, including NuExtract in the process's mootai child."
+license = "MIT OR Apache-2.0"
+publish = false
+autotests = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+# Integration-group program, run with GROUP=integration. Plain cargo test leaves it out;
+# moot-test refuses the crate without test = false.
+[[test]]
+name = "integration"
+path = "tests/integration/main.rs"
+test = false
+
+# Validation-group program: the shipped judge packages' accuracy at their cut, run with
+# GROUP=validation. Plain cargo test leaves it out; moot-test refuses the crate without test = false.
+[[test]]
+name = "validation"
+path = "tests/validation/main.rs"
+test = false
+
+# scripts/moot-test reads [package.metadata.moot-test] test-features and passes
+# --features <list> to cargo test for this crate. The Arctic selector, the
+# candle NuExtract engine and their unit tests (including the shared
+# arctic_span_split_v2.json conformance test) sit behind #[cfg(feature =
+# "candle")] in src/lib.rs; a bare `cargo test` compiles none of them and
+# reports success. `candle` implies `gguf-metadata`, so one entry covers both.
+[package.metadata.moot-test]
+test-features = ["candle"]
+
+[lib]
+name = "fact_extraction_kit_providers"
+path = "src/lib.rs"
+
+[features]
+default = []
+# Header inspection for worker hosts; no model, tokenizer or inference is loaded.
+gguf-metadata = ["dep:candle-core"]
+candle = [
+    "gguf-metadata",
+    "dep:candle-nn",
+    "dep:candle-transformers",
+]
+
+[dependencies]
+sha2 = "0.10"
+fact-extraction-kit = { path = "../rust" }
+model-runtime-kit = { package = "model-runtime-kit", git = "https://github.com/codedaptive/moot-system", tag = "v1.1.8" }
+uuid = { version = "1", features = ["v4"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { workspace = true }
+thiserror = "2"
+# native-tls: the Jev judge's hand-built HTTPS client (jev_fact_judge.rs; R2 B:
+# no new crate, the native-tls already approved for PersistenceKit's Postgres
+# TLS). Same version line as PersistenceKit's
+# (0.2, 0.2.18 in Cargo.lock), so the lock gains no crate, only this edge.
+native-tls = "0.2"
+# ort: the ONNX Runtime binding the cross-encoder judge runs on (`onnx_cross_encoder`),
+# the exact pin CorpusKit's and ModelRuntimeKit's providers use, so the process has one
+# ort environment; `load-dynamic`: the runtime library is named at run time, never linked.
+ort = { version = "=2.0.0-rc.10", default-features = false, features = ["std", "load-dynamic"] }
+# onnx-runtime-lib: the one owner of ONNX Runtime initialization in the process.
+onnx-runtime-lib = { package = "onnx-runtime-lib", git = "https://github.com/codedaptive/moot-system", tag = "v1.1.8" }
+
+[dependencies.candle-core]
+version = "=0.9.2"
+optional = true
+
+[dependencies.candle-nn]
+version = "=0.9.2"
+optional = true
+
+[dependencies.candle-transformers]
+version = "=0.9.2"
+optional = true
+
+[dependencies.tokenizers]
+version = "=0.21.4"
+default-features = false
+features = ["onig"]
+
+# The export receipt is opened without following links and without blocking on
+# a FIFO (O_NOFOLLOW | O_NONBLOCK); libc 0.2 already ships in the product
+# (apps/mootx01/rust, PersistenceKit).
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+candle-core = { version = "=0.9.2", features = ["metal"], optional = true }
+candle-transformers = { version = "=0.9.2", features = ["metal"], optional = true }
+
+[dev-dependencies]
+tempfile = "3"

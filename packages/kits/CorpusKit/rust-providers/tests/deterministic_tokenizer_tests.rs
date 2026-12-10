@@ -1,7 +1,6 @@
 // Tests for `DeterministicTokenizer`. Stable identity, stable
 // per-token ids, sentinel reservation, max-tokens truncation,
-// pad fallback for empty input. Mirrors the Swift tests in
-// `CorpusKit/Tests/CorpusKitProvidersTests/DeterministicTokenizerTests.swift`.
+// pad fallback for empty input.
 
 use corpus_kit::Tokenizer;
 use corpus_kit_providers::DeterministicTokenizer;

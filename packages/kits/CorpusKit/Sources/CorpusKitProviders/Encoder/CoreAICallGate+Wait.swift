@@ -1,0 +1,55 @@
+// CoreAICallGate+Wait.swift
+//
+// The bounded wait of `CoreAICallGate`: the op's task, the overrun timer, the
+// first-of-three decision. The outcome and the one-shot that carry it:
+// `Outcome.swift` and `OneShot.swift`. Why the wait is built this way:
+// `CoreAICallGate.swift`.
+
+import Dispatch
+
+extension CoreAICallGate {
+
+    /// Starts `op` as an unstructured task on the gate's executor. Left running when it loses: a Core AI call
+    /// cannot be cancelled, and the cancel sent to it is best effort.
+    static func task<T: Sendable>(_ op: @escaping @Sendable () async throws -> T) -> (OneShot<T>) -> Task<Void, Never> {
+        { shot in Task(executorPreference: executor) { shot.finish(await Outcome { try await op() }) } }
+    }
+
+    /// Starts the overrun timer for `shot`. Off the gate's executor, whose threads stuck calls hold; on
+    /// `timerExecutor` (in the product `CoreAITimerExecutor.shared`), so the timer's fire, resume and
+    /// finish(.overrun) run on its serial queue, off the gate's executor and the cooperative pool. Formed in a
+    /// synchronous nonisolated function, as `task(_:)` is, so the task never inherits a caller's actor.
+    private static func timer<T: Sendable>(
+        bound: Duration, sleep: @escaping @Sendable (Duration) async throws -> Void, shot: OneShot<T>
+    ) -> Task<Void, Never> {
+        Task(executorPreference: timerExecutor) {
+            do { try await sleep(bound) } catch { return }  // cancelled: the op or the caller came first
+            shot.finish(.overrun)
+        }
+    }
+
+    /// Waits for the first of `launch`'s op, the timer and the caller's cancellation. An already cancelled caller
+    /// continues on its caller's executor (`nonisolated(nonsending)`; the pool for a nonisolated caller).
+    nonisolated(nonsending) static func decide<T: Sendable>(
+        bound: Duration, sleep: @escaping @Sendable (Duration) async throws -> Void,
+        launch: (OneShot<T>) -> Task<Void, Never>
+    ) async -> Outcome<T> {
+        if Task.isCancelled { return .cancelled }
+        let shot = OneShot<T>()
+        let work = launch(shot)
+        let timer = Self.timer(bound: bound, sleep: sleep, shot: shot)
+        let outcome = await withTaskExecutorPreference(waitExecutor) {
+            await withTaskCancellationHandler {
+                await withCheckedContinuation { waiter in
+                    shot.install(waiter)
+                    if Task.isCancelled { shot.finish(.cancelled) }
+                }
+            } onCancel: {
+                shot.finish(.cancelled)
+            }
+        }
+        timer.cancel()
+        work.cancel()
+        return outcome
+    }
+}

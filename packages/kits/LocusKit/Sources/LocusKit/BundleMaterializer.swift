@@ -1,7 +1,7 @@
 // BundleMaterializer.swift
 //
 // Recomputes the bundle-algebra count-vector aggregates from drawers.
-// This is the first real caller of countFold256 and the consumer side
+// This is the caller of countFold256 and the consumer side
 // of the drawer-to-fingerprint derivation. It materializes Bundle A,
 // the active centroid, per room and rolls it up to the wing.
 //
@@ -10,22 +10,14 @@
 // recomputed: gather the active drawers under a node, derive their
 // fingerprints, and fold them into a count-vector. The per-row
 // fingerprints are computed on demand here and discarded; only the
-// aggregate is stored. In the running system this recompute is a
-// Dreaming tick (temporal compression / cognition bundle export); the
-// materializer is the operation that tick invokes.
+// aggregate is stored. Within this repository the type is constructed by
+// `rebuildAffectedNodeBundles` in GeniusLocusKit's `EstateMaintenance` and by
+// `BundleMaterializerTests`.
 
 import Foundation
 // ─────────────────────────────────────────────────────────────────
 // DO NOT REIMPLEMENT SUBSTRATE MATH.
-//
-// The substrate publishes conformance-gated, byte-identical
-// Swift+Rust implementations of every primitive listed in
-// docs/engineering/HARNESS_REFERENCE.md. If you
-// need SimHash, Hamming, OR-reduce, Fingerprint256 ops, HammingNN
-// top-K, HLC, AuditGate, MatrixDecay, AuditLogFold, Bradley-Terry,
-// NMF, FFT, eigenvalue centrality, or any other substrate primitive,
-// it's already in SubstrateTypes / SubstrateKernel / SubstrateML.
-// CI catches drift four ways. See packages/libs/Substrate{Types,
+// Substrate primitives are conformance-gated across both ports; a local copy drifts.
 // ─────────────────────────────────────────────────────────────────
 import SubstrateLib
 import SubstrateTypes
@@ -54,11 +46,9 @@ public struct BundleMaterializer {
     /// Bundle A is the "active centroid" per cookbook §11.5: a fold over
     /// the room's Cluster A drawers (active / pending / contested /
     /// accepted). `drawersIn` returns ALL non-tombstoned rows including
-    /// superseded / withdrawn / decayed / expired / rejected, so we
-    /// filter to `State.isClusterA` before folding. (Rust mirror
-    /// pushes this responsibility outward by taking a pre-filtered
-    /// `&[&Drawer]` parameter; Swift fetches internally and applies
-    /// the filter here for caller convenience.)
+    /// superseded / withdrawn / decayed / expired / rejected, so the filter
+    /// to `State.isClusterA` runs here before folding. It is applied here,
+    /// not by the caller, so callers pass only the wing and room.
     @discardableResult
     public func materializeRoom(wing: String, room: String,
                                 now: Date = Date()) async throws -> CountVector256 {

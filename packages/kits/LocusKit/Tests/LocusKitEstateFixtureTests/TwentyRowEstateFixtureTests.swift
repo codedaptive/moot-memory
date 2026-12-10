@@ -1,12 +1,14 @@
 // TwentyRowEstateFixtureTests.swift
 //
-// Self-test for the twenty-row plaintext estate generator. A fixture that other
-// missions build their assertions on has to be trustworthy first: if the
-// generator silently produced 19 rows or an encrypted file, every downstream
-// test would be asserting against the wrong ground truth.
+// Self-test for the twenty-row plaintext estate generator. Other tests build
+// their assertions on this fixture, so the generator has to be trustworthy
+// first: if it silently produced 19 rows or an encrypted file, every downstream
+// test would assert against the wrong ground truth.
 //
 // The refuse-to-run test is the one that matters most. It is the mechanical
-// enforcement of Bob's ruling that no test touches the production estate.
+// enforcement of the rule that no test touches the production estate.
+//
+// One suite of TwentyRowEstateFixture's tests only: over 150 lines and under the 300-line limit for one symbol's tests, so it stays whole.
 
 import Foundation
 import LocusKit
@@ -14,16 +16,19 @@ import PersistenceKit
 import PersistenceKitSQLite
 import Testing
 @testable import LocusKitEstateFixture
+#if canImport(Security)
+import Security
+#endif
 
-@Suite("Twenty-row plaintext estate fixture")
+@Suite("Twenty-row plaintext estate fixture", .scratchDirectory)
 struct TwentyRowEstateFixtureTests {
 
     // MARK: - 1. Counts match the manifest
 
     @Test("Generated estate matches its manifest, and the manifest matches the contract")
     func generatedCountsMatchManifest() async throws {
-        let manifest = try await TwentyRowEstateFixture.generateInTemporaryDirectory()
-        defer { TwentyRowEstateFixture.cleanup(manifest) }
+        let manifest = try await TwentyRowEstateFixture.generate(
+            at: TestScratch.directory.appendingPathComponent("estate.sqlite"))
 
         // The manifest is the assertion surface, so first prove the manifest
         // itself reports the shape the fixture contract promises.
@@ -63,8 +68,8 @@ struct TwentyRowEstateFixtureTests {
 
     @Test("Generated estate file is plaintext SQLite, not ciphertext")
     func generatedFileIsPlaintextSQLite() async throws {
-        let manifest = try await TwentyRowEstateFixture.generateInTemporaryDirectory()
-        defer { TwentyRowEstateFixture.cleanup(manifest) }
+        let manifest = try await TwentyRowEstateFixture.generate(
+            at: TestScratch.directory.appendingPathComponent("estate.sqlite"))
 
         let handle = try #require(FileHandle(forReadingAtPath: manifest.estateURL.path))
         defer { try? handle.close() }
@@ -80,8 +85,8 @@ struct TwentyRowEstateFixtureTests {
 
     @Test("All four provenance sensitivity tiers are present and map to distinct drawers")
     func fourSensitivityTiersArePresentAndDistinct() async throws {
-        let manifest = try await TwentyRowEstateFixture.generateInTemporaryDirectory()
-        defer { TwentyRowEstateFixture.cleanup(manifest) }
+        let manifest = try await TwentyRowEstateFixture.generate(
+            at: TestScratch.directory.appendingPathComponent("estate.sqlite"))
 
         let tiers: [Sensitivity] = [.normal, .elevated, .restricted, .secret]
         var seen: [String] = []
@@ -120,12 +125,12 @@ struct TwentyRowEstateFixtureTests {
 
     @Test("Generator refuses a path inside the real data directory")
     func refusesPathInsideRealDataDirectory() async throws {
-        // Drive the guard with an INJECTED home and environment rather than the
-        // real ones, so the test proves the logic without needing (or risking)
-        // the actual production directory on the machine running it.
+        // Drive the guard with an INJECTED home rather than the real one, so
+        // the test proves the logic without needing (or risking) the actual
+        // production directory on the machine running it.
         let fakeHome = URL(fileURLWithPath: "/tmp/fixture-guard-home", isDirectory: true)
         let dataDirectory = TwentyRowEstateFixture.productionDataDirectory(
-            environment: [:], homeDirectory: fakeHome)
+            homeDirectory: fakeHome)
 
         // The canonical production estate path, and a nested path under it.
         for target in [
@@ -135,7 +140,7 @@ struct TwentyRowEstateFixtureTests {
         ] {
             #expect(throws: TwentyRowEstateFixture.FixtureError.self) {
                 try TwentyRowEstateFixture.assertNotProductionPath(
-                    target, environment: [:], homeDirectory: fakeHome)
+                    target, homeDirectory: fakeHome)
             }
         }
 
@@ -144,36 +149,13 @@ struct TwentyRowEstateFixtureTests {
         let sibling = fakeHome
             .appendingPathComponent("Library/Application Support/com.mootx01.ce2/estate.sqlite")
         try TwentyRowEstateFixture.assertNotProductionPath(
-            sibling, environment: [:], homeDirectory: fakeHome)
+            sibling, homeDirectory: fakeHome)
 
         // An ordinary temp path must be allowed.
         let temp = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
             .appendingPathComponent("fixture-allowed.sqlite")
         try TwentyRowEstateFixture.assertNotProductionPath(
-            temp, environment: [:], homeDirectory: fakeHome)
-    }
-
-    @Test("Guard honors the MOOTX01_DATA_DIR override")
-    func refusesPathInsideEnvOverriddenDataDirectory() async throws {
-        // When MOOTX01_DATA_DIR is set, THAT is the real data directory, so the
-        // guard has to follow the override rather than only checking the
-        // Application Support default.
-        let overrideDir = URL(fileURLWithPath: "/tmp/fixture-guard-override", isDirectory: true)
-        let environment = [TwentyRowEstateFixture.dataDirEnvVar: overrideDir.path]
-        let fakeHome = URL(fileURLWithPath: "/tmp/fixture-guard-home", isDirectory: true)
-
-        #expect(throws: TwentyRowEstateFixture.FixtureError.self) {
-            try TwentyRowEstateFixture.assertNotProductionPath(
-                overrideDir.appendingPathComponent("estate.sqlite"),
-                environment: environment, homeDirectory: fakeHome)
-        }
-
-        // With the override in force, the Application Support default is no
-        // longer the data directory and must not be refused.
-        let defaultDir = fakeHome
-            .appendingPathComponent("Library/Application Support/com.mootx01.ce/estate.sqlite")
-        try TwentyRowEstateFixture.assertNotProductionPath(
-            defaultDir, environment: environment, homeDirectory: fakeHome)
+            temp, homeDirectory: fakeHome)
     }
 
     @Test("generate() refuses before creating any file")
@@ -183,12 +165,12 @@ struct TwentyRowEstateFixtureTests {
         let fakeHome = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
             .appendingPathComponent("fixture-guard-nowrite-\(UUID().uuidString)", isDirectory: true)
         let dataDirectory = TwentyRowEstateFixture.productionDataDirectory(
-            environment: [:], homeDirectory: fakeHome)
+            homeDirectory: fakeHome)
         let target = dataDirectory.appendingPathComponent("estate.sqlite")
 
         await #expect(throws: TwentyRowEstateFixture.FixtureError.self) {
             try await TwentyRowEstateFixture.generate(
-                at: target, environment: [:], homeDirectory: fakeHome)
+                at: target, homeDirectory: fakeHome)
         }
 
         #expect(!FileManager.default.fileExists(atPath: target.path),
@@ -211,10 +193,13 @@ struct TwentyRowEstateFixtureTests {
 
         // Fact ids are derived from labels, so they are identical across two
         // independent generations even though drawer ids come from capture.
-        let first = try await TwentyRowEstateFixture.generateInTemporaryDirectory()
-        defer { TwentyRowEstateFixture.cleanup(first) }
-        let second = try await TwentyRowEstateFixture.generateInTemporaryDirectory()
-        defer { TwentyRowEstateFixture.cleanup(second) }
+        // Two generations in two subdirectories of this test case's scratch
+        // directory, so their file names cannot collide.
+        let scratch = TestScratch.directory
+        let first = try await TwentyRowEstateFixture.generate(
+            at: scratch.appendingPathComponent("first/estate.sqlite"))
+        let second = try await TwentyRowEstateFixture.generate(
+            at: scratch.appendingPathComponent("second/estate.sqlite"))
 
         #expect(first.factIDs == second.factIDs,
             "fact ids are label-derived and must be stable across generations")
@@ -227,8 +212,8 @@ struct TwentyRowEstateFixtureTests {
 
     @Test("Exactly two tunnels, one of them a precedes edge")
     func tunnelShapeMatchesContract() async throws {
-        let manifest = try await TwentyRowEstateFixture.generateInTemporaryDirectory()
-        defer { TwentyRowEstateFixture.cleanup(manifest) }
+        let manifest = try await TwentyRowEstateFixture.generate(
+            at: TestScratch.directory.appendingPathComponent("estate.sqlite"))
 
         #expect(manifest.tunnelCount == 2)
         #expect(!manifest.precedesTunnelID.isEmpty,
@@ -246,5 +231,52 @@ struct TwentyRowEstateFixtureTests {
         // kind string onto .blocks, so that is the substrate shape asserted here.
         #expect(precedes.label == "precedes")
         #expect(precedes.kind == .blocks)
+    }
+
+    // MARK: - 7. Zero Keychain residue
+
+    /// Probe the `com.mootx01.estate.identity` Keychain service item count before
+    /// and after a complete generate+cleanup cycle. An unchanged count proves the
+    /// `identityKeyStore` injection in `TwentyRowEstateFixture.generate(at:)` is
+    /// effective — no Keychain item was created.
+    ///
+    /// Growth-detection mirrors `GeniusLocusKitTests/EstateKeyLifetimeTests.swift`
+    /// `bulkLoopLeavesZeroResidue`. Probe failures (Keychain unavailable in this
+    /// environment) skip silently; present items fail loudly.
+    @Test("TwentyRowEstateFixture.generate leaves zero Keychain identity residue")
+    func generateLeavesZeroKeychainResidue() async throws {
+        #if canImport(Security)
+        // Count items for the estate identity service. Returns nil when the
+        // Keychain probe itself fails — skip rather than fail in that case.
+        func identityItemCount() -> Int? {
+            let query: [CFString: Any] = [
+                kSecClass: kSecClassGenericPassword,
+                kSecAttrService: "com.mootx01.estate.identity",
+                kSecReturnAttributes: kCFBooleanTrue!,
+                kSecMatchLimit: kSecMatchLimitAll,
+            ]
+            var result: AnyObject?
+            let status = SecItemCopyMatching(query as CFDictionary, &result)
+            switch status {
+            case errSecSuccess:
+                return (result as? [[String: Any]])?.count ?? 0
+            case errSecItemNotFound:
+                return 0
+            default:
+                return nil
+            }
+        }
+        guard let countBefore = identityItemCount() else { return }
+        // The one test that calls the in-temporary-directory entry point. That
+        // entry point makes its own folder, which the scratch trait does not
+        // cover, so this test removes the folder itself.
+        let manifest = try await TwentyRowEstateFixture.generateInTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(
+            at: manifest.estateURL.deletingLastPathComponent()) }
+        TwentyRowEstateFixture.cleanup(manifest)
+        guard let countAfter = identityItemCount() else { return }
+        #expect(countAfter == countBefore,
+                "TwentyRowEstateFixture must not create Keychain identity items — \(countAfter - countBefore) new item(s) found")
+        #endif
     }
 }

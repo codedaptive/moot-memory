@@ -1,4 +1,4 @@
-//! Cross-port basis-serialization conformance gate for `RandomIndexingProvider`
+//! Cross-port basis-serialization conformance gate for `RandomIndexingProvider`.
 //!
 //! Reads the canonical fixture emitted by the Swift leg (the canonical source):
 //!   `Tests/SharedVectors/ri_basis_blob.json`
@@ -12,15 +12,15 @@
 //! bit-pattern encoding, or the embed pipeline has drifted between ports.
 //! Fix the port that diverged, not the test.
 //!
-//! The fixture is embedded at compile time with `include_bytes!` — the same
-//! hermetic pattern used by the existing conformance suites. base64 is decoded
+//! The fixture is embedded at compile time with `include_bytes!`, so the test is
+//! hermetic. base64 is decoded
 //! by a tiny inline decoder (no external crate — C-1 doctrine).
 
 use corpus_kit_providers::RandomIndexingProvider;
 use serde::Deserialize;
-use vectorkit::EmbeddingProvider;
+use synapsekit::EmbeddingProvider;
 
-mod basis_fixture;
+use crate::basis_fixture;
 use basis_fixture::{decode_base64, BasisEmbeddingEntry};
 
 const FIXTURE: &[u8] = include_bytes!("../../Tests/SharedVectors/ri_basis_blob.json");
@@ -39,12 +39,15 @@ fn load() -> RIBasisFixture {
 
 /// Train an RI provider on the fixture corpus (the canonical training state).
 fn trained_from_fixture(f: &RIBasisFixture) -> RandomIndexingProvider {
-    use corpus_kit_providers::RI_WINDOW;
-    let mut p = RandomIndexingProvider::new();
+    use corpus_kit_providers::{RI_PROJECTION_SEED, RI_WINDOW};
+    // The shared fixture pins the 1.0 provider envelope (modelVersion "1.0.0").
+    let mut p = RandomIndexingProvider::with_parameters(
+        "random-indexing-v1", "1.0.0", RI_PROJECTION_SEED);
     for doc in &f.corpus {
         let terms: Vec<&str> = doc.iter().map(String::as_str).collect();
         p.train(&terms, RI_WINDOW);
     }
+    p.finalize();
     p
 }
 

@@ -11,46 +11,100 @@ let package = Package(
     products: [
         .library(name: "CorpusKit", targets: ["CorpusKit"]),
         .library(name: "CorpusKitProviders", targets: ["CorpusKitProviders"]),
+        .library(name: "CorpusKitWholeRecordDense", targets: ["CorpusKitWholeRecordDense"]),
+        .library(name: "FactExtractionKit", targets: ["FactExtractionKit"]),
+        .library(name: "FactExtractionKitProviders", targets: ["FactExtractionKitProviders"]),
         .library(name: "LocusKit", targets: ["LocusKit"]),
         .library(name: "LocusKitEstateFixture", targets: ["LocusKitEstateFixture"]),
-        .library(name: "VectorKit", targets: ["VectorKit"])
+        .library(name: "SynapseKit", targets: ["SynapseKit"])
+    ],
+    traits: [
+        .trait(name: "AppleEncoders", description: "Compile Apple NL embedding providers (NLContextualEmbeddingProvider, NLEmbeddingProvider, AppleNLProvider, NeuralEmbedProvider). Off by default; retained in case Apple improves the NaturalLanguage framework, or for a device class that cannot host a Core AI encoder. Swift-only. Defines APPLE_ENCODERS. moot-test.json runs its tests as an extra test set and lists it as known-off, so `make check` and `make zone-check` with GROUP unset also build it in one extra unit pass."),
+        .trait(name: "StandalonePassages", description: "Compile optional standalone token-window passage indexing. GeniusLocusKit/MOOTx01 intentionally leaves this trait disabled.")
     ],
     dependencies: [
-        .package(url: "https://github.com/codedaptive/moot-core.git", exact: "1.0.37"),
-        .package(url: "https://github.com/codedaptive/moot-semantics.git", exact: "1.0.37"),
-        .package(url: "https://github.com/codedaptive/moot-system.git", exact: "1.0.37"),
+        .package(url: "https://github.com/codedaptive/moot-core.git", exact: "1.1.8"),
+        .package(url: "https://github.com/codedaptive/moot-semantics.git", exact: "1.1.8"),
+        .package(url: "https://github.com/codedaptive/moot-system.git", exact: "1.1.8"),
         .package(url: "https://github.com/apple/swift-crypto.git", from: "4.0.0")
     ],
     targets: [
         .target(
             name: "CorpusKit",
-            dependencies: [.product(name: "SubstrateTypes", package: "moot-core"), .product(name: "SubstrateLib", package: "moot-core"), .product(name: "SubstrateML", package: "moot-core"), .product(name: "EngramLib", package: "moot-core"), .product(name: "EideticLib", package: "moot-semantics"), .product(name: "IntellectusLib", package: "moot-core"), .product(name: "PersistenceKit", package: "moot-system"), .product(name: "PersistenceKitInMemory", package: "moot-system"), .product(name: "PersistenceKitSQLite", package: "moot-system"), .product(name: "ConvergenceKit", package: "moot-system"), "VectorKit", .product(name: "QueueKit", package: "moot-system"), .product(name: "Crypto", package: "swift-crypto")],
-            path: "packages/kits/CorpusKit/Sources/CorpusKit"
+            dependencies: [.product(name: "MootProductIdentity", package: "moot-core"), .product(name: "SubstrateTypes", package: "moot-core"), .product(name: "SubstrateLib", package: "moot-core"), .product(name: "SubstrateKernel", package: "moot-core"), .product(name: "SubstrateML", package: "moot-core"), .product(name: "EngramLib", package: "moot-core"), .product(name: "EideticLib", package: "moot-semantics"), .product(name: "IntellectusLib", package: "moot-core"), .product(name: "PersistenceKit", package: "moot-system"), .product(name: "PersistenceKitInMemory", package: "moot-system"), .product(name: "PersistenceKitSQLite", package: "moot-system"), .product(name: "ConvergenceKit", package: "moot-system"), .product(name: "ConvergenceKitFederation", package: "moot-system"), "SynapseKit", .product(name: "QueueKit", package: "moot-system"), .product(name: "Crypto", package: "swift-crypto")],
+            path: "packages/kits/CorpusKit/Sources/CorpusKit",
+            swiftSettings: [.define("CORPUSKIT_STANDALONE_PASSAGES", .when(traits: ["StandalonePassages"]))]
+        ),
+        .target(
+            name: "CorpusKitWholeRecordDense",
+            dependencies: [.product(name: "MootProductIdentity", package: "moot-core"), "CorpusKit", "SynapseKit", .product(name: "IntellectusLib", package: "moot-core")],
+            path: "packages/kits/CorpusKit/Sources/CorpusKitWholeRecordDense"
         ),
         .target(
             name: "CorpusKitProviders",
-            dependencies: ["CorpusKit", .product(name: "SubstrateTypes", package: "moot-core"), .product(name: "SubstrateKernel", package: "moot-core"), .product(name: "SubstrateML", package: "moot-core"), .product(name: "EngramLib", package: "moot-core"), "VectorKit", .product(name: "LatticeLib", package: "moot-semantics")],
-            path: "packages/kits/CorpusKit/Sources/CorpusKitProviders"
+            dependencies: [.product(name: "ModelRuntimeKit", package: "moot-system"), .product(name: "PersistenceKit", package: "moot-system"), .product(name: "MootProductIdentity", package: "moot-core"), "CorpusKit", .product(name: "SubstrateTypes", package: "moot-core"), .product(name: "SubstrateKernel", package: "moot-core"), .product(name: "SubstrateML", package: "moot-core"), .product(name: "EngramLib", package: "moot-core"), "SynapseKit"],
+            path: "packages/kits/CorpusKit/Sources/CorpusKitProviders",
+            swiftSettings: [.define("APPLE_ENCODERS", .when(traits: ["AppleEncoders"]))]
+        ),
+        .target(
+            name: "CorpusKitTestSupport",
+            dependencies: ["CorpusKit", "SynapseKit", .product(name: "EngramLib", package: "moot-core"), .product(name: "QueueKit", package: "moot-system"), .product(name: "PersistenceKit", package: "moot-system"), .product(name: "PersistenceKitInMemory", package: "moot-system"), .product(name: "PersistenceKitSQLite", package: "moot-system")],
+            path: "packages/kits/CorpusKit/Tests/CorpusKitTestSupport"
         ),
         .testTarget(
             name: "CorpusKitTests",
-            dependencies: ["CorpusKit", "CorpusKitProviders", "VectorKit", .product(name: "PersistenceKitInMemory", package: "moot-system"), .product(name: "PersistenceKitSQLite", package: "moot-system"), .product(name: "SubstrateTypes", package: "moot-core"), .product(name: "SubstrateLib", package: "moot-core"), .product(name: "IntellectusLib", package: "moot-core"), .product(name: "LatticeLib", package: "moot-semantics")],
+            dependencies: [.product(name: "ModelRuntimeKit", package: "moot-system"), "CorpusKit", "CorpusKitProviders", "CorpusKitWholeRecordDense", "CorpusKitTestSupport", "SynapseKit", .product(name: "PersistenceKitInMemory", package: "moot-system"), .product(name: "PersistenceKitSQLite", package: "moot-system"), .product(name: "PersistenceKitTestSupport", package: "moot-system"), .product(name: "SubstrateTypes", package: "moot-core"), .product(name: "SubstrateLib", package: "moot-core"), .product(name: "IntellectusLib", package: "moot-core"), .product(name: "ConvergenceKit", package: "moot-system"), .product(name: "ConvergenceKitFederation", package: "moot-system")],
             path: "packages/kits/CorpusKit/Tests/CorpusKitTests",
-            resources: [.copy("../SharedVectors")]
+            resources: [.copy("../SharedVectors"), .copy("../Fixtures/encoder-models/minilm-l6-v2-w60")],
+            swiftSettings: [.define("CORPUSKIT_STANDALONE_PASSAGES", .when(traits: ["StandalonePassages"])), .define("APPLE_ENCODERS", .when(traits: ["AppleEncoders"]))]
+        ),
+        .testTarget(
+            name: "CorpusKitWholeRecordDenseTests",
+            dependencies: ["CorpusKit", "CorpusKitProviders", "CorpusKitWholeRecordDense", "SynapseKit", .product(name: "EngramLib", package: "moot-core"), "CorpusKitTestSupport", .product(name: "PersistenceKitInMemory", package: "moot-system"), .product(name: "PersistenceKitSQLite", package: "moot-system"), .product(name: "SubstrateTypes", package: "moot-core"), .product(name: "IntellectusLib", package: "moot-core")],
+            path: "packages/kits/CorpusKit/Tests/CorpusKitWholeRecordDenseTests"
+        ),
+        .testTarget(
+            name: "CorpusKitTelemetryCaptureTests",
+            dependencies: ["CorpusKit", "CorpusKitProviders", "CorpusKitWholeRecordDense", "CorpusKitTestSupport", "SynapseKit", .product(name: "EngramLib", package: "moot-core"), .product(name: "PersistenceKitInMemory", package: "moot-system"), .product(name: "PersistenceKitSQLite", package: "moot-system"), .product(name: "SubstrateTypes", package: "moot-core"), .product(name: "IntellectusLib", package: "moot-core")],
+            path: "packages/kits/CorpusKit/Tests/CorpusKitTelemetryCaptureTests"
+        ),
+        .target(
+            name: "FactExtractionKit",
+            path: "packages/kits/FactExtractionKit/Sources/FactExtractionKit"
+        ),
+        .target(
+            name: "FactExtractionKitProviders",
+            dependencies: ["FactExtractionKit", "CorpusKitProviders", .product(name: "ModelRuntimeKit", package: "moot-system"), .product(name: "ModelRuntimeKitProviders", package: "moot-system"), .product(name: "MootProductIdentity", package: "moot-core")],
+            path: "packages/kits/FactExtractionKit/Sources/FactExtractionKitProviders"
+        ),
+        .target(
+            name: "FactExtractionKitTestSupport",
+            dependencies: ["FactExtractionKit", "CorpusKitProviders"],
+            path: "packages/kits/FactExtractionKit/Tests/FactExtractionKitTestSupport"
+        ),
+        .testTarget(
+            name: "FactExtractionKitTests",
+            dependencies: ["FactExtractionKit", "FactExtractionKitProviders", "FactExtractionKitTestSupport", "CorpusKit"],
+            path: "packages/kits/FactExtractionKit/Tests/FactExtractionKitTests"
+        ),
+        .testTarget(
+            name: "FactExtractionKitIntegrationTests",
+            dependencies: ["FactExtractionKit", "FactExtractionKitProviders", "FactExtractionKitTestSupport", .product(name: "ModelRuntimeKit", package: "moot-system")],
+            path: "packages/kits/FactExtractionKit/Tests/Integration/FactExtractionKitIntegrationTests"
         ),
         .target(
             name: "LocusKit",
-            dependencies: [.product(name: "SubstrateLib", package: "moot-core"), .product(name: "SubstrateTypes", package: "moot-core"), .product(name: "SubstrateKernel", package: "moot-core"), .product(name: "SubstrateML", package: "moot-core"), .product(name: "PersistenceKit", package: "moot-system"), .product(name: "IntellectusLib", package: "moot-core"), .product(name: "LatticeLib", package: "moot-semantics")],
+            dependencies: [.product(name: "MootProductIdentity", package: "moot-core"), .product(name: "SubstrateLib", package: "moot-core"), .product(name: "SubstrateTypes", package: "moot-core"), .product(name: "SubstrateKernel", package: "moot-core"), .product(name: "SubstrateML", package: "moot-core"), .product(name: "EngramLib", package: "moot-core"), .product(name: "PersistenceKit", package: "moot-system"), .product(name: "IntellectusLib", package: "moot-core"), .product(name: "LatticeLib", package: "moot-semantics")],
             path: "packages/kits/LocusKit/Sources/LocusKit"
         ),
         .target(
             name: "LocusKitEstateFixture",
-            dependencies: ["LocusKit", .product(name: "PersistenceKit", package: "moot-system"), .product(name: "PersistenceKitSQLite", package: "moot-system")],
+            dependencies: [.product(name: "MootProductIdentity", package: "moot-core"), "LocusKit", .product(name: "PersistenceKit", package: "moot-system"), .product(name: "PersistenceKitSQLite", package: "moot-system")],
             path: "packages/kits/LocusKit/Sources/LocusKitEstateFixture"
         ),
         .testTarget(
             name: "LocusKitTests",
-            dependencies: ["LocusKit", .product(name: "PersistenceKitSQLite", package: "moot-system"), .product(name: "PersistenceKitInMemory", package: "moot-system"), .product(name: "IntellectusLib", package: "moot-core")],
+            dependencies: ["LocusKit", .product(name: "PersistenceKitSQLite", package: "moot-system"), .product(name: "PersistenceKitInMemory", package: "moot-system"), .product(name: "PersistenceKitPostgreSQL", package: "moot-system"), .product(name: "IntellectusLib", package: "moot-core")],
             path: "packages/kits/LocusKit/Tests/LocusKitTests"
         ),
         .target(
@@ -64,14 +118,19 @@ let package = Package(
             path: "packages/kits/LocusKit/Tests/LocusKitEstateFixtureTests"
         ),
         .target(
-            name: "VectorKit",
-            dependencies: [.product(name: "EngramLib", package: "moot-core"), .product(name: "SubstrateTypes", package: "moot-core"), .product(name: "SubstrateML", package: "moot-core"), .product(name: "PersistenceKit", package: "moot-system"), .product(name: "IntellectusLib", package: "moot-core")],
-            path: "packages/kits/VectorKit/Sources/VectorKit"
+            name: "SynapseKit",
+            dependencies: [.product(name: "MootProductIdentity", package: "moot-core"), .product(name: "EngramLib", package: "moot-core"), .product(name: "SubstrateML", package: "moot-core"), .product(name: "SubstrateKernel", package: "moot-core"), .product(name: "PersistenceKit", package: "moot-system"), .product(name: "IntellectusLib", package: "moot-core")],
+            path: "packages/kits/SynapseKit/Sources/SynapseKit"
         ),
         .testTarget(
-            name: "VectorKitTests",
-            dependencies: ["VectorKit", .product(name: "PersistenceKitInMemory", package: "moot-system"), .product(name: "PersistenceKitSQLite", package: "moot-system"), .product(name: "IntellectusLib", package: "moot-core")],
-            path: "packages/kits/VectorKit/Tests/VectorKitTests"
+            name: "SynapseKitTests",
+            dependencies: ["SynapseKit", .product(name: "PersistenceKitInMemory", package: "moot-system"), .product(name: "PersistenceKitSQLite", package: "moot-system"), .product(name: "PersistenceKitTestSupport", package: "moot-system"), .product(name: "IntellectusLib", package: "moot-core"), .product(name: "SubstrateKernel", package: "moot-core")],
+            path: "packages/kits/SynapseKit/Tests/SynapseKitTests"
+        ),
+        .testTarget(
+            name: "SynapseKitIntegrationTests",
+            dependencies: ["SynapseKit", .product(name: "PersistenceKitInMemory", package: "moot-system"), .product(name: "PersistenceKitSQLite", package: "moot-system"), .product(name: "PersistenceKitTestSupport", package: "moot-system"), .product(name: "PersistenceKitPostgreSQL", package: "moot-system"), .product(name: "PersistenceKitPostgreSQLTestSupport", package: "moot-system")],
+            path: "packages/kits/SynapseKit/Tests/Integration/SynapseKitIntegrationTests"
         )
     ]
 )

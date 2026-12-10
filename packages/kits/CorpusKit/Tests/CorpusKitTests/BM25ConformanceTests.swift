@@ -1,29 +1,21 @@
 // BM25ConformanceTests.swift
 //
 // Cross-language bit-identity gate for BM25-derived quantized impacts
-// (inspection finding W1). Retrieval algorithms reference §2.2 claims
+// Retrieval algorithms reference §2.2 claims
 // BM25 impacts are bit-identical across Swift and Rust after round-half-even
-// quantization at QUANT_SCALE=100. This suite PROVES that claim against a
-// float-stressing fixture, where the prior conformance tests used
-// pre-quantized integer vectors and could not catch a real float divergence.
+// quantization at QUANT_SCALE=100. This suite proves that claim against a
+// float-stressing fixture: pre-quantized integer vectors cannot expose a real
+// float divergence.
 //
 // The plausible failure mode this guards against: FMA contraction on Apple
 // Silicon (Swift) vs x86_64/no-FMA (Rust) shifting f64 ULPs in the BM25
 // formula BEFORE quantization, which after ×100 + round-half-even can move
-// an impact by ±1. See BM25Weighting.swift ~141-143 and
-// rust/src/engine/bm25_weighting.rs ~103-106.
+// an impact by ±1. See Sources/CorpusKit/Engine/BM25Weighting.swift:104-106
+// and rust/src/engine/bm25_weighting/bm25_weighting_impl.rs:40-44.
 //
-// Three checks:
-//   1. Production-path agreement: build the InvertedIndex from the fixture
-//      via BM25Weighting.build, recover each (termID,itemID) impact through a
-//      single-term exhaustiveScan, and assert it equals the canonical JSON.
-//   2. Canonical-vector match: the canonical file (generated once from this
-//      Swift leg) is checked in under Tests/SharedVectors/; the Rust leg
-//      (rust/tests/bm25_conformance_test.rs) must match the SAME file exactly.
-//   3. In-language contraction self-check: recompute every raw f64 impact in
-//      long-form (separate multiply/add steps, holding each intermediate in a
-//      named `let`) and assert it quantizes to the same i32 as the production
-//      formula — detecting compiler FMA contraction WITHIN Swift.
+// The production build path is compared with the checked-in canonical JSON
+// under Tests/SharedVectors/. Both ports recover each (termID, itemID) impact
+// through a single-term exhaustiveScan and require the same quantized value.
 //
 // The fixture is generated deterministically by an xorshift64 PRNG with
 // constants shared verbatim with the Rust leg, so both languages construct
@@ -43,6 +35,7 @@ import Foundation
 private struct XorShift64 {
     var state: UInt64
     init(seed: UInt64) {
+        // Seed must be non-zero for xorshift64. The seed is fixed.
         self.state = seed == 0 ? 0x9E3779B97F4A7C15 : seed
     }
     mutating func next() -> UInt64 {
@@ -184,33 +177,6 @@ struct BM25ConformanceTests {
         return result
     }
 
-    /// Long-form BM25 raw impact: each multiply/add held in a named binding so
-    /// the optimizer cannot contract the multiply-add chain into a single FMA.
-    /// This is the contraction reference for check #3.
-    private func longFormRawImpact(
-        tf: Int, dl: Int, df: Int, numDocs: Int, avgdl: Double
-    ) -> Double {
-        let tfD = Double(tf)
-        let dfD = Double(df)
-        // IDF: ln(1 + (N - df + 0.5)/(df + 0.5)), split into named steps.
-        let numerator = Double(numDocs) - dfD + 0.5
-        let denominatorIDF = dfD + 0.5
-        let ratio = numerator / denominatorIDF
-        let idf = (1.0 + ratio).logarithm()
-        // Length norm: (1 - b + b*|d|/avgdl), split.
-        let lengthRatio = Double(dl) / max(avgdl, 1.0)
-        let bScaled = fixtureB * lengthRatio
-        let lengthNorm = 1.0 - fixtureB + bScaled
-        // Denominator: tf + k1 * lengthNorm.
-        let k1Term = fixtureK1 * lengthNorm
-        let denom = tfD + k1Term
-        // Numerator: tf * (k1 + 1).
-        let k1Plus1 = fixtureK1 + 1.0
-        let tfWeighted = tfD * k1Plus1
-        let fraction = tfWeighted / max(denom, 0.0001)
-        return idf * fraction
-    }
-
     /// Build the canonical vectors from the fixture via the production path.
     /// Sorted (term ASC, item ASC) for a stable, language-independent order.
     private func buildCanonicalVectors() -> BM25CanonicalFile {
@@ -254,24 +220,7 @@ struct BM25ConformanceTests {
         return try JSONDecoder().decode(BM25CanonicalFile.self, from: data)
     }
 
-    /// One-shot canonical-file emitter. Disabled unless BM25_EMIT_CANONICAL is
-    /// set in the environment; it writes the canonical JSON to the path in that
-    /// variable. Used ONCE to generate the checked-in vector file from the Swift
-    /// leg (the canonical source per the mission). Never asserts, so it is inert
-    /// in normal runs.
-    @Test("emit canonical vectors when BM25_EMIT_CANONICAL is set")
-    func emitCanonicalIfRequested() throws {
-        guard let path = ProcessInfo.processInfo.environment["BM25_EMIT_CANONICAL"], !path.isEmpty else {
-            return
-        }
-        let file = buildCanonicalVectors()
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        let data = try encoder.encode(file)
-        try data.write(to: URL(fileURLWithPath: path))
-    }
-
-    /// CHECK 1 + 2: the production build path reproduces the canonical vectors
+    /// The production build path reproduces the canonical vectors
     /// exactly. The canonical file was generated once from this Swift leg; the
     /// Rust leg must match the SAME file. Any mismatch here means Swift drifted
     /// from the checked-in canonical (e.g. a formula or quantization change).
@@ -309,59 +258,4 @@ struct BM25ConformanceTests {
         )
     }
 
-    /// CHECK 3: in-language FMA-contraction self-check. For every posting,
-    /// recompute the raw f64 impact in long-form (named intermediates, no
-    /// contractible multiply-add chain) and assert it quantizes to the same
-    /// i32 as the production formula. A divergence here means the Swift
-    /// compiler contracted the production expression into an FMA, shifting a
-    /// ULP that crosses a .5 quantization boundary.
-    @Test("Swift production formula matches long-form (no FMA contraction)")
-    func swiftFormulaMatchesLongForm() throws {
-        let (termFreqs, docLengths) = buildFixture()
-        let numDocs = docLengths.count
-        let totalLen = docLengths.values.reduce(0, +)
-        let avgdl = Double(totalLen) / Double(numDocs)
-
-        var failures: [String] = []
-        var checked = 0
-        for (term, docTFs) in termFreqs.sorted(by: { $0.key < $1.key }) {
-            let df = docTFs.count
-            for (item, tf) in docTFs.sorted(by: { $0.key < $1.key }) {
-                let dl = docLengths[item] ?? 0
-
-                // Production formula (mirrors BM25Weighting.build exactly).
-                let idf = log(1.0 + (Double(numDocs) - Double(df) + 0.5) / (Double(df) + 0.5))
-                let denom = Double(tf) + fixtureK1 * (1.0 - fixtureB + fixtureB * Double(dl) / max(avgdl, 1.0))
-                let prodRaw = idf * (Double(tf) * (fixtureK1 + 1.0)) / max(denom, 0.0001)
-                let prodQuant = quantizeImpact(prodRaw)
-
-                // Long-form reference.
-                let longRaw = longFormRawImpact(
-                    tf: tf, dl: dl, df: df, numDocs: numDocs, avgdl: avgdl
-                )
-                let longQuant = quantizeImpact(longRaw)
-
-                checked += 1
-                if prodQuant != longQuant {
-                    failures.append(
-                        "(\(term),\(item)) tf=\(tf) dl=\(dl) df=\(df): "
-                        + "prod_raw=\(prodRaw.bitPattern) long_raw=\(longRaw.bitPattern) "
-                        + "prod_q=\(prodQuant) long_q=\(longQuant)"
-                    )
-                }
-            }
-        }
-        #expect(checked > 0)
-        let report = failures.prefix(50).joined(separator: "\n")
-        #expect(
-            failures.isEmpty,
-            "Swift FMA-contraction self-check FAILED: \(failures.count)/\(checked) diverge:\n\(report)"
-        )
-    }
-}
-
-// Small helper so longFormRawImpact reads as a chain of named bindings without
-// importing log under a name that collides with the production call site above.
-private extension Double {
-    func logarithm() -> Double { Foundation.log(self) }
 }

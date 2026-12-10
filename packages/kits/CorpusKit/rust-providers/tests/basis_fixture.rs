@@ -1,17 +1,18 @@
 //! Shared test helper for the four basis-serialization conformance suites
-//! base64 decoder so the canonical blob (emitted by Swift as base64 inside a
-//! JSON fixture) can be recovered without adding an external base64 crate
+//! Holds the per-text embedding-pin struct and a tiny inline
+//! base64 decoder so the canonical blob in the shared JSON fixture can be
+//! recovered without adding an external base64 crate
 //! (C-1 doctrine: zero new external dependencies).
 //!
-//! This file is included via `mod basis_fixture;` from each conformance test
-//! binary; it is NOT compiled into the library.
+//! This module is shared by the conformance suites in the `main` test program;
+//! it is not compiled into the library.
 
-#![allow(dead_code)] // each test binary uses a subset of these items
+#![allow(dead_code)] // fixture consumers compare different embedding fields
 
 use serde::Deserialize;
 
-/// One probe-text embedding expectation, mirroring Swift's
-/// `BasisEmbeddingEntry` Codable struct (camelCase JSON keys).
+/// One probe-text embedding expectation, deserialized from the camelCase JSON
+/// keys of the fixture.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BasisEmbeddingEntry {
@@ -57,23 +58,4 @@ pub fn decode_base64(s: &str) -> Vec<u8> {
         }
     }
     out
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn base64_decodes_known_vector() {
-        // "Man" → "TWFu"; "any carnal pleasure." → known RFC examples.
-        assert_eq!(decode_base64("TWFu"), b"Man");
-        assert_eq!(decode_base64("cGxlYXN1cmUu"), b"pleasure.");
-        assert_eq!(decode_base64("c3VyZS4="), b"sure.");
-        assert_eq!(decode_base64("YW55IGNhcm5hbCBwbGVhc3VyZQ=="), b"any carnal pleasure");
-    }
-
-    #[test]
-    fn base64_skips_whitespace() {
-        assert_eq!(decode_base64("TW\nFu"), b"Man");
-    }
 }

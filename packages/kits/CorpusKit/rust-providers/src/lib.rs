@@ -1,82 +1,188 @@
-//! corpus-kit-providers -- Rust port of Swift's `CorpusKitProviders`
-//! target. Hosts concrete `Tokenizer` implementations and concrete
-//! `vectorkit::EmbeddingProvider` implementations (the named text
+// The crate index: `mod` lines and `pub use` re-exports with their doc comments; it stays over 150 lines because its lines keep the public paths and the test-only modules' declarations.
+//! corpus-kit-providers: concrete `Tokenizer` implementations and concrete
+//! `synapsekit::EmbeddingProvider` implementations (the named text
 //! providers) over a host-supplied inference seam.
 //!
 //! The crate ships:
-//! - `DeterministicTokenizer` -- the no-host fallback tokenizer,
-//!   bit-identical to Swift's same-named type (both fold token
-//!   strings through `substrate_types::fnv`).
-//! - `MiniLMTextProvider`, `MPNetTextProvider`,
-//!   `EmbeddingGemmaProvider` -- the named text providers, mirrors
-//!   of the Swift trio. Each conforms to `vectorkit::EmbeddingProvider`,
-//!   holds a tokenizer and a model-specific projection seed, and
-//!   takes a host-supplied inference seam (token IDs -> pooled
-//!   vector). The kit bundles no model weights and links no
-//!   ML-runtime crate; the host injects inference on every platform.
+//! - `DeterministicTokenizer`: the no-host fallback tokenizer. It folds
+//!   token strings through `substrate_types::fnv`, so its ids are
+//!   bit-identical across ports.
+//! - `MiniLMTextProvider`: the MiniLM text provider (always compiled).
+//! - `RandomIndexingProvider`: the always-on distributional provider;
+//!   feeds dreaming, contradiction, and consolidation.
+//! - `LsaProvider`: the LSA distributional provider (always compiled).
 //!
-//! The real WordPiece / SentencePiece tokenizers are owned by
-//! NEITHER port -- Swift's named providers default to
-//! `DeterministicTokenizer` too, and the real tokenizers land with
-//! the host's model bundle (see `text_providers` for the full
-//! parity reasoning).
+//! The WordPiece tokenizer lives in `onnx_tokenizer` behind the `onnx`
+//! feature. The real tokenizers come with the host's model bundle (see
+//! `text_providers` for the parity reasoning).
 //!
-//! Core `corpus-kit` (the sibling crate) is intentionally
-//! provider-free -- only the `Tokenizer` trait lives there. The
-//! `EmbeddingProvider` trait lives in `vectorkit` (consolidation
-//! 2026-05-27); the concrete text providers in this crate conform
-//! to it directly. This layout matches Swift's split between
-//! `CorpusKit` and `CorpusKitProviders`.
+//! Core `corpus-kit` is provider-free; only the `Tokenizer` trait lives
+//! there. The `EmbeddingProvider` trait lives in `synapsekit`, and the
+//! concrete text providers in this crate conform to it directly.
+//!
+//! ## Default ensemble
+//!
+//! `default_ensemble()` returns the RandomIndexingProvider only. The LSA
+//! provider compiles unconditionally but is not in the default set.
 
 pub mod deterministic_tokenizer;
-// basis serialization. PROVIDER-FORMAT code (not a math primitive) used by
-// RandomIndexing, PPMI, LSA, and NMF. Swift port: Sources/CorpusKitProviders/
-// BasisCodec.swift. The byte layout is the cross-port contract.
+// Shared little-endian binary codec for distributional-provider basis
+// serialization, used by RandomIndexing and LSA. The byte layout is the
+// cross-port contract.
 pub mod basis_codec;
-// Shared term-document count builder reused by LSA and NMF.
-// Owns vocab encounter-order construction, TF counts, and DF counts.
-// Swift port: Sources/CorpusKitProviders/TermDocumentCounts.swift.
+// Shared term-document count builder used by LSA and RI. Owns vocab
+// encounter-order construction, TF counts, DF counts, and the one smoothed
+// IDF function.
 pub mod term_document_counts;
-// shared IDF-reduced vocabulary selection for the dense LSA/NMF
-// factorizations (bit-identical with Swift's CorpusKitProviders/ReducedVocab).
-pub mod reduced_vocab;
-// honest semantic fusion signal #1: LSA/SVD distributional-semantics provider.
-// Uses substrate_ml::svd::JacobiSvd (deterministic, bit-identical with Swift).
-pub mod lsa;
-// NMF latent-factor provider.
-// Reuses substrate_ml::nmf::NMFAlternatingLeastSquares (Gate-2: no reimplementation).
-// tolerance=0 forces fixed iteration count for bit-identical cross-port output.
-pub mod nmf_provider;
-pub mod ppmi;
+// The ONE pooling function for the term-vector distributional provider
+// (RI): IDF-weighted sum of the distinct terms' vectors, L2-normalised,
+// corpus-mean direction removed, L2-normalised. Documents and queries share it.
+pub mod distributional_pooling;
 pub mod random_indexing;
+// MiniLM text provider — always compiled; used by the encoder rerank lane.
 pub mod text_providers;
-// FDC lattice co-classification provider.
-// Reuses lattice_lib::Fdc::encode (text→FDC code) and
-// lattice_lib::Fdc::ancestors (the runtime façade over FdcFrame::ancestors).
-// The decimal hierarchy math lives in LatticeLib — not reimplemented here.
-// Stateless — no training required.
-pub mod fdc_provider;
-// Constructs the five honest signals (RI/PPMI/LSA/NMF/FDC) fresh per call.
+// Default recall ensemble: returns the RandomIndexingProvider only.
 pub mod default_ensemble;
+
+// IDF-reduced vocabulary selection for dense factorization providers (LSA).
+pub mod reduced_vocab;
+// Semantic fusion signal: LSA/SVD distributional-semantics provider.
+// Uses substrate_ml::svd::JacobiSvd, which is deterministic.
+pub mod lsa;
+
+// Candle-backed in-process ML inference provider (all-MiniLM-L6-v2).
+// Always declared; its contents compile only with the `candle` Cargo feature.
+// See src/candle_provider.rs for the tokenizer padding override.
+pub mod candle_provider;
+// The fixed shapes an encoder asset carries and the plan that cuts a batch
+// onto them. Pure; always compiled so the pick rule is tested without a runtime.
+pub mod shape_ladder;
+// ONNX Runtime seams (RUST_ONNX_ENCODER_SPEC): the tokenizer over vocab.txt,
+// the per-shape session set with its placement, and the span and pair
+// inference seams. Compiled only with the `onnx` feature.
+#[cfg(feature = "onnx")]
+pub mod onnx_tokenizer;
+#[cfg(feature = "onnx")]
+pub mod onnx_graph_set;
+// The ONNX calls' bounds (pub: the live values), the gate that bounds each
+// call and keeps the set's dead mark, its classifiers, the session creation
+// a bounded call runs, and when the engine is re-attempted.
+#[cfg(feature = "onnx")]
+pub mod onnx_call_bounds;
+#[cfg(feature = "onnx")]
+pub(crate) mod onnx_call_gate;
+#[cfg(feature = "onnx")]
+pub(crate) mod call_op;
+#[cfg(feature = "onnx")]
+pub(crate) mod dead_or_overrun;
+#[cfg(feature = "onnx")]
+pub(crate) mod onnx_session_maker;
+#[cfg(feature = "onnx")]
+pub(crate) mod engine_reattempt_due;
+#[cfg(feature = "onnx")]
+pub(crate) mod reattempt_clock;
+#[cfg(feature = "onnx")]
+pub(crate) mod fall_back_watch;
+#[cfg(feature = "onnx")]
+pub(crate) mod fall_back_woken;
+#[cfg(feature = "onnx")]
+pub(crate) mod fall_back_moving;
+#[cfg(feature = "onnx")]
+pub(crate) mod wait_for_move;
+/// The bounded-call gate, its classifiers, the fall-back watch and the
+/// re-attempt clock, for the integration program's thread-starting tests
+/// (tests/integration). It exists only with the `test-seams` feature and is
+/// absent from the shipped build.
+#[cfg(all(feature = "onnx", feature = "test-seams"))]
+pub mod deadline_test_seams {
+    pub use crate::call_op::CallOp;
+    pub use crate::dead_or_overrun::{is_dead_or_overrun, passes_through};
+    pub use crate::fall_back_moving::Moving;
+    pub use crate::fall_back_watch::FallBackWatch;
+    pub use crate::fall_back_woken::Woken;
+    pub use crate::onnx_call_gate::OnnxCallGate;
+    pub use crate::reattempt_clock::now;
+    pub use crate::wait_for_move::wait_for_move;
+}
+/// The Neural Engine rule for the ONNX encoders' Core ML provider.
+pub mod engine_refusal;
+// CorpusKit's models under ModelRuntimeKit's `ModelHost`.
+pub mod hosting;
+#[cfg(feature = "onnx")]
+pub mod onnx_span_inference;
+#[cfg(feature = "onnx")]
+pub mod onnx_pair_inference;
+pub mod span_encoder_factory;
+// Cross encoder: candle BERT sequence classifier that scores (query, span) pairs.
+pub mod candle_pair_scorer;
+// The CPU fallback a candle seam reports for a Neural Engine or GPU request.
+pub mod candle_placement;
+pub mod pair_scorer_factory;
+// Callback-only accounting bridge for loaded native model adapters.
+pub mod runtime_accounting;
+// ModelDirectoryResolver: locates the encoder model directory for a given
+// model ID by searching the configured directory and the installed share
+// (moot_product_identity::installed_share).
+// Verifies vocab.txt sha256 as the integrity sentinel; returns None on any
+// mismatch. Accepts either runtime's complete file set (candle or ONNX).
+// Called by GeniusLocusKit's span-encoder activation and cross-encoder
+// lifecycle, and by the span-encode backfill.
+pub mod model_directory_resolver;
+// Hardcoded seed constants for the bundled arctic-embed-s encoder model.
+// Consumed by the GLK activation path (`EstateCoordinator::seed_default_encoder_model_in`,
+// called at open when the manifest names `embedding_provider = "encoder"`) and
+// by `mootx01 upgrade` to INSERT the initial `encoder_models` row.
+pub mod encoder_model_seed;
 
 pub use basis_codec::{BasisCodecError, BasisReader, BasisWriter, BASIS_FORMAT_VERSION};
 pub use deterministic_tokenizer::DeterministicTokenizer;
-pub use term_document_counts::TermDocumentCounts;
-pub use lsa::{LsaProvider, LSA_DEFAULT_RANK, LSA_PROJECTION_SEED};
-pub use nmf_provider::{
-    NmfProvider, NMF_DEFAULT_ITERATIONS, NMF_DEFAULT_RANK, NMF_FACTORIZATION_SEED,
-    NMF_PROJECTION_SEED,
-};
-pub use ppmi::{
-    PpmiProvider, PPMI_DIMENSION, PPMI_NONZEROS, PPMI_PROJECTION_SEED, PPMI_WINDOW,
-};
+pub use term_document_counts::{smoothed_inverse_document_frequency, TermDocumentCounts};
+pub use distributional_pooling::{mean_direction, pool, remove_mean_direction};
 pub use random_indexing::{
     RandomIndexingProvider, RI_DIMENSION, RI_NONZEROS, RI_PROJECTION_SEED, RI_WINDOW,
     ri_index_vector,
 };
-pub use text_providers::{EmbeddingGemmaProvider, MPNetTextProvider, MiniLMTextProvider};
-pub use fdc_provider::{
-    FDCProvider, FDC_DIMENSION, FDC_PROJECTION_SEED,
-    fdc_node_vector, fdc_embedding_vector,
-};
+pub use text_providers::MiniLMTextProvider;
+pub use lsa::{LsaProvider, LSA_DEFAULT_RANK, LSA_PROJECTION_SEED};
 pub use default_ensemble::default_ensemble;
+pub use span_encoder_factory::{SpanEncoderFactory, VOCABULARY_FILE_NAME};
+pub use shape_ladder::{Chunk, InferenceShape, ShapeLadder};
+#[cfg(feature = "onnx")]
+pub use onnx_span_inference::OnnxSpanInference;
+#[cfg(feature = "onnx")]
+pub use onnx_pair_inference::OnnxPairInference;
+#[cfg(feature = "onnx")]
+pub use onnx_call_bounds::OnnxCallBounds;
+pub use pair_scorer_factory::PairScorerFactory;
+pub use runtime_accounting::{ExternalModelResourceEstimate, RuntimeModelAccountingContext};
+pub mod wing_lexicon_store;
+pub use model_directory_resolver::model_dir_for;
+pub use encoder_model_seed::EncoderModelSeed;
+#[cfg(feature = "candle")]
+pub use candle_provider::{
+    CandleNLProvider, CANDLE_NL_DIMENSION, CANDLE_NL_MODEL_ID, CANDLE_NL_MODEL_VERSION,
+    CANDLE_NL_PROJECTION_SEED,
+};
+
+pub mod scoped_lsa;
+mod scoped_lsa_max_cells;
+pub use scoped_lsa::{ScopedLsaIndex, ScopedLsaDocument, ScopedBuildRequest, ScopedBuildReport, ScopedLsaRead};
+#[cfg(feature = "test-seams")]
+pub use scoped_lsa_max_cells::with_scoped_lsa_max_cells_on_this_thread;
+
+pub mod room_topic_store;
+pub use room_topic_store::{RoomTopicStore, RoomTopicDocument, RoomTopicBuildOptions, RoomTopicBuildReport, RoomTopicRead};
+
+
+/// The integration tests' scratch-directory guard, shared with the unit tests.
+#[cfg(test)]
+#[path = "../tests/scratch/mod.rs"]
+pub(crate) mod test_scratch;
+
+/// Every schema declaration this crate ships has a migration ladder that ends
+/// exactly at its declared version (PERSISTENCEKIT_SPEC I-7,
+/// `SchemaDeclaration::ladder_ends_at_declared_version`). A ladder that stopped
+/// below would let the runner stamp the declared version past operations that
+/// never ran. A new declaration joins this list.
+#[cfg(test)]
+mod ladder_end_tests;

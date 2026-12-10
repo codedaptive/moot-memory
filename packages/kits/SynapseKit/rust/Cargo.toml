@@ -1,0 +1,78 @@
+[package]
+name = "synapsekit"
+# autotests is off so no file becomes its own program: tests/main.rs includes them all.
+autotests = false
+version = "0.2.0"
+edition = "2021"
+rust-version = "1.75"
+description = "On-device embedding generation and persistence-kit-backed vector storage. EmbeddingProvider trait, FloatSimHash projection, model-tagged vector records per spec I-4."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lib]
+name = "synapsekit"
+path = "src/lib.rs"
+
+# Storage flows through persistence-kit (any backend). engram-lib supplies
+# the Engram type and its Hamming distances; substrate-ml supplies the
+# FloatSimHash projection.
+#
+# intellectus-lib: zero-dep telemetry floor. VectorStore emits search and
+# insert metrics via the report! macro, which is a no-op when monitoring is
+# disabled (the default). Off-path cost: one AtomicBool load + branch.
+# Repository-owned dependencies use local package paths.
+[dependencies]
+# Shared int8 codec for optional RI representations and conformance tests.
+substrate-kernel = { package = "substrate-kernel", git = "https://github.com/codedaptive/moot-core", tag = "v1.1.8" }
+substrate-ml = { package = "substrate-ml", git = "https://github.com/codedaptive/moot-core", tag = "v1.1.8" }
+engram-lib = { package = "engram-lib", git = "https://github.com/codedaptive/moot-core", tag = "v1.1.8" }
+persistence-kit = { package = "persistence-kit", git = "https://github.com/codedaptive/moot-system", tag = "v1.1.8" }
+uuid = { version = "1", features = ["v4"] }
+intellectus-lib = { package = "intellectus-lib", git = "https://github.com/codedaptive/moot-core", tag = "v1.1.8" }
+
+# test-support: compiles the direct VectorStore constructors (new,
+# new_with_threshold, new_with_deferred_limit, new_no_sidecar, open,
+# open_with_hnsw_threshold) and with_resident_memory_ledger for other crates'
+# tests and this crate's own integration tests. Production code reaches a
+# store only through VectorStore::shared_for / open_shared (SPEC section 11,
+# one store per storage). Enable it only in [dev-dependencies].
+[features]
+test-support = []
+
+# tempfile provides real on-disk files for ResidentArrayStore persistence tests,
+# including write, mmap reopen and top-k comparison.
+[dev-dependencies]
+# test-support: BlockHandleOnlyStorage, which proves this kit's transaction
+# blocks write through the block's own handle (PERSISTENCEKIT_SPEC B-2a). A
+# dev-dependency feature: it is absent from the production dependency above.
+persistence-kit = { package = "persistence-kit", git = "https://github.com/codedaptive/moot-system", tag = "v1.1.8", features = ["test-support"] }
+serde = { version = "1", features = ["derive"] }
+tempfile = "3"
+# substrate-types supplies test fingerprints for the engine golden pin and shadow mutation transaction tests.
+substrate-types = { package = "substrate-types", git = "https://github.com/codedaptive/moot-core", tag = "v1.1.8" }
+# serde_json parses the shared cross-port conformance fixture
+# ../Tests/Conformance/hamming_topk_boundary_ties.json in
+# tests/hamming_topk_boundary_ties_tests/ — the same crate the GeniusLocusKit
+# and LocusKit test-vector loaders use. Test-only; the library has no JSON surface.
+serde_json = { workspace = true }
+# This crate's integration tests (the one program tests/main.rs and the
+# modules it includes) build the library without cfg(test), so they reach the
+# direct constructors through the crate's own test-support feature, enabled
+# here for test builds only.
+synapsekit = { path = ".", features = ["test-support"] }
+
+# The unit-group test program: every file directly in tests/ is a module of
+# tests/main.rs. Run one file's tests with a name filter:
+# CARGO_TEST_ARGS="<module>::".
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+# The integration-group program (decision 281): tests that use real files or
+# processes, or compose concurrent tasks and workers, modules of
+# tests/integration/main.rs. test = false keeps it out of
+# the unit run; GROUP=integration selects it.
+[[test]]
+name = "integration"
+path = "tests/integration/main.rs"
+test = false

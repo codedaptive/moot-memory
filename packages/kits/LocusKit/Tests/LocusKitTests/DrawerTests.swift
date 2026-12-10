@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import LocusKit
 
-@Suite("DrawerTests")
+@Suite("DrawerTests", .scratchDirectory)
 struct DrawerTests {
 
     private func t(_ epoch: TimeInterval) -> Date {
@@ -23,7 +23,7 @@ struct DrawerTests {
         #expect(d.sourceFile == "/tmp/x.md")
         #expect(d.chunkIndex == 3)
         #expect(d.filedAt == now)
-        // eventTime defaults to filedAt when omitted (ING-01): the
+        // eventTime defaults to filedAt when omitted: the
         // streaming-capture identity where the two clocks coincide.
         #expect(d.eventTime == now)
         #expect(d.embeddingModelID == "minilm-v6")
@@ -38,7 +38,7 @@ struct DrawerTests {
             id: "d1", content: "hello", parentNodeId: "test-parent",
             sourceFile: "/tmp/x.md", chunkIndex: 3,
             addedBy: "bilby", filedAt: now,
-            // Explicit eventTime distinct from filedAt (ING-01) so the
+            // Explicit eventTime distinct from filedAt so the
             // round-trip proves the event clock survives encode/decode
             // independently of the ingest clock.
             eventTime: t(1_400_000_000),

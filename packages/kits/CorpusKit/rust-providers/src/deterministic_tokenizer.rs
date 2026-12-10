@@ -1,7 +1,5 @@
-//! `DeterministicTokenizer` -- Rust port of Swift's
-//! `CorpusKitProviders.DeterministicTokenizer`. A documented stub:
-//! token IDs are derived from an FNV-1a fold over the keyword
-//! string, so the result is stable per token but does NOT
+//! `DeterministicTokenizer`: a stub. Token IDs come from an FNV-1a fold over
+//! the keyword string, so the result is stable per token but does NOT
 //! correspond to any model vocabulary.
 //!
 //! Useful for:
@@ -20,15 +18,13 @@
 
 use corpus_kit::Tokenizer;
 
-/// Vocabulary size that matches the Swift default. Mirrors the
-/// BERT WordPiece vocabulary cardinality so a future real
-/// `MiniLM` tokenizer with the same `vocab_id` produces ids in
-/// the same range -- callers cannot use that compatibility to
-/// substitute the stub for a real tokenizer, but tooling that
-/// histograms ids by frequency-bucket stays comparable.
+/// Vocabulary size, matching the BERT WordPiece cardinality. A real tokenizer
+/// with the same `vocab_id` produces ids in the same range, so frequency
+/// histograms of ids stay comparable. Callers cannot use that compatibility
+/// to substitute the stub for a real tokenizer.
 const DEFAULT_VOCAB_SIZE: u32 = 30_522;
 
-/// Maximum sequence length matching Swift's default.
+/// Maximum sequence length, in tokens.
 const DEFAULT_MAX_TOKENS: usize = 128;
 
 pub struct DeterministicTokenizer {
@@ -39,7 +35,7 @@ pub struct DeterministicTokenizer {
 
 impl DeterministicTokenizer {
     /// Construct with the default `vocab_id = "deterministic-v1"`,
-    /// `vocab_size = 30522`, `max_tokens = 128`. Matches Swift.
+    /// `vocab_size = 30522`, `max_tokens = 128`.
     pub fn new() -> Self {
         DeterministicTokenizer {
             vocab_id: "deterministic-v1".to_string(),
@@ -87,9 +83,7 @@ impl Tokenizer for DeterministicTokenizer {
     }
 
     fn tokenize(&self, text: &str) -> Vec<i32> {
-        // Use the keyword-tokens path so tokenize() and
-        // keyword_tokens() agree on which strings get IDs --
-        // matches the Swift impl exactly.
+        // Use the keyword-tokens path so tokenize() and keyword_tokens() agree on which strings get IDs.
         let words = corpus_kit::default_keyword_tokens(text);
         let mut out = Vec::with_capacity(words.len().min(self.max_tokens));
         for word in words {
@@ -105,10 +99,9 @@ impl Tokenizer for DeterministicTokenizer {
     }
 }
 
-/// FNV-1a 32-bit (SubstrateLib, I-25), modded into the tokenizer's
-/// id range with ids 0/1 reserved for PAD/UNK. Byte-identical to the
-/// Swift `DeterministicTokenizer.tokenize` because both consume the
-/// same substrate atomic.
+/// FNV-1a 32-bit (SubstrateLib, I-25), modded into the tokenizer's id range
+/// with ids 0/1 reserved for PAD/UNK. The fold is the shared substrate
+/// primitive, so ids match across ports.
 fn stable_token_id(token: &str, vocab_size: u32) -> i32 {
     let hash = substrate_types::fnv::hash32(token);
     let id = (hash % (vocab_size - 2)) + 2;

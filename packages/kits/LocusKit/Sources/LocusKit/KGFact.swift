@@ -1,22 +1,15 @@
+// KGFact's stored properties and designated init alone pass 150 lines; the type stays whole under the small-files conversion's no-logic-change rule.
 import Foundation
 import SubstrateTypes
 import SubstrateKernel
 // ─────────────────────────────────────────────────────────────────
 // DO NOT REIMPLEMENT SUBSTRATE MATH.
-//
-// The substrate publishes conformance-gated, byte-identical
-// Swift+Rust implementations of every primitive listed in
-// docs/engineering/HARNESS_REFERENCE.md. If you
-// need SimHash, Hamming, OR-reduce, Fingerprint256 ops, HammingNN
-// top-K, HLC, AuditGate, MatrixDecay, AuditLogFold, Bradley-Terry,
-// NMF, FFT, eigenvalue centrality, or any other substrate primitive,
-// it's already in SubstrateTypes / SubstrateKernel / SubstrateML.
-// CI catches drift four ways. See packages/libs/Substrate{Types,
+// Substrate primitives are conformance-gated across both ports; a local copy drifts.
 // ─────────────────────────────────────────────────────────────────
 import SubstrateLib
 
 /// A knowledge-graph fact extracted from drawer content per spec
-/// `docs/specs/GENIUSLOCUS_ARCHITECTURE_SPEC_v0.35.md` § 4.1.
+/// `docs/reference/GENIUSLOCUS_ARCHITECTURE_SPEC.md` § 4.1.
 ///
 /// `KGFact` is the first-class noun for rung 1.5 of the substrate: a
 /// subject-predicate-object triple distilled from a verbatim drawer,
@@ -26,40 +19,52 @@ import SubstrateLib
 /// The `kg_facts` table and CRUD path are implemented in `DrawerStore`
 /// (`addKGFact`, `getKGFact`, `getKGFacts`, `allKGFacts`).
 ///
-/// Three Int64 bitmap columns carry the operational axes:
+/// Three Int64 bitmap columns carry the operational axes, and a fourth,
+/// `templateBitmap`, records the templates that produced the fact:
 ///
 /// - `adjectiveBitmap` — state, trust, sensitivity, exportability per
-///   § 5.5. Accessors live alongside `Drawer`'s in `Adjectives.swift`;
+///   § 5.5. Accessors are in `KGFact+AdjectiveAccessors.swift`, as `Drawer`'s are in `Drawer+AdjectiveAccessors.swift`;
 ///   `KGFact` reuses the same encoding so a fact and its source
 ///   drawer can be filtered by the same retrieval-layer predicates.
 /// - `operationalBitmap` — extractor class, assertion kind,
-///   specificity, confidence band, and the canonical flag per § 5.6.
-///   See `KGFactOperational.swift` for the four enums and the
+///   specificity, confidence band, the canonical flag per § 5.6, and
+///   the provisional flag (bit 15, contract 2.0.0 C17).
+///   The four enums are in `KGExtractorClass.swift`, `KGAssertionKind.swift`,
+///   `KGSpecificity.swift` and `KGConfidenceBand.swift`; see
+///   `KGFact+ExtractionAxes.swift` for the
 ///   computed accessors (`extractorClass`, `assertionKind`,
-///   `specificity`, `confidenceBand`, `isCanonical`).
+///   `specificity`, `confidenceBand`, `isCanonical`, `isProvisional`).
 /// - `provenanceBitmap` — source type, confirmation, confidence,
 ///   channel, sensitivity per `the packed provenance layout`.
 ///   Carried verbatim from the source drawer's provenance at
 ///   extraction time. Provenance accessors shared with `Drawer`
-///   live in `Provenance.swift`.
+///   live in `Drawer+ProvenanceAccessors.swift`.
 ///
-/// All three bitmaps default to `0` so callers extracting facts
-/// without operational metadata get the safe baseline (extractor
-/// `.manual`, assertion `.asserted`, specificity `.general`,
-/// confidence `.unknown`, non-canonical) without having to thread
-/// every axis through the call site.
+/// - `templateBitmap` — one permanent bit per template, bits 0–62
+///   (ADR-037). The template-to-bit table lives in the template library,
+///   not here.
+///
+/// All four bitmaps default to `0` so callers extracting facts without
+/// operational metadata get the safe baseline (extractor `.manual`,
+/// assertion `.asserted`, specificity `.general`, confidence `.unknown`,
+/// non-canonical, not provisional) without having to thread every axis
+/// through the call site.
+///
+/// GeniusLocusKit's derivation receiver decodes this type from another
+/// device's bytes: a field added here is classified in its received JSON
+/// positions (dictionary, identifier, integer, text or number; see
+/// `ReceivedJSON`).
 public struct KGFact: Equatable, Hashable, Codable, Sendable {
 
     /// Stable identifier for this fact. Defaults to a fresh UUID
-    /// string when omitted; callers replaying or importing previously-
+    /// string when omitted; callers replaying or importing already-
     /// extracted facts supply a deterministic id (typically derived
     /// from `sourceDrawerID` + `subject` + `predicate` + `object`) so
     /// the kg_facts table can dedupe on re-extraction.
     public let id: String
 
     /// Subject of the triple. Free-form string; the substrate does
-    /// not enforce an entity vocabulary at this layer. Entity-
-    /// federated KG layer activates (post LOCI-9).
+    /// not enforce an entity vocabulary at this layer. Entity
     public let subject: String
 
     /// Predicate of the triple — the relationship vocabulary item
@@ -74,27 +79,88 @@ public struct KGFact: Equatable, Hashable, Codable, Sendable {
     /// predicate; the value type makes no distinction.
     public let object: String
 
-    /// Identifier of the drawer this fact was extracted from. Every
-    /// fact must trace back to a drawer; cross-drawer derivations
-    /// (multi-source synthesis) record the primary source here and
-    /// surface the secondary sources in a derivation-link table that
-    /// ships with the federated layer.
+    /// Identifier of the drawer this fact was extracted from — a
+    /// **local** drawer id, or `""` when the fact is not anchored to a
+    /// drawer. Nothing else is ever stored here: a host identity, a
+    /// foreign palace's key, and a foreign record id each have their own
+    /// field below. A non-empty value must resolve to a drawer in this
+    /// estate; the capture verb fails the write when it does not.
+    /// Cross-drawer derivations (multi-source synthesis) record the
+    /// primary source here. LocusKit stores no secondary-source link for a
+    /// fact: `fact_derivation_bindings` binds a fact to its derivation result
+    /// and digests, not to its sources.
     public let sourceDrawerID: String
+
+    /// Identity of the agent or host binary that filed this fact — for
+    /// example `"mootx01"` or `"aria-mcp-server"` when the fact arrives
+    /// through the MCP surface. Free-form; `""` when the filer is not
+    /// recorded. This is provenance about *who wrote the row*, which is
+    /// a different question from which drawer the fact was drawn from,
+    /// so it does not share `sourceDrawerID`'s slot.
+    public let addedBy: String
+
+    /// The foreign palace's stable source key for the drawer this fact
+    /// anchors to, carried verbatim from the exporting estate. Set only
+    /// on palace-imported facts; `""` otherwise. The key is meaningful
+    /// in the *foreign* estate's namespace and resolves to no local
+    /// drawer, which is why it cannot live in `sourceDrawerID`.
+    ///
+    /// The palace re-import dedup signature is built over this value, so it
+    /// must survive round-trips byte-for-byte.
+    public let foreignSourceKey: String
+
+    /// The foreign palace's own identifier for the record that produced
+    /// Set only on palace-imported facts; `""` otherwise. Like
+    /// `foreignSourceKey` this names a row in the foreign estate, not a
+    /// local drawer.
+    public let foreignRecordID: String
+
+    /// Verbatim evidence from the source drawer. Empty for manual, imported,
+    /// or legacy facts that predate source-grounded extraction.
+    public let evidenceQuote: String
+
+    /// Half-open evidence range in Unicode code points. `-1/-1` means the
+    /// fact has no machine-resolved source range.
+    public let evidenceStart: Int
+    public let evidenceEnd: Int
+
+    /// UTF-8 byte form of the same half-open evidence range. Kept alongside
+    /// code-point offsets so no reader has to infer which index unit the
+    /// other uses.
+    public let evidenceStartUTF8Byte: Int
+    public let evidenceEndUTF8Byte: Int
+
+    /// SHA-256 of the exact source content used for extraction.
+    public let sourceDigest: String
+
+    /// Provider/model/schema provenance for rebuild and audit.
+    public let extractorProviderID: String
+    public let extractorModelID: String
+    public let extractorModelVersion: String
+    public let extractionSchemaVersion: String
+
+    /// Rebuildable lexical/vector input for fact-first recall. This is a
+    /// retrieval projection, never an assertion shown to a caller.
+    public let searchProjection: String
+    public let searchProjectionVersion: String
 
     /// Adjective bitmap encoding state, trust, sensitivity, and
     /// exportability per spec § 5.5. Shares the encoding with
-    /// `Drawer.adjectiveBitmap` — accessors live in
-    /// `Adjectives.swift` and apply to `KGFact` once persistence
-    /// surfaces them. Defaults to `0` (state `.active`, trust
-    /// `.verbatim`, sensitivity `.normal`, exportability `.private_`).
+    /// `Drawer.adjectiveBitmap`; the accessors are in the adjective
+    /// extension in `KGFact+AdjectiveAccessors.swift`, mirroring `Drawer+AdjectiveAccessors.swift`. Defaults to `0`
+    /// (state `.active`, trust `.verbatim`, sensitivity `.normal`,
+    /// exportability `.private_`).
     public let adjectiveBitmap: Int64
 
     /// Operational bitmap encoding extractor class, assertion kind,
-    /// specificity, confidence band, and the canonical flag per spec
-    /// § 5.6. See `KGFactOperational.swift` for the four enums and
-    /// the computed accessors. Defaults to `0` (extractor `.manual`,
-    /// assertion `.asserted`, specificity `.general`, confidence
-    /// `.unknown`, `isCanonical` false).
+    /// specificity, confidence band, the canonical flag per spec
+    /// § 5.6, and the provisional flag (bit 15). See
+    /// `KGExtractorClass.swift`, `KGAssertionKind.swift`, `KGSpecificity.swift`
+    /// and `KGConfidenceBand.swift` for the four enums and
+    /// `KGFact+ExtractionAxes.swift` for the computed
+    /// accessors. Defaults to `0` (extractor `.manual`, assertion
+    /// `.asserted`, specificity `.general`, confidence `.unknown`,
+    /// `isCanonical` and `isProvisional` false).
     public let operationalBitmap: Int64
 
     /// Provenance bitmap carried from the source drawer at extraction
@@ -105,8 +171,16 @@ public struct KGFact: Equatable, Hashable, Codable, Sendable {
     /// normal).
     public let provenanceBitmap: Int64
 
+    /// Templates that produced this fact (ADR-037, `kg_facts.template_bitmap`):
+    /// bit n set means the template whose library definition carries
+    /// `bit: n` produced it. A mask rather than an ID so one fact can record
+    /// several templates. `0` records no template: manual, imported, legacy
+    /// and non-template extractor facts. Bit 63 is never assigned. LocusKit
+    /// stores and filters the mask; the template library owns the names.
+    public let templateBitmap: Int64
+
     /// When this fact was filed. Stored as TEXT ISO8601 in SQLite
-    /// per the MOOTx01 fleet rule once persistence ships.
+    /// per the MOOTx01 fleet rule.
     public let filedAt: Date
 
     /// Designated initializer.
@@ -116,9 +190,25 @@ public struct KGFact: Equatable, Hashable, Codable, Sendable {
         predicate: String,
         object: String,
         sourceDrawerID: String,
+        addedBy: String = "",
+        foreignSourceKey: String = "",
+        foreignRecordID: String = "",
+        evidenceQuote: String = "",
+        evidenceStart: Int = -1,
+        evidenceEnd: Int = -1,
+        evidenceStartUTF8Byte: Int = -1,
+        evidenceEndUTF8Byte: Int = -1,
+        sourceDigest: String = "",
+        extractorProviderID: String = "",
+        extractorModelID: String = "",
+        extractorModelVersion: String = "",
+        extractionSchemaVersion: String = "",
+        searchProjection: String = "",
+        searchProjectionVersion: String = "",
         adjectiveBitmap: Int64 = 0,
         operationalBitmap: Int64 = 0,
         provenanceBitmap: Int64 = 0,
+        templateBitmap: Int64 = 0,
         filedAt: Date
     ) {
         self.id = id
@@ -126,59 +216,25 @@ public struct KGFact: Equatable, Hashable, Codable, Sendable {
         self.predicate = predicate
         self.object = object
         self.sourceDrawerID = sourceDrawerID
+        self.addedBy = addedBy
+        self.foreignSourceKey = foreignSourceKey
+        self.foreignRecordID = foreignRecordID
+        self.evidenceQuote = evidenceQuote
+        self.evidenceStart = evidenceStart
+        self.evidenceEnd = evidenceEnd
+        self.evidenceStartUTF8Byte = evidenceStartUTF8Byte
+        self.evidenceEndUTF8Byte = evidenceEndUTF8Byte
+        self.sourceDigest = sourceDigest
+        self.extractorProviderID = extractorProviderID
+        self.extractorModelID = extractorModelID
+        self.extractorModelVersion = extractorModelVersion
+        self.extractionSchemaVersion = extractionSchemaVersion
+        self.searchProjection = searchProjection
+        self.searchProjectionVersion = searchProjectionVersion
         self.adjectiveBitmap = adjectiveBitmap
         self.operationalBitmap = operationalBitmap
         self.provenanceBitmap = provenanceBitmap
+        self.templateBitmap = templateBitmap
         self.filedAt = filedAt
-    }
-}
-
-// MARK: - Adjective accessor (mirrors Drawer pattern)
-
-public extension KGFact {
-
-    /// Decode bits 18–23 of `adjectiveBitmap` as a `Trust` (6-bit field,
-    /// cookbook §2.3 / §5.5 — shared with Drawer). Returns
-    /// `.verbatim` for unrecognised raw values — the neutral baseline
-    /// matching `Drawer.trust` in `Adjectives.swift`. The four-axis
-    /// adjective bitmap is shared with `Drawer`; `KGFact` exposes all
-    /// four axes (`state`, `adjectiveSensitivity`, `exportability`,
-    /// `trust`) so a fact can be filtered by the same retrieval-layer
-    /// predicates as its source drawer. Encoding and fail-closed
-    /// defaults match the `Drawer` accessors in `Adjectives.swift`.
-    var trust: Trust {
-        // Cookbook §2.3: trust at bits 18–23.
-        Trust(rawValue: Int(BitField.extractField(adjectiveBitmap, shift: 18, width: 6))) ?? .verbatim
-    }
-
-    /// Decode bits 0–5 of `adjectiveBitmap` as a `State`. Returns
-    /// `.active` for unrecognised raw values so retrieval filters that
-    /// look for current beliefs fail closed (an unknown row surfaces for
-    /// review rather than silently disappearing). Cookbook §2.3 6-bit
-    /// field. Mirrors `Drawer.state` and Rust `KGFact::state`.
-    var state: State {
-        // Cookbook §2.3: state at bits 0–5.
-        State(rawValue: Int(BitField.extractField(adjectiveBitmap, shift: 0, width: 6))) ?? .active
-    }
-
-    /// Decode bits 6–11 of `adjectiveBitmap` as an `AdjectiveSensitivity`.
-    /// Returns `.normal` for unrecognised raw values, matching the
-    /// estate-level default access posture. Named `adjectiveSensitivity`
-    /// (not `sensitivity`) to match the `Drawer` convention and stay
-    /// unambiguous about which bitmap axis is read. Cookbook §2.3 6-bit
-    /// field. Mirrors `Drawer.adjectiveSensitivity` and Rust
-    /// `KGFact::adjective_sensitivity`.
-    var adjectiveSensitivity: AdjectiveSensitivity {
-        // Cookbook §2.3: sensitivity at bits 6–11.
-        AdjectiveSensitivity(rawValue: Int(BitField.extractField(adjectiveBitmap, shift: 6, width: 6))) ?? .normal
-    }
-
-    /// Decode bits 12–17 of `adjectiveBitmap` as an `AdjectiveExportability`.
-    /// Returns `.private_` for unrecognised raw values — non-exportable is
-    /// the safe fallback for an unknown encoding. Cookbook §2.3 6-bit field.
-    /// Mirrors `Drawer.exportability` and Rust `KGFact::exportability`.
-    var exportability: AdjectiveExportability {
-        // Cookbook §2.3: exportability at bits 12–17.
-        AdjectiveExportability(rawValue: Int(BitField.extractField(adjectiveBitmap, shift: 12, width: 6))) ?? .private_
     }
 }

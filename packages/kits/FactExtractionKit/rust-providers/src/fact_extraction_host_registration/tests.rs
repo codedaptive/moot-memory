@@ -1,0 +1,34 @@
+//! Which packages this kit's registration loads in the mootai child.
+
+use model_runtime_kit::{ModelAsset, ModelPackageDescriptor};
+
+use super::serves::serves;
+
+fn descriptor(architecture: &str, abi: &str, assets: &[&str]) -> ModelPackageDescriptor {
+    let mut value: serde_json::Value = serde_json::from_str(r#"{"packageID":"p","checkpointRevision":"r","assets":[],"tokenizerHash":"","architecture":"","precision":"fp32","backendABI":"","adapterVersion":"a","supportedTaskKinds":["classification"],"languages":["en"],"inputLimit":512,"outputLimit":0,"installedBytes":1,"estimatedPeakBytes":1}"#).unwrap();
+    value["architecture"] = serde_json::json!(architecture);
+    value["backendABI"] = serde_json::json!(abi);
+    let mut descriptor: ModelPackageDescriptor = serde_json::from_value(value).unwrap();
+    descriptor.assets = assets.iter().map(|name| ModelAsset::new(*name, format!("/m/{name}"), "0", 1)).collect();
+    descriptor
+}
+
+/// A judge by its ABI, the Arctic member and selector, and GLiClass only with
+/// a member manifest; LLMLingua (ModelRuntimeKit's own registration) and the
+/// Tiny are not this registration's.
+#[test]
+fn the_registration_matches_this_kits_packages() {
+    let rows = [
+        (descriptor("bonsai-heads-v1", "fact-judge-v1", &[]), true),
+        (descriptor("arctic-finder-member-v1", "arctic-finder-member-v1", &["member_manifest.json"]), true),
+        (descriptor("arctic-cls-multihead-v1", "x", &["selector_manifest.json"]), true),
+        (descriptor("gliclass-candle", "candle-gliclass-v1", &["model.safetensors", "member_manifest.json"]), true),
+        (descriptor("gliclass-candle", "candle-gliclass-v1", &["model.safetensors", "config.json"]), false),
+        (descriptor("llmlingua2-mbert-onnx", "onnx-llmlingua2-token-scores-v2", &[]), false),
+        (descriptor("nuextract-candle-tiny", "nuextract-worker-v3", &[]), false),
+    ];
+    for (descriptor, expected) in rows {
+        assert_eq!(serves(&descriptor), expected, "{} {} {:?}", descriptor.architecture, descriptor.backend_abi,
+            descriptor.assets.iter().map(|a| &a.name).collect::<Vec<_>>());
+    }
+}

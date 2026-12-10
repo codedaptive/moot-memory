@@ -1,11 +1,12 @@
-//! Cross-port basis-serialization conformance gate for `LsaProvider`
-//! training-document-embedding reproduction (which exercises the U factor that
-//! Rust now retains so its blob matches Swift's full-SVDResult layout).
+//! Cross-port basis-serialization conformance gate for `LsaProvider`.
+//! Asserts byte-identical serialize, embed reproduction, AND
+//! training-document-embedding reproduction, which exercises the U factor.
+//! The U factor is retained so the blob matches Swift's full-SVDResult layout.
 
 use corpus_kit_providers::LsaProvider;
 use serde::Deserialize;
 
-mod basis_fixture;
+use crate::basis_fixture;
 use basis_fixture::{decode_base64, BasisEmbeddingEntry};
 
 const FIXTURE: &[u8] = include_bytes!("../../Tests/SharedVectors/lsa_basis_blob.json");
@@ -25,8 +26,9 @@ fn load() -> LsaBasisFixture {
 
 fn trained_from_fixture(f: &LsaBasisFixture) -> LsaProvider {
     use corpus_kit_providers::LSA_PROJECTION_SEED;
-    // rank=3, sweeps=30 — identical to the Swift fixture builder.
-    let mut p = LsaProvider::new(3, 30, LSA_PROJECTION_SEED);
+    // rank=3, sweeps=30.
+    // The shared fixture pins the 1.0 provider envelope (modelVersion "1.0.0").
+    let mut p = LsaProvider::with_parameters("lsa-v1", "1.0.0", 3, 30, LSA_PROJECTION_SEED);
     for doc in &f.corpus {
         p.train(doc);
     }
@@ -44,6 +46,24 @@ fn rust_serialize_matches_swift_blob_byte_for_byte() {
         actual, expected,
         "LSA serialize_basis() must be byte-identical to the Swift-emitted blob"
     );
+}
+
+/// SPEC C-6 and I-7; twin: LsaProviderTests.canonicalLsaConformanceEngram.
+#[test]
+fn canonical_lsa_conformance_engram() {
+    use synapsekit::EmbeddingProvider;
+
+    let fixture = load();
+    let restored = LsaProvider::from_serialized_basis(&decode_base64(&fixture.blob_base64)).unwrap();
+    assert!(!fixture.embeddings.is_empty());
+    for entry in &fixture.embeddings {
+        let actual = restored.embed(&entry.text).unwrap();
+        assert_eq!(
+            [actual.block0, actual.block1, actual.block2, actual.block3],
+            [entry.block0, entry.block1, entry.block2, entry.block3],
+            "engram blocks for '{}'", entry.text
+        );
+    }
 }
 
 #[test]

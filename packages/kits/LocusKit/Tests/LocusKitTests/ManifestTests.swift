@@ -1,23 +1,18 @@
 import Foundation
+import PersistenceKitSQLite
 import SQLite3
 import Testing
 @testable import LocusKit
 
-@Suite("ManifestTests")
+@Suite("ManifestTests", .scratchDirectory)
 struct ManifestTests {
 
     // MARK: - Test fixture helpers
 
     private func makeTempURL() -> URL {
         let name = "locuskit-manifest-test-\(UUID().uuidString).sqlite"
-        return URL(fileURLWithPath: NSTemporaryDirectory())
+        return TestScratch.directory
             .appendingPathComponent(name)
-    }
-
-    private func cleanup(_ url: URL) {
-        try? FileManager.default.removeItem(at: url)
-        try? FileManager.default.removeItem(at: url.appendingPathExtension("sqlite-wal"))
-        try? FileManager.default.removeItem(at: url.appendingPathExtension("sqlite-shm"))
     }
 
     /// SQLITE_TRANSIENT analogue used by the migration test to bind
@@ -28,7 +23,7 @@ struct ManifestTests {
 
     private func tableExists(at url: URL, name: String) throws -> Bool {
         var handle: OpaquePointer?
-        guard sqlite3_open_v2(url.path, &handle, SQLITE_OPEN_READONLY | SQLITE_OPEN_FULLMUTEX, nil) == SQLITE_OK,
+        guard try SQLiteOpen.sqliteOpenV2(url.path, &handle, SQLITE_OPEN_READONLY | SQLITE_OPEN_FULLMUTEX, nil) == SQLITE_OK,
               let opened = handle else {
             if let h = handle { sqlite3_close_v2(h) }
             return false
@@ -49,7 +44,6 @@ struct ManifestTests {
     @Test("manifest table exists, meta table absent on fresh open")
     func schemaShape() async throws {
         let url = makeTempURL()
-        defer { cleanup(url) }
         do {
             _ = try await DrawerStore(storage: TestStorage.sqlite(url))
         }
@@ -62,11 +56,10 @@ struct ManifestTests {
     @Test("18 v1 required keys populated with expected defaults")
     func v1Defaults() async throws {
         let url = makeTempURL()
-        defer { cleanup(url) }
         let store = try await DrawerStore(storage: TestStorage.sqlite(url))
 
         #expect(try await store.getMeta(key: "manifest_version") == "1.0")
-        #expect(try await store.getMeta(key: "schema_version") == "1.0")
+        #expect(try await store.getMeta(key: "schema_version") == "1.1")
         #expect(try await store.getMeta(key: "estate_name") == "")
         #expect(try await store.getMeta(key: "owner_identifier") == "")
         #expect(try await store.getMeta(key: "lattice_citation") == "UDC:2024+Wikidata:2024-Q3")
@@ -113,7 +106,6 @@ struct ManifestTests {
     @Test("estate_uuid is stable across re-opens of the same database")
     func idempotency() async throws {
         let url = makeTempURL()
-        defer { cleanup(url) }
         let firstUUID: String?
         do {
             let first = try await DrawerStore(storage: TestStorage.sqlite(url))
@@ -139,6 +131,8 @@ struct ManifestTests {
         #expect(optionalRaws.count == 7)
         #expect(requiredRaws.isDisjoint(with: optionalRaws))
         #expect(ManifestKey.allCases.count == 25)
+        // The retired `index_composition_policy` row is not a key.
+        #expect(ManifestKey(rawValue: "index_composition_policy") == nil)
     }
 
     // MARK: - 3f. ManifestValues round-trip
@@ -146,13 +140,14 @@ struct ManifestTests {
     @Test("readManifest returns typed snapshot with v1 defaults on fresh open")
     func manifestValuesRoundTrip() async throws {
         let url = makeTempURL()
-        defer { cleanup(url) }
         let store = try await DrawerStore(storage: TestStorage.sqlite(url))
 
         let values = try await store.readManifest()
 
         #expect(values.manifestVersion == "1.0")
-        #expect(values.schemaVersion == "1.0")
+        // The schema string stays at 1.1 across estate format changes.
+        // manifest_version is a separate field and is 1.0.
+        #expect(values.schemaVersion == "1.1")
         #expect(UUID(uuidString: values.estateUUID) != nil)
         #expect(values.estateName == "")
         #expect(values.ownerIdentifier == "")
@@ -179,7 +174,6 @@ struct ManifestTests {
     @Test("readManifest estateUUID is stable across re-opens")
     func manifestValuesUUIDStability() async throws {
         let url = makeTempURL()
-        defer { cleanup(url) }
 
         let firstUUID: String
         do {

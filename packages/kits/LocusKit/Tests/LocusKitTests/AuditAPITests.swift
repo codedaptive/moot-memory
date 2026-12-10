@@ -2,38 +2,27 @@ import Testing
 import SubstrateTypes
 import Foundation
 @testable import LocusKit
-// ─────────────────────────────────────────────────────────────────
-// DO NOT REIMPLEMENT SUBSTRATE MATH.
-//
-// The substrate publishes conformance-gated, byte-identical
-// Swift+Rust implementations of every primitive listed in
-// docs/engineering/HARNESS_REFERENCE.md. If you
-// need SimHash, Hamming, OR-reduce, Fingerprint256 ops, HammingNN
-// top-K, HLC, AuditGate, MatrixDecay, AuditLogFold, Bradley-Terry,
-// NMF, FFT, eigenvalue centrality, or any other substrate primitive,
-// it's already in SubstrateTypes / SubstrateKernel / SubstrateML.
-// CI catches drift four ways. See packages/libs/Substrate{Types,
-// ─────────────────────────────────────────────────────────────────
+// DO NOT REIMPLEMENT SUBSTRATE MATH: the primitives are conformance-gated across ports,
 import SubstrateLib
 
 /// Tests for `Estate.auditTrail(rowID:)` and `Estate.bitmapState(rowID:asOf:)`.
-/// The cross-row wall-clock window form was dropped: state evolves in
-/// ingest-HLC order (single-maker HLC and event integrity; wall-clock
-/// is not a fold/ordering axis). Capture now emits a sealed genesis
-/// event, so a freshly-captured drawer's trail holds the capture event.
+/// State evolves in ingest-HLC order (single-maker HLC and event integrity;
+/// wall-clock is not a fold/ordering axis), so there is no cross-row wall-clock
+/// window form. A freshly captured drawer's trail starts with a sealed genesis
+/// event for the capture.
 ///
 /// These exercise the typed audit surface. `auditTrail` returns
 /// sealed `AuditEvent` rows from `audit_log`; `bitmapState` delegates
 /// to `AuditLogFold.projectStateAt` (the substrate primitive) to
 /// reconstruct bitmap state at any past HLC.
-@Suite("Estate audit and history API — spec § 7.8.7")
+@Suite("Estate audit and history API — spec § 7.8.7", .scratchDirectory)
 struct AuditAPITests {
 
     /// Build a fresh estate on a unique temp path. Mirrors the helper
     /// in `EstateVerbTests` — keeping a local copy avoids cross-file
     /// test fixture coupling.
     private func makeEstate() async throws -> (Estate, URL) {
-        let dir = FileManager.default.temporaryDirectory
+        let dir = TestScratch.directory
             .appendingPathComponent("locuskit-audit-tests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let path = dir.appendingPathComponent("estate.sqlite3")
@@ -59,7 +48,7 @@ struct AuditAPITests {
     @Test("auditTrail(rowID:) after capture returns the genesis capture event")
     func auditTrail_afterCapture_hasGenesisEvent() async throws {
         let (estate, _) = try await makeEstate()
-        let drawer = try await estate.capture(sampleFrame())
+        let drawer = try await estate.capture(sampleFrame(), now: Date(timeIntervalSince1970: 1_700_000_000))
         let events = try await estate.auditTrail(rowID: drawer.id)
         #expect(events.count == 1)
         #expect(events.first?.verb == "capture")
@@ -68,7 +57,7 @@ struct AuditAPITests {
     @Test("auditTrail(rowID:) after capture + withdraw returns two events: capture then retract")
     func auditTrail_afterWithdraw_genesisPlusRetract() async throws {
         let (estate, _) = try await makeEstate()
-        let drawer = try await estate.capture(sampleFrame())
+        let drawer = try await estate.capture(sampleFrame(), now: Date(timeIntervalSince1970: 1_700_000_000))
         try await estate.withdraw(rowID: drawer.id, reason: "test withdraw")
         let events = try await estate.auditTrail(rowID: drawer.id)
         #expect(events.count == 2)
@@ -82,12 +71,11 @@ struct AuditAPITests {
     @Test("auditTrail(rowID:) for capture + withdraw is HLC-ordered ascending")
     func auditTrail_capturePlusWithdraw_orderedAscending() async throws {
         let (estate, _) = try await makeEstate()
-        let drawer = try await estate.capture(sampleFrame())
+        let drawer = try await estate.capture(sampleFrame(), now: Date(timeIntervalSince1970: 1_700_000_000))
         try await estate.withdraw(rowID: drawer.id, reason: "first")
         let events = try await estate.auditTrail(rowID: drawer.id)
-        // Capture (genesis) then withdraw, in HLC order. _setAdjective is
-        // a test-only helper that does not pass through the gate and
-        // appends no event, so it is not exercised here.
+        // Capture (genesis) then withdraw, in HLC order. This test does not
+        // use _setAdjective, which writes its own audit row.
         #expect(events.count == 2)
         if events.count == 2 {
             #expect(events[0].hlc < events[1].hlc)
@@ -99,7 +87,7 @@ struct AuditAPITests {
     @Test("bitmapState(rowID:asOf:) at the capture HLC matches the live drawer bitmap")
     func bitmapState_atGenesis_matchesLive() async throws {
         let (estate, _) = try await makeEstate()
-        let drawer = try await estate.capture(sampleFrame())
+        let drawer = try await estate.capture(sampleFrame(), now: Date(timeIntervalSince1970: 1_700_000_000))
         // The genesis event makes this reconstruction possible. Fold as
         // of the capture HLC; with no mutations on top, it equals the
         // live drawer bitmap.
@@ -107,6 +95,9 @@ struct AuditAPITests {
         guard let capHLC = events.first?.hlc else { return }
         let state = try await estate.bitmapState(rowID: drawer.id, asOf: capHLC)
         #expect(state.adjectiveBitmap == drawer.adjectiveBitmap)
+        // AuditGate.admit includes all declared vocabulary slots in the capture
+        // event's afterBitmaps.operational. AuditLogFold reconstruction therefore
+        // matches live storage exactly — no masking required.
         #expect(state.operationalBitmap == drawer.operationalBitmap)
         #expect(state.provenanceBitmap == drawer.provenance)
     }
@@ -114,7 +105,7 @@ struct AuditAPITests {
     @Test("bitmapState(rowID:asOf:) reconstructs the pre-withdraw active state from the audit log fold")
     func bitmapState_atGenesisHLC_isActiveBeforeWithdraw() async throws {
         let (estate, _) = try await makeEstate()
-        let drawer = try await estate.capture(sampleFrame())
+        let drawer = try await estate.capture(sampleFrame(), now: Date(timeIntervalSince1970: 1_700_000_000))
         // Capture the genesis event's HLC (the moment of remembering),
         // then withdraw. Folding as of the genesis HLC yields the
         // pre-withdraw active state — the genesis event is what makes
@@ -130,7 +121,7 @@ struct AuditAPITests {
     @Test("bitmapState(rowID:asOf:) before the genesis HLC throws drawerNotFound")
     func bitmapState_beforeGenesis_throws() async throws {
         let (estate, _) = try await makeEstate()
-        let drawer = try await estate.capture(sampleFrame())
+        let drawer = try await estate.capture(sampleFrame(), now: Date(timeIntervalSince1970: 1_700_000_000))
         // An HLC strictly before any event (physical=0). The fold finds
         // no events at or before this asOf → DrawerNotFound (the row
         // had no state yet at that point).
@@ -140,21 +131,19 @@ struct AuditAPITests {
         }
     }
 
+    // MARK: - Audit-write atomicity
     //
-    // The Swift gatedCapture and mutateState paths wrap projection-row
-    // write + audit-append in a single storage.transaction(). These tests
-    // verify the success case: both the drawer projection row and the
-    // sealed audit event are present after each write. The failure-injection
-    // case (audit append throws inside the transaction) is not feasible to
-    // unit-test directly because StorageTransaction.auditLog.append never
-    // throws in test; the transaction rollback semantics are exercised at
-    // the PersistenceKit layer (PersistenceKitSQLiteTests). This test
-    // proves the success path commits both writes atomically.
+    // captureDrawer (through gatedCaptureBody) and mutateState write the
+    // projection row and append the audit event in one source transaction.
+    // These tests cover the success path. Audit-failure rollback is covered
+    // in CascadeRollbackTests.cascade_refused_flip_rolls_back, which refuses
+    // the late predecessor supersede audit and checks that every source write
+    // of the capture rolls back.
 
     @Test("capture: projection row and audit event both present after transactional capture")
     func capture_atomic_projectionRowAndAuditEvent_bothPresent() async throws {
         let (estate, _) = try await makeEstate()
-        let drawer = try await estate.capture(sampleFrame())
+        let drawer = try await estate.capture(sampleFrame(), now: Date(timeIntervalSince1970: 1_700_000_000))
 
         // Both the projection row (via getDrawers) and the audit event
         // (via auditTrail) must be present — they land in one transaction.
@@ -169,7 +158,7 @@ struct AuditAPITests {
     @Test("mutate: projection row update and audit event both present after transactional mutation")
     func mutate_atomic_projectionRowUpdateAndAuditEvent_bothPresent() async throws {
         let (estate, _) = try await makeEstate()
-        let drawer = try await estate.capture(sampleFrame())
+        let drawer = try await estate.capture(sampleFrame(), now: Date(timeIntervalSince1970: 1_700_000_000))
         try await estate.withdraw(rowID: drawer.id, reason: "atomicity test")
 
         // The updated projection row (Withdrawn state) and the new audit

@@ -1,5 +1,6 @@
 // LsaBasisSerializationTests.swift
 //
+// Round-trip and cross-port conformance for LSA basis
 // serialization. The blob serializes the raw SVD factors U/σ/Vᵀ plus the
 // TF-IDF support (vocab, idfWeights, document count). Both query embeddings
 // (fold-in) and training-document embeddings must survive the round trip.
@@ -9,7 +10,7 @@ import Foundation
 import CorpusKit
 import CorpusKitProviders
 import EngramLib
-import VectorKit
+import SynapseKit
 
 private let lsaBasisCorpus: [String] = [
     "car engine drive road vehicle",
@@ -23,7 +24,9 @@ private let lsaBasisProbeTexts: [String] = ["car engine", "vehicle road", "dog a
 
 /// Rank 3 (matches the established LSA conformance suite's small-corpus rank).
 private func buildTrainedLsaProvider() -> LsaProvider {
-    let provider = LsaProvider(rank: 3, svdSweeps: 30)
+    // The shared fixture pins the 1.0 provider envelope; the Rust
+    // leg constructs the same identity explicitly (with_parameters "1.0.0").
+    let provider = LsaProvider(modelVersion: "1.0.0", rank: 3, svdSweeps: 30)
     for doc in lsaBasisCorpus { provider.train(document: doc) }
     provider.finalize()
     return provider
@@ -42,6 +45,14 @@ struct LsaBasisFixture: Codable {
 @Suite("LsaBasisSerialization")
 struct LsaBasisSerializationTests {
 
+    /// SPEC I-7; twin: lsa_basis_serialization_tests.rs rust_serialize_matches_swift_blob_byte_for_byte.
+    @Test func serializedLsaBasisMatchesSharedFixture() throws {
+        let fixture = try JSONDecoder().decode(LsaBasisFixture.self,
+            from: Data(contentsOf: sharedVectorsURL(for: "lsa_basis_blob.json")))
+        let expected = try #require(Data(base64Encoded: fixture.blobBase64))
+        #expect(buildTrainedLsaProvider().serializeBasis() == expected)
+    }
+
     // MARK: - Counts codec (incremental-counts change set)
 
     @Test("counts round-trip preserves vocabulary size + document count")
@@ -53,7 +64,7 @@ struct LsaBasisSerializationTests {
         #expect(restored.documentCount == original.documentCount)
     }
 
-    @Test("counts blob begins with the LSAC magic and the v1 format byte")
+    @Test("counts blob begins with the LSAC magic and the current format byte")
     func countsBlobHeaderIsVersioned() {
         let bytes = [UInt8](buildTrainedLsaProvider().serializeCounts())
         #expect(bytes.count >= 5)
@@ -107,7 +118,7 @@ struct LsaBasisSerializationTests {
         #expect(restored.documentCount == original.documentCount)
     }
 
-    @Test("blob begins with the LSB1 magic and the v1 format byte")
+    @Test("blob begins with the LSB1 magic and the current format byte")
     func blobHeaderIsVersioned() {
         let bytes = [UInt8](buildTrainedLsaProvider().serializeBasis())
         #expect(bytes.count >= 5)
@@ -132,32 +143,6 @@ struct LsaBasisSerializationTests {
         }
     }
 
-    @Test("emit canonical LSA basis fixture when LSA_BASIS_EMIT is set")
-    func emitCanonicalFixture() async throws {
-        guard let path = ProcessInfo.processInfo.environment["LSA_BASIS_EMIT"],
-              !path.isEmpty else { return }
-        let provider = buildTrainedLsaProvider()
-        let blob = provider.serializeBasis()
-        var embeddings: [BasisEmbeddingEntry] = []
-        for text in lsaBasisProbeTexts {
-            let engram = try await provider.embed(text)
-            let floatVec = try await provider.embedFloat(text)
-            embeddings.append(BasisEmbeddingEntry(
-                text: text,
-                block0: engram.block0, block1: engram.block1,
-                block2: engram.block2, block3: engram.block3,
-                floatBits: floatVec.map { $0.bitPattern }))
-        }
-        let doc0 = provider.documentEmbedding(at: 0) ?? []
-        let fixture = LsaBasisFixture(
-            blobBase64: blob.base64EncodedString(),
-            corpus: lsaBasisCorpus, embeddings: embeddings,
-            doc0FloatBits: doc0.map { $0.bitPattern })
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        try encoder.encode(fixture).write(to: URL(fileURLWithPath: path))
-    }
-
     @Test("committed LSA fixture blob reproduces its pinned embeddings")
     func committedFixtureIsSelfConsistent() async throws {
         let url = sharedVectorsURL(for: "lsa_basis_blob.json")
@@ -174,3 +159,4 @@ struct LsaBasisSerializationTests {
                 "fixture doc-0 embedding must match")
     }
 }
+

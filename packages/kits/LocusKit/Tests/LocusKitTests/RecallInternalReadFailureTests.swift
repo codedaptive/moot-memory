@@ -1,9 +1,10 @@
 // RecallInternalReadFailureTests.swift
+// One suite, one behaviour (recall names a degraded stage for each internal read failure), 203 lines: stays whole under the small-files rule (tests under 300).
 //
-// P0-5 sites 1-5: recall internal-read failures must be DISTINGUISHABLE
+// Recall internal-read failures must be DISTINGUISHABLE
 // from a genuine-empty estate. A failed liveRows / room-fingerprints /
-// room-drawer-read / bitmap-eval read previously collapsed to `[]`,
-// identical to "no matches." These tests drive each failure via the
+// room-drawer-read / bitmap-eval read must not look like "no matches."
+// These tests drive each failure via the
 // Estate `_testForceInternalReadError` fault seam and assert the recall
 // genuine-empty estate surfaces NONE. The distinction is the whole point.
 
@@ -11,7 +12,7 @@ import Foundation
 import Testing
 @testable import LocusKit
 
-@Suite("Recall internal-read failure surfacing (P0-5 sites 1-5)")
+@Suite("Recall internal-read failure surfacing (P0-5 sites 1-5)", .scratchDirectory)
 struct RecallInternalReadFailureTests {
 
     // A drawer with the hasVoice operational flag so the pruning path
@@ -40,8 +41,14 @@ struct RecallInternalReadFailureTests {
         let room = try await nodeStore.createNode(displayName: "r1", parentId: wing.id, now: Date())
         let drawerStore = try await DrawerStore(storage: storage)
         try await drawerStore.addDrawer(voiceDrawer(id: "d1", parentNodeId: room.id.uuidString))
-        return try await Estate.open(storage: storage,
-                                     owner: OwnerCredentials(ownerIdentifier: "o"))
+        return try await Estate.open(
+            storage: storage,
+            owner: OwnerCredentials(ownerIdentifier: "o"),
+            // Temp-dir SQLite counts as durable, so the backend-keyed default
+            // would mint into the real login keychain — keep test identities
+            // in memory. (These tests assert recall-failure surfacing, not
+            // signing, so a fresh store per open is fine.)
+            identityKeyStore: InMemoryEstateIdentityKeyStore())
     }
 
     private func drain(_ stream: RecallStream) async -> [String] {
@@ -54,12 +61,18 @@ struct RecallInternalReadFailureTests {
 
     @Test("Genuine-empty estate: empty result, NO degraded stage")
     func genuineEmptyHasNoDegradedStage() async throws {
-        let url = TestStorage.tempURL(); defer { TestStorage.cleanup(url) }
+        let url = TestStorage.tempURL()
         let storage = TestStorage.sqlite(url)
         _ = try await Estate.create(storage: storage,
                                     owner: OwnerCredentials(ownerIdentifier: "o"))
-        let estate = try await Estate.open(storage: storage,
-                                           owner: OwnerCredentials(ownerIdentifier: "o"))
+        let estate = try await Estate.open(
+            storage: storage,
+            owner: OwnerCredentials(ownerIdentifier: "o"),
+            // Temp-dir SQLite counts as durable, so the backend-keyed default would
+            // mint into the login keychain. Keep test identities in memory. These
+            // tests assert recall-failure surfacing, not signing, so a fresh store per
+            // open is fine.
+            identityKeyStore: InMemoryEstateIdentityKeyStore())
 
         // No fault armed. An empty estate must return [] with no stages.
         let stream = await estate.recall(RecallFrame(filterChain: []))
@@ -71,7 +84,7 @@ struct RecallInternalReadFailureTests {
 
     @Test("Non-empty estate, no fault: rows returned, NO degraded stage")
     func successfulRecallHasNoDegradedStage() async throws {
-        let url = TestStorage.tempURL(); defer { TestStorage.cleanup(url) }
+        let url = TestStorage.tempURL()
         let estate = try await seededEstate(url: url)
         let stream = await estate.recall(RecallFrame(filterChain: [.hasFeatureFlag(.hasVoice)]))
         let ids = await drain(stream)
@@ -83,7 +96,7 @@ struct RecallInternalReadFailureTests {
 
     @Test("liveRows read failure → locus.liveRows.readFailed (non-pruning scan)")
     func liveRowsFailureSurfaced() async throws {
-        let url = TestStorage.tempURL(); defer { TestStorage.cleanup(url) }
+        let url = TestStorage.tempURL()
         let estate = try await seededEstate(url: url)
         await estate._setTestForceInternalReadError(.liveRows)
         // Empty filter chain → non-pruning bounded scan path (liveRows).
@@ -96,7 +109,7 @@ struct RecallInternalReadFailureTests {
 
     @Test("room-fingerprints read failure → locus.roomFingerprints.readFailed (pruning path)")
     func roomFingerprintsFailureSurfaced() async throws {
-        let url = TestStorage.tempURL(); defer { TestStorage.cleanup(url) }
+        let url = TestStorage.tempURL()
         let estate = try await seededEstate(url: url)
         await estate._setTestForceInternalReadError(.roomFingerprints)
         // Prunable filter → fingerprint-pruning path (roomLevelEntries).
@@ -108,7 +121,7 @@ struct RecallInternalReadFailureTests {
 
     @Test("room-drawer read failure → locus.roomDrawerRead.readFailed (pruning path)")
     func roomDrawerReadFailureSurfaced() async throws {
-        let url = TestStorage.tempURL(); defer { TestStorage.cleanup(url) }
+        let url = TestStorage.tempURL()
         let estate = try await seededEstate(url: url)
         await estate._setTestForceInternalReadError(.roomDrawerRead)
         let stream = await estate.recall(RecallFrame(filterChain: [.hasFeatureFlag(.hasVoice)]))
@@ -119,7 +132,7 @@ struct RecallInternalReadFailureTests {
 
     @Test("bitmap-eval failure → locus.bitmapEval.failed")
     func bitmapEvalFailureSurfaced() async throws {
-        let url = TestStorage.tempURL(); defer { TestStorage.cleanup(url) }
+        let url = TestStorage.tempURL()
         let estate = try await seededEstate(url: url)
         await estate._setTestForceInternalReadError(.bitmapEval)
         let stream = await estate.recall(RecallFrame(filterChain: []))
@@ -138,7 +151,7 @@ struct RecallInternalReadFailureTests {
 
     @Test("trace-write failure → recall.trace_write_failed, rows STILL returned (fail-closed)")
     func traceWriteFailureSurfacedRowsStillReturned() async throws {
-        let url = TestStorage.tempURL(); defer { TestStorage.cleanup(url) }
+        let url = TestStorage.tempURL()
         let estate = try await seededEstate(url: url)
         await estate._setTestForceInternalReadError(.traceWrite)
         // traceLimit opts the caller into the reward cycle so the write path runs.
@@ -156,7 +169,7 @@ struct RecallInternalReadFailureTests {
 
     @Test("Healthy control: traceLimit set, write succeeds → rows returned, NO stage")
     func traceWriteSuccessRecordsNoStage() async throws {
-        let url = TestStorage.tempURL(); defer { TestStorage.cleanup(url) }
+        let url = TestStorage.tempURL()
         let estate = try await seededEstate(url: url)
         // No fault armed — a genuine successful trace write records nothing.
         var frame = RecallFrame(filterChain: [.hasFeatureFlag(.hasVoice)])
@@ -172,7 +185,7 @@ struct RecallInternalReadFailureTests {
 
     @Test("Fault seam is single-use: next recall behaves normally")
     func faultSeamIsSingleUse() async throws {
-        let url = TestStorage.tempURL(); defer { TestStorage.cleanup(url) }
+        let url = TestStorage.tempURL()
         let estate = try await seededEstate(url: url)
         await estate._setTestForceInternalReadError(.liveRows)
 

@@ -1,9 +1,12 @@
 [package]
 name = "corpus-kit-providers"
+# autotests is off so no file becomes its own program: tests/main.rs includes the unit
+# test files, and the [[test]] entries below name the validation and integration programs.
+autotests = false
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.75"
-description = "Rust port of Swift's CorpusKitProviders target: concrete vectorkit::EmbeddingProvider and Tokenizer implementations. Ships the named text providers (MiniLM, mpnet, EmbeddingGemma) over a host-supplied inference seam plus the DeterministicTokenizer fallback. No model weights or ML-runtime crates are bundled; the host injects the inference pass on every platform (CoreML on Apple, host-chosen runtime on Windows/Linux)."
+description = "Rust port of Swift's CorpusKitProviders target: concrete synapsekit::EmbeddingProvider and Tokenizer implementations. Ships RandomIndexingProvider, LsaProvider and MiniLMTextProvider (over a host-supplied inference seam), the DeterministicTokenizer, default_ensemble (Random Indexing only) and the span-encoder and pair-scorer factories. The optional candle and onnx features add in-process runtimes; the default build bundles no model weights or ML-runtime crates."
 license = "MIT OR Apache-2.0"
 publish = false
 
@@ -11,39 +14,218 @@ publish = false
 name = "corpus_kit_providers"
 path = "src/lib.rs"
 
+# scripts/moot-test reads [package.metadata.moot-test] test-features and passes
+# --features <list> to the test run for this crate. The span encoder
+# (src/candle_provider.rs) and the cross encoder (src/candle_pair_scorer.rs)
+# sit behind #[cfg(feature = "candle")], with their unit tests,
+# the cross_encoder_candle_tests module (cfg-gated on candle in tests/main.rs) and
+# product_loaders_match_the_reference_ids in tests/wordpiece_reference_tests.rs,
+# which reads the shared WordPiece vector through both product tokenizer
+# loaders. Without the feature none of them compiles and the run reports
+# success. The weight-requiring tests stay #[ignore]d, so no model assets are
+# needed. `onnx` compiles the ONNX encoders and their tests (onnx_graph_set,
+# onnx_span_inference, onnx_pair_inference); the asset-gated ones still need
+# MOOT_ONNX_ENCODER_ASSETS and ORT_DYLIB_PATH and say when they did not run.
+[package.metadata.moot-test]
+test-features = ["candle", "onnx", "test-seams"]
+
 [dependencies]
+serde = { version = "1", features = ["derive"] }
 corpus-kit = { path = "../rust" }
-# F5b: substrate-types provides FNV-1a as a public substrate atomic
-# (I-25). DeterministicTokenizer consumes substrate_types::fnv::hash32
-# by name instead of reimplementing the hash inline.
-substrate-types = { package = "substrate-types", git = "https://github.com/codedaptive/moot-core", tag = "v1.0.37" }
+# model-runtime-kit: the process loading rules OnnxGraphSet reads (process_policy)
+# and the ModelHost traits CorpusKit's models are hosted under (hosting.rs).
+# model-runtime-kit depends only on libs, never on CorpusKit: no cycle.
+model-runtime-kit = { package = "model-runtime-kit", git = "https://github.com/codedaptive/moot-system", tag = "v1.1.8" }
+persistence-kit = { package = "persistence-kit", git = "https://github.com/codedaptive/moot-system", tag = "v1.1.8" }
+# substrate-types: FNV-1a as a public substrate atomic (I-25). DeterministicTokenizer
+# calls substrate_types::fnv::hash32 rather than carrying its own copy of the hash.
+substrate-types = { package = "substrate-types", git = "https://github.com/codedaptive/moot-core", tag = "v1.1.8" }
 # substrate-kernel: canonical float-vector ops (l2_normalize, dot, cosine).
 # RandomIndexingProvider calls substrate_kernel::float_vec_ops::l2_normalize
-# instead of the former inline implementation. Layering: corpus-kit-providers
+# rather than its own implementation. Layering: corpus-kit-providers is
 # Repository-owned dependencies use local package paths.
-substrate-kernel = { package = "substrate-kernel", git = "https://github.com/codedaptive/moot-core", tag = "v1.0.37" }
-# B2-5: the named text providers conform to vectorkit::EmbeddingProvider
-# and project pooled vectors through substrate_ml::float_simhash::project
-# (the conformance-gated, bit-identical Swift/Rust SimHash). engram-lib
-# supplies the Engram type the providers return. These mirror the deps
-# Swift's CorpusKitProviders target carries (VectorKit, SubstrateML,
-# EngramLib); the seam shape is identical across ports.
-vectorkit = { path = "../../VectorKit/rust" }
-substrate-ml = { package = "substrate-ml", git = "https://github.com/codedaptive/moot-core", tag = "v1.0.37" }
-engram-lib = { package = "engram-lib", git = "https://github.com/codedaptive/moot-core", tag = "v1.0.37" }
-# FDCProvider: text → FDC code via lattice-lib's Fdc::encode (the Rust port
-# of LatticeLib's FDC runtime). eidetic-lib is not needed directly (FDCProvider
-# calls the lattice-lib surface only) but is declared here for structural
-# parity with Swift's CorpusKitProviders depending on EideticLib.
-# Authority: honest semantic fusion (FDC co-classification signal).
-lattice-lib = { package = "lattice-lib", git = "https://github.com/codedaptive/moot-semantics", tag = "v1.0.37" }
-eidetic-lib = { package = "eidetic-lib", git = "https://github.com/codedaptive/moot-semantics", tag = "v1.0.37" }
+substrate-kernel = { package = "substrate-kernel", git = "https://github.com/codedaptive/moot-core", tag = "v1.1.8" }
+# The named text providers conform to synapsekit::EmbeddingProvider and project
+# pooled vectors through substrate_ml::float_simhash::project (the
+# conformance-gated, bit-identical SimHash). engram-lib supplies the Engram type
+# the providers return.
+synapsekit = { path = "../../SynapseKit/rust" }
+substrate-ml = { package = "substrate-ml", git = "https://github.com/codedaptive/moot-core", tag = "v1.1.8" }
+engram-lib = { package = "engram-lib", git = "https://github.com/codedaptive/moot-core", tag = "v1.1.8" }
+# sha2: sha256 for the ModelDirectoryResolver vocab.txt integrity check.
+sha2 = { version = "0.10" }
+# moot-product-identity: `installed_share`, the one resolver for the installed
+# share/ location the model directory resolver's slot 2 reads. A foundation
+# library below this kit (no layering inversion).
+moot-product-identity = { package = "moot-product-identity", git = "https://github.com/codedaptive/moot-core", tag = "v1.1.8" }
+
+# candle crates (C-1 approved). Gated behind the `candle` feature so the default
+# build, and cargo test without --features candle, stays dependency-free.
+# Enable with `--features candle` to compile CandleNLProvider.
+#
+# Pinned to 0.9.2, the version the maintainer embedding tool builds against. Changing the
+# version requires re-running the §7.3 bench.
+#
+# No hf-hub anywhere in this crate: model weights load exclusively from
+# local files, placed by the caller; no code in this crate touches the network
+# (design doc §7.6 and §4 no-new-network requirement).
+[features]
+# Enable Candle-based in-process ML inference (CandleNLProvider).
+# Requires model assets on disk, in a directory the caller names.
+# The encoder factories select this runtime when MOOTX01_ENCODER_RUNTIME=candle.
+candle = [
+    "dep:candle-core",
+    "dep:candle-nn",
+    "dep:candle-transformers",
+    "dep:tokenizers",
+]
+# onnx: the Rust build's encoder runtime on every platform
+# (RUST_ONNX_ENCODER_SPEC): `OnnxSpanInference` and `OnnxPairInference` over
+# the fixed-shape fp16 export, through ONNX Runtime loaded once per process
+# by onnx-runtime-lib. On Apple hardware the Core ML provider runs the graphs
+# on the Neural Engine. The product crate enables it through GeniusLocusKit's
+# `encoder` and `cross-encoder` features; this crate's default build does not.
+onnx = [
+    "dep:ort",
+    "dep:half",
+    "dep:tokenizers",
+    "dep:onnx-runtime-lib",
+]
+# test-seams: WingLexiconStore::counts_decodes_on_this_thread, the counts-row
+# decode counter behind the one-decode-per-wing cost guard,
+# WingLexiconStore::fold_pair_entries_on_this_thread, the rollback-record pair
+# entries counter behind the per-change fold cost guard,
+# engine_refusal::test_seams (unix), the live log read the engine_refusal_live
+# validation program calls, engine_refusal::with_log_reader, the scripted log
+# the integration program's engine-rule test binds,
+# corpus_kit_providers::with_scoped_lsa_max_cells_on_this_thread (a scoped
+# override of the wing LSA matrix budget on the calling thread), used by this
+# crate's integration program and open to GeniusLocusKit's tests, and
+# with `onnx` the deadline_test_seams facade (the bounded-call gate, its
+# classifiers, the fall-back watch and the re-attempt clock's now),
+# OnnxCallBounds::with_fake_timer, the fake timer the integration program's
+# gate and fall-back watch tests wait on, and
+# OnnxGraphSet::set_last_reattempt_for_test, the re-attempt stamp the
+# integration program's engine-rule test sets. Absent from the
+# shipped binary; enabled by this crate's moot-test features and by
+# GeniusLocusKit's dev-dependency.
+test-seams = []
+
+# ort: the ONNX Runtime binding at the version ModelRuntimeKit providers
+# pinned; `load-dynamic` names the installed library at run time; `half`
+# reads the export's fp16 tensors.
+[dependencies.ort]
+version = "=2.0.0-rc.10"
+default-features = false
+features = ["std", "load-dynamic", "half"]
+optional = true
+
+# The Core ML execution provider is compiled on macOS only, where it exists.
+[target.'cfg(target_os = "macos")'.dependencies.ort]
+version = "=2.0.0-rc.10"
+default-features = false
+features = ["std", "load-dynamic", "half", "coreml"]
+optional = true
+
+# half: the fp16 scalar the export's tensors use.
+[dependencies.half]
+version = "2"
+optional = true
+
+# onnx-runtime-lib: the one owner of ONNX Runtime initialization.
+[dependencies.onnx-runtime-lib]
+package = "onnx-runtime-lib"
+git = "https://github.com/codedaptive/moot-system"
+tag = "v1.1.8"
+optional = true
+
+[dependencies.candle-core]
+version = "=0.9.2"
+optional = true
+
+[dependencies.candle-nn]
+version = "=0.9.2"
+optional = true
+
+[dependencies.candle-transformers]
+version = "=0.9.2"
+optional = true
+
+[dependencies.tokenizers]
+version = "=0.21.4"
+default-features = false
+features = ["onig"]
+optional = true
+
+# serde_json for parsing BERT config.json in the candle feature path.
+[dependencies.serde_json]
+workspace = true
 
 [dev-dependencies]
-# B2-5: the embedding conformance test deserialises the shared canonical
-# vectors (Tests/SharedVectors/embedding_provider_vectors.json) that the
-# Swift leg emits. serde / serde_json are already in use across the
-# workspace (corpus-kit's own conformance tests); no new external
-# dependency is introduced to the project.
+synapsekit = { path = "../../SynapseKit/rust", features = ["test-support"] }
+uuid = { version = "1", features = ["v4"] }
+# The embedding conformance test deserialises the shared canonical vectors
+# (Tests/SharedVectors/embedding_provider_vectors.json). serde and serde_json
+# are already used across the workspace.
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { workspace = true }
+# The WordPiece reference test (tests/wordpiece_reference_tests.rs) runs the
+# BERT pipeline through the `tokenizers` crate to pin the shared WordPiece
+# vector. Same pin and features as the optional tokenizers dependency above, so
+# no new crate enters the graph. As a dev-dependency it builds under a default
+# `make test-one` without pulling in the candle crates.
+tokenizers = { version = "=0.21.4", default-features = false, features = ["onig"] }
+
+# The unit program: tests/main.rs includes the test modules in tests/.
+# Feature-specific modules are cfg-gated there; main has no required-features.
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+# The ONNX seam module is cfg-gated on onnx; its exported-graph checks need
+# MOOT_ONNX_ENCODER_ASSETS and ORT_DYLIB_PATH.
+
+# The ONNX/candle parity module is cfg-gated on both runtime features.
+
+# The batch-fold module is cfg-gated on test-seams for the cost guard's
+# decode counter.
+
+# The group programs run with GROUP=validation or GROUP=integration. Each sets
+# test = false, so plain cargo test, and so the unit run, leaves it out
+# (scripts/moot-test refuses a group target without it).
+
+# Validation: allocations per folded change. Its counting #[global_allocator]
+# is declared in this program alone, so no other test runs under it.
+[[test]]
+name = "fold_allocation_cost"
+path = "tests/validation/fold_allocation_cost.rs"
+test = false
+
+# Validation: rollback-record pair entries per folded change, read through the
+# test-seams counter, so the program builds only with that feature.
+[[test]]
+name = "fold_rollback_record_cost"
+path = "tests/validation/fold_rollback_record_cost.rs"
+test = false
+required-features = ["test-seams"]
+
+# Validation: the engine-refusal read of this process's live unified log, macOS
+# only, through the engine_refusal::test_seams accessors, so the program builds
+# only with that feature.
+[[test]]
+name = "engine_refusal_live"
+path = "tests/validation/engine_refusal_live.rs"
+test = false
+required-features = ["test-seams"]
+
+# Integration: fold rollback over oversized documents, batch folds and a long
+# capture on a real SQLite estate, a wing LSA build under the scoped matrix
+# budget seam, and with `onnx` the bounded ONNX call gate and fall-back watch
+# tests on real threads and the engine-rule test on the real Arctic graphs
+# (onnx_graph_set_engine_rule), all through the test-seams accessors, so the
+# program builds only with that feature.
+[[test]]
+name = "integration"
+path = "tests/integration/main.rs"
+test = false
+required-features = ["test-seams"]

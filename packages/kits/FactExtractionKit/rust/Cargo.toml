@@ -1,0 +1,27 @@
+[package]
+name = "fact-extraction-kit"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+description = "Provider-neutral fact extraction contract and original-source grounding gate."
+license = "MIT OR Apache-2.0"
+publish = false
+# Test targets are declared by hand below. The integration tests are one program
+# (tests/main.rs), so autodiscovery of tests/*.rs is off.
+autotests = false
+
+[lib]
+name = "fact_extraction_kit"
+path = "src/lib.rs"
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+unicode-normalization = "0.1"
+sha2 = "0.10"
+
+serde_json = { workspace = true }

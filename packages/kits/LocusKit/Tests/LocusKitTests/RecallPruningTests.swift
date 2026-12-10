@@ -2,15 +2,14 @@
 //
 // Tests for fingerprint pruning (spec section 7.9.4 step 1): the prune
 // predicates on BitmapEvaluator and the container-aware recall path.
-// The integration test proves the prune is sound and equivalent, it
-// drops a container that cannot match yet returns exactly the rows a
-// full scan would.
+// The integration test proves the prune is sound: it drops a container that
+// cannot match, and returns exactly the rows a full scan would.
 
 import Foundation
 import Testing
 @testable import LocusKit
 
-@Suite("RecallPruningTests")
+@Suite("RecallPruningTests", .scratchDirectory)
 struct RecallPruningTests {
 
     // MARK: - Prune predicates
@@ -68,7 +67,6 @@ struct RecallPruningTests {
     @Test("Recall prunes a non-matching container and returns the equivalent rows")
     func recallPrunesAndStaysEquivalent() async throws {
         let url = TestStorage.tempURL()
-        defer { TestStorage.cleanup(url) }
         let storage = TestStorage.sqlite(url)
 
         // Seed the manifest, then add rows through a bare store so the
@@ -86,8 +84,14 @@ struct RecallPruningTests {
         try await drawerStore.addDrawer(drawer(id: "d2", parentNodeId: room2.id.uuidString, op: 1 << 14))  // hasImage only
 
         // Reopen so the backfill covers both containers.
-        let estate = try await Estate.open(storage: storage,
-                                           owner: OwnerCredentials(ownerIdentifier: "o"))
+        let estate = try await Estate.open(
+            storage: storage,
+            owner: OwnerCredentials(ownerIdentifier: "o"),
+            // Temp-dir SQLite counts as durable, so the backend-keyed default
+            // would mint into the real login keychain — keep test identities
+            // in memory. (These tests assert pruning behavior, not signing,
+            // so a fresh store per open is fine.)
+            identityKeyStore: InMemoryEstateIdentityKeyStore())
 
         // Room r2's OR lacks the hasVoice bit, so it is pruned whole;
         // d1 is the only match.

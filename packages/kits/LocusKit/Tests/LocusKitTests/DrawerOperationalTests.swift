@@ -13,7 +13,7 @@ import Testing
 /// pure value types — enum raw values, bit-extraction accessors,
 /// OptionSet membership, and Codable equality — without touching
 /// DrawerStore.
-@Suite("DrawerOperationalTests")
+@Suite("DrawerOperationalTests", .scratchDirectory)
 struct DrawerOperationalTests {
 
     // MARK: - CaptureChannel raw values (spec § 5.6)
@@ -30,7 +30,7 @@ struct DrawerOperationalTests {
 
     // MARK: - ContentKind raw values (spec § 5.6)
 
-    @Test("ContentKind raw values 0…6 per cookbook §2.4 (fingerprintOnly NEW in v0.6)")
+    @Test("ContentKind raw values 0…7 per cookbook §2.4 (fingerprintOnly NEW in v0.6; dataset NEW per MX-TAB-3)")
     func contentKindRawValues() {
         #expect(ContentKind.prose.rawValue == 0)
         #expect(ContentKind.code.rawValue == 1)
@@ -39,6 +39,7 @@ struct DrawerOperationalTests {
         #expect(ContentKind.structuredJSON.rawValue == 4)
         #expect(ContentKind.imageCaption.rawValue == 5)
         #expect(ContentKind.fingerprintOnly.rawValue == 6)
+        #expect(ContentKind.dataset.rawValue == 7)
     }
 
     // MARK: - DrawerFeatureFlags bit positions (spec § 5.6)
@@ -50,8 +51,8 @@ struct DrawerOperationalTests {
         #expect(DrawerFeatureFlags.hasImage.rawValue       == 0x4000)   // bit 14
         #expect(DrawerFeatureFlags.hasLinks.rawValue       == 0x8000)   // bit 15
         #expect(DrawerFeatureFlags.isPinned.rawValue       == 0x10000)  // bit 16
-        #expect(DrawerFeatureFlags.isKeystone.rawValue     == 0x20000)  // bit 17 NEW
-        #expect(DrawerFeatureFlags.isLockedZone.rawValue   == 0x40000)  // bit 18 NEW
+        #expect(DrawerFeatureFlags.isKeystone.rawValue     == 0x20000)  // bit 17
+        #expect(DrawerFeatureFlags.isLockedZone.rawValue   == 0x40000)  // bit 18
     }
 
     // MARK: - Composite bitmap encoding (spec § 5.6)
@@ -135,6 +136,38 @@ struct DrawerOperationalTests {
         #expect(!drawer.lineageClusteringActive)
     }
 
+    // MARK: - isAnomalous flag (bit 26, cookbook §2.4)
+
+    @Test("isAnomalous is true when bit 26 is set (cookbook §2.4)")
+    func isAnomalousFlagTrue() {
+        // Wire value for bit 26: 1 << 26 = 67108864 (0x4000000).
+        let drawer = makeDrawer(operationalBitmap: 1 << 26)
+        #expect(drawer.isAnomalous)
+    }
+
+    @Test("isAnomalous is false when bit 26 is clear")
+    func isAnomalousFlagFalse() {
+        let drawer = makeDrawer(operationalBitmap: 0x14042)
+        #expect(!drawer.isAnomalous)
+    }
+
+    @Test("isAnomalous does not alias bits 24 or 25")
+    func isAnomalousBitIsolation() {
+        let drawer24 = makeDrawer(operationalBitmap: 1 << 24)
+        let drawer25 = makeDrawer(operationalBitmap: 1 << 25)
+        #expect(!drawer24.isAnomalous)
+        #expect(!drawer25.isAnomalous)
+        let drawer26 = makeDrawer(operationalBitmap: 1 << 26)
+        #expect(!drawer26.stateExtensionActive)
+        #expect(!drawer26.lineageClusteringActive)
+    }
+
+    @Test("DrawerFeatureFlags.isAnomalous rawValue is 1<<26")
+    func isAnomalousFlagWireValue() {
+        // Conformance gate: wire value must be exactly 1 << 26 = 67108864.
+        #expect(DrawerFeatureFlags.isAnomalous.rawValue == (1 << 26))
+    }
+
     // MARK: - Default-zero behavior
 
     /// A Drawer constructed without `operationalBitmap` carries the zero
@@ -162,6 +195,7 @@ struct DrawerOperationalTests {
         #expect(!drawer.hasFeatureFlag(.isLockedZone))
         #expect(!drawer.stateExtensionActive)
         #expect(!drawer.lineageClusteringActive)
+        #expect(!drawer.isAnomalous)
     }
 
     // MARK: - Helpers

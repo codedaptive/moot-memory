@@ -1,74 +1,73 @@
 // LocusKitSchema.swift
 //
-// The LocusKit storage schema, declared in pure PersistenceKit
-// primitives. This replaces the hand-rolled CREATE TABLE / CREATE
-// INDEX / ALTER TABLE / CREATE TRIGGER strings that DrawerStore
-// previously issued against the raw sqlite3 C API.
+// The LocusKit storage schema, declared in pure PersistenceKit primitives: tables,
+// generated columns, indices and the migration ladder.
 //
-// Design notes for the v1 declaration:
+//   - A fresh estate is created at the current layout in one pass. A populated
+//     estate at a supported stored version receives only the migration hops above
+//     that version (see `migrations` and `upgradePath(storedVersion:)`).
 //
-//   - The schema declares at version 1 with every column present.
-//     There is no incremental ALTER/backfill history: the prior
-//     LOCI_V035_* migration ladder was development-time scaffolding
-//     for a store that never shipped, so it is collapsed into the
-//     v1 CREATE. (The five migration tests that exercised that
-//     ladder were removed alongside this file.)
+//   - The audit log lives in PersistenceKit, not as a LocusKit table. Row history
+//     is the sealed-event sequence in `audit_log`; LocusKit-tier reads fold it via
+//     `AuditLogFold.projectStateAt` (cookbook § 5.3).
 //
-//   - The audit log lives in PersistenceKit, not as a LocusKit
-//     table. Row history is the sealed-event sequence in
-//     `audit_log`; LocusKit-tier reads fold it via
-//     `AuditLogFold.projectStateAt` (cookbook § 5.3). The earlier
-//     `bitmap_audit` and `provenance_audit` tables were retired in
-//     the F13 audit-log migration.
+//   - The bit-range functional indices (state cluster, provenance source and
+//     confirmation extracts, operational capture channel) are `generatedColumns`
+//     with structured GeneratedExpression bit algebra, then indexed by ordinary
+//     IndexDeclaration. No index names an inline "column & mask" SQL expression.
+//     The raw SQL in the LocusKitSchema files appears only inside `.custom` migration
+//     operations: the two registry CREATE TABLE statements and the v23 repair.
 //
-//   - The bit-range functional indices (state-cluster on the low
-//     nibble, provenance source/confirmation field extracts, the
-//     operational capture-channel nibble) are declared as
-//     `generatedColumns` with structured GeneratedExpression bit
-//     algebra, then indexed by ordinary IndexDeclaration. This
-//     replaces "CREATE INDEX ... ON drawers (provenance & 0xF)" and
-//     its siblings, which were the one place LocusKit reached past
-//     the storage abstraction into backend SQL text. No
-//     SchemaOperation.custom anywhere.
+//   - Reserve-space discipline. The three Int64 bitmap columns carry documented
+//     bit-range headroom. The map below records which ranges are assigned and which
+//     are free, so a future flag takes a bit that is already allocated and needs no
+//     migration. Each persistent entity table also carries one nullable `.json`
+//     `ext` column for attributes with no named column. Current code writes it for
+//     tunnels (the review ledger, `TunnelReviewLedger`) and for
+//     `fact_extractor_models`, and reads it back on those paths.
 //
-//   - Reserve-space discipline (fleet-wide). The three Int64 bitmap
-//     columns carry documented bit-range headroom; the reservation
-//     map below records which ranges are assigned and which are free,
-//     so a future flag is a bit that was always allocated rather than
-//     a migration. Each persistent entity table also carries one
-//     nullable `.json` extension column to absorb unforeseeable typed
-//     attributes without a schema change. No speculative reserved
-//     columns: the json column is the single width-independent
-//     container for the unknown-future case. This `ext` slot is the
-//     governing convention recorded in nullable entity ext slots (ext forward-compat
-//     slot); 1.0 writes NULL and never reads it. The `keys` table
-//     gained its `ext` column in schema v2, completing the
-//     convention across every persistent LocusKit entity table.
-//
-// Bitmap reservation map (low bit = 0). Ranges marked FREE are
-// documented headroom; consuming one is a value change, not a
-// migration.
+// Bitmap reservation map (low bit = 0), taken from the layout headers of
+// Adjectives.swift, DrawerOperational.swift and Provenance.swift. FREE ranges are
+// documented headroom; taking one is a value change, not a migration.
 //
 //   drawers.adjectiveBitmap (Adjectives.swift)
-//     bits 0-3   state cluster (State raw 0..15)        ASSIGNED
-//     bits 4-6   sensitivity axis                       ASSIGNED
-//     bits 7-9   exportability axis                     ASSIGNED
-//     bits 10-11 trust axis                             ASSIGNED
-//     bits 12-63 FREE (52 bits headroom)
+//     bits 0-5   state (cluster is (state >> 4) & 0x3)
+//     bits 6-11  sensitivity
+//     bits 12-17 exportability
+//     bits 18-23 trust
+//     bit  24    state-extension flag
+//     bit  25    lineage-clustering flag
+//     bit  26    dreaming-recalc-required flag
+//     bit  27    sealed flag
+//     bits 28-63 FREE
 //
 //   drawers.operationalBitmap (DrawerOperational.swift)
-//     bits 0-3   capture channel                        ASSIGNED
-//     bits 4-7   content kind                           ASSIGNED
-//     bits 8-15  feature flags                          ASSIGNED
-//     bits 16-63 FREE (48 bits headroom)
+//     bits 0-5   capture channel
+//     bits 6-11  content kind
+//     bits 12-21 feature flags (hasAttachments through representedByVague)
+//     bits 22-23 vague level
+//     bit  24    state-extension flag
+//     bit  25    lineage-clustering flag
+//     bit  26    isAnomalous
+//     bit  27    spanIndexed
+//     bit  28    factsExtracted
+//     bit  29    factsRejected
+//     bit  30    isVaultClass
+//     bit  31    everAccepted
+//     bits 32-63 FREE
 //
-//   drawers.provenance
-//     bits 0-3   source type                            ASSIGNED
-//     bits 4-6   confirmation                           ASSIGNED
-//     bits 7-63  FREE (57 bits headroom)
+//   drawers.provenance (Provenance.swift)
+//     bits 0-5   source type
+//     bits 6-11  channel
+//     bits 12-17 capture channel
+//     bits 18-23 confirmation
+//     bits 24-29 confidence
+//     bits 30-35 sensitivity at capture
+//     bits 36-41 enrichment status
+//     bits 42-63 FREE
 //
-// The same headroom convention applies to the tunnel, kg_fact, and
-// diary bitmap columns; see each table's section comment.
+// The same headroom convention applies to the tunnel, kg_fact, and diary bitmap
+// columns; see each table's comment in its `LocusKitSchema+*Table.swift`.
 
 import Foundation
 import SubstrateML
@@ -79,714 +78,60 @@ public enum LocusKitSchema {
     /// The kit identifier recorded in PersistenceKit's migrations table.
     public static let kitID = "LocusKit"
 
-    /// Current schema version. v10 adds a UNIQUE constraint on the
-    /// associations table natural key (sourceWing, sourceRoom,
-    /// sourceDrawerId, targetWing, targetRoom, targetDrawerId, label)
-    /// — FINDING-3 duplicate-edge fix. The migration from v9 first
-    /// de-duplicates existing rows, then adds a unique index so the
-    /// constraint is enforced on upgrade paths. Fresh installs carry
-    /// the constraint inline in the table declaration. v9 added
-    /// content_fingerprint BLOB nullable to drawers (CRITICAL fix —
-    /// `fingerprintsCaptured`/`fingerprintBitSeries` previously
-    /// recomputed every drawer's Fingerprint256 from scratch on every
-    /// call; the value is now computed once at write time and read back
-    /// from this column). v8 changes nodes.merkle_root from TEXT to
-    /// BLOB (NT-Q1). v7 added content_hash BLOB nullable to drawers
-    /// (NT-L3) and snapshot_registry + snapshot_attestations tables.
-    /// v6 added order_key REAL nullable to tunnels (NT-L5). v5 added
-    /// erasure_ledger (NT-L4). v4 replaced wing/room with
-    /// parent_node_id (NT-L2). v3 added nodes (NT-L1). v2 added
-    /// keys.ext. No migration ladder beyond v8→v9 and
-    /// v9→v10 — no estate data has shipped.
-    public static let version = 10
+    /// Current schema version.
+    ///
+    /// Version deltas:
+    ///
+    /// - v24: `- idx_drawers_span_debt`, `- idx_kg_facts_vector_debt`,
+    ///   `- idx_kg_facts_vector_holders`. Their byte-order `_bytes` counterparts
+    ///   serve those reads, so the hop drops the uncollated three.
+    /// - v23: `drawers.eventTime` is NOT NULL. The row's event time is the only
+    ///   clock any ordering or window reads; saved time is audit-only.
+    ///   `idx_drawers_eventTime` indexes it. The hop repairs a NULL event time with
+    ///   the row's creation time, then rebuilds `drawers` to the constraint.
+    /// - v22: `+ kg_facts.template_bitmap` (Int64, one permanent bit per template,
+    ///   default 0; ADR-037).
+    /// - v21: `+ kg_facts.derivation_result_id` (nullable; rows written before v21 stay NULL).
+    /// - v20: `+ fact_extractor_models`, source-grounding and extractor-provenance
+    ///   columns on `kg_facts`, and the rebuildable `searchProjection` fields.
+    ///   Drawer bit 28 records extraction completion for the active recipe.
+    /// - v19: `+ encoder_models` (the span-encoder registry: one row per model,
+    ///   one active, marked by bit 0 of `is_active`), `+ drawers.ssc_facts` (the grammar-v1
+    ///   fact anchors, NULL until the enrichment stage writes them), and drawer
+    ///   bit 27 `spanIndexed`. The v16–v18 adornment and distilled storage is
+    ///   retired here: the layout does not carry it, and the hop does not create it.
+    ///
+    /// Migration policy: a v10 estate traverses all six hops, v10 → v19 → v20 →
+    /// v21 → v22 → v23 → v24. An estate at 19, 20, 21, 22 or 23 receives only the hops above its
+    /// version. Development estates at 11–18 are brought to a supported version by
+    /// the SQL surgery script, never by this ladder. `mootx01 upgrade` decides with
+    /// `upgradePath(storedVersion:)` before opening the schema, so a refusal names the
+    /// version and the remedy. PersistenceKit's runner also refuses when the stored
+    /// version sits inside the ladder's range with no hop starting at it, so no other
+    /// opener can stamp such an estate current.
+    ///
+    /// Versions 2–9 are folded into the base CREATE: `keys.ext`, the `nodes` table,
+    /// `drawers.parent_node_id`, the erasure ledger, `tunnels.order_key`,
+    /// `drawers.content_hash`, the snapshot tables, `nodes.merkle_root` and
+    /// `drawers.content_fingerprint`. The hops (`LocusKitSchema+schema.swift`) start at v10.
+    public static let version = 24
 
-    /// The complete LocusKit schema as a PersistenceKit declaration.
-    /// `Storage.open(schema:)` creates every table, generated column,
-    /// and index from this single value. No trigger declarations are
-    /// present; trigger-like behaviour (e.g. audit log rows) is
-    /// implemented in Swift at the verb layer.
-    public static var schema: SchemaDeclaration {
-        SchemaDeclaration(
-            kitID: kitID,
-            version: version,
-            tables: [
-                drawersTable,
-                tunnelsTable,
-                diaryTable,
-                manifestTable,
-                kgFactsTable,
-                proposalsTable,
-                associationsTable,
-                learnedReferencesTable,
-                sourceCatalogTable,
-                nodeBundlesTable,
-                containerFingerprintsTable,
-                recallTraceTable,
-                keysTable,
-                nodesTable,
-                ErasureLedgerSchema.ledgerTable,
-                SnapshotSchema.registryTable,
-                SnapshotSchema.attestationsTable,
-            ],
-            indices: indices,
-            migrations: [
-                // v8 → v9: add content_fingerprint BLOB nullable to drawers.
-                // Without this, an estate created at v8 hits "no such column"
-                // on every write after the daemon binary is upgraded to v9.
-                Migration(fromVersion: 8, toVersion: 9, operations: [
-                    .addColumn(table: "drawers", column: .blob("content_fingerprint", nullable: true))
-                ]),
-                // v9 → v10: add unique index on the associations natural key
-                // (FINDING-3 duplicate-edge fix). Order is mandatory:
-                // de-duplicate first, then create the unique index — a
-                // CREATE UNIQUE INDEX fails if duplicate rows already exist.
-                // The custom SQL removes all but the earliest (MIN rowid)
-                // duplicate for each (sourceWing, sourceRoom, sourceDrawerId,
-                // targetWing, targetRoom, targetDrawerId, label) group.
-                // SQLite's GROUP BY treats NULL values as equal, so
-                // wing/room-level associations (NULL drawer IDs) are also
-                // deduplicated correctly. After dedup, the unique index is
-                // equivalent to the table-level uniqueConstraints declared
-                // on `associationsTable` for fresh installs.
-                Migration(fromVersion: 9, toVersion: 10, operations: [
-                    .custom(
-                        sqlite: """
-                        DELETE FROM "associations" WHERE rowid NOT IN (
-                            SELECT MIN(rowid) FROM "associations"
-                            GROUP BY "sourceWing", "sourceRoom", "sourceDrawerId",
-                                     "targetWing", "targetRoom", "targetDrawerId", "label"
-                        )
-                        """,
-                        postgresql: nil
-                    ),
-                    .addIndex(IndexDeclaration(
-                        name: "idx_associations_natural_key",
-                        table: "associations",
-                        columns: ["sourceWing", "sourceRoom", "sourceDrawerId",
-                                  "targetWing", "targetRoom", "targetDrawerId", "label"],
-                        unique: true
-                    )),
-                ]),
-            ]
-        )
+    /// The lowest stored schema version `mootx01 upgrade` brings to `version`,
+    /// through the hops v10 → v19 → v20 → v21 → v22 → v23 → v24. CE 1.0.35 and 1.0.37 are
+    /// stored at this version.
+    public static let supportedUpgradeFloor = 10
+
+    /// What an upgrade does with an estate whose LocusKit ledger row carries
+    /// `storedVersion`. Read the ledger raw and call this BEFORE
+    /// `Storage.open(schema:)`: the runner stamps `version` whenever no
+    /// ladder entry matches, so an unsupported estate opened blind would be
+    /// marked current with none of the ladder's objects in place.
+    public static func upgradePath(storedVersion: Int) -> SchemaUpgradePath {
+        switch storedVersion {
+        case 0: return .fresh
+        case supportedUpgradeFloor, 19, 20, 21, 22, 23: return .upgrade(from: storedVersion)
+        case version: return .current
+        default: return .unsupported(found: storedVersion)
+        }
     }
-
-    // MARK: - drawers
-
-    /// The drawer table. Primary key `id` is TEXT storing a UUID string.
-    /// Current gated write paths (`DrawerStore.requireUuid`) validate that
-    /// ids are well-formed UUIDs before any insert; `Drawer`'s initializer
-    /// defaults `id` to `UUID().uuidString`.
-    ///
-    /// Generated columns expose the indexed bit-range field extracts
-    /// the retrieval layer dispatches on. They are derived from the
-    /// three bitmap columns and indexed below like ordinary columns.
-    static let drawersTable = TableDeclaration(
-        name: "drawers",
-        columns: [
-            .text("id"),
-            .text("content"),
-            // FK to nodes.id (the room node containing this drawer).
-            // Replaces the stored wing/room text columns (node-tree integrity NT-L2).
-            .text("parent_node_id"),
-            .text("sourceFile", nullable: true),
-            .int("chunkIndex", nullable: true),
-            .text("addedBy"),
-            .timestamp("filedAt"),
-            // Two-clock ingest (ING-01). filedAt is the ingest instant;
-            // eventTime is when the content happened/was authored in the
-            // world. Declared nullable so a row written before this
-            // column existed (or a raw insert that omits it) does not
-            // violate a NOT NULL constraint; drawerFromRow backfills a
-            // NULL/absent eventTime to that row's filedAt. New columns
-            // land in the v1 declaration with no migration ladder, per
-            // this file's design note — no estate data has shipped.
-            .timestamp("eventTime", nullable: true),
-            .text("embeddingModelID"),
-            .timestamp("tombstonedAt", nullable: true),
-            .text("removedByBatch", nullable: true),
-            .bitmap("provenance"),
-            .bitmap("adjectiveBitmap"),
-            .bitmap("operationalBitmap"),
-            // lineageID defaults to the empty string, which
-            // intentionally does not parse as a UUID; drawerFromRow
-            // mints a fresh per-row UUID for that case so legacy or
-            // unset rows never collide on a single lineage.
-            ColumnDeclaration(name: "lineageID", type: .text,
-                              nullable: false, defaultValue: .text("")),
-            ColumnDeclaration(name: "udcCode", type: .text,
-                              nullable: false, defaultValue: .text("")),
-            .text("udcFacets", nullable: true),
-            .text("wikidataQID", nullable: true),
-            .text("wikidataQidsSecondary", nullable: true),
-            // Reserve-space: single typed-flexible extension column,
-            // present from v1, nullable, empty cost approaching zero.
-            // Absorbs unforeseeable per-drawer typed attributes
-            // (future axes, experimental fields) with no migration.
-            .json("ext", nullable: true),
-            // federation disclosure controls Appendix A.1).
-            // NULL = plaintext row (mode 1). Non-null references
-            // keys.key_id and means the content column is ciphertext under
-            // that key. Nullable so plaintext estates write nothing here.
-            .text("keyID", nullable: true),
-            // Per-row content hash computed by the hash-on-write hook
-            // (NT-P2 HashingRowStore). BLOB nullable: NULL for rows
-            // written before hash-on-write was wired. The Merkle rollup
-            // (NT-L3) reads this column to build room/wing/estate roots.
-            .blob("content_hash", nullable: true),
-            // The row's Fingerprint256 (32-byte little-endian wire
-            // format, see Fingerprint256.wireBytes), computed by
-            // DrawerStore at every insert and refreshed at every update
-            // that can change a fingerprint input (adjectiveBitmap,
-            // operationalBitmap, provenance, udcCode, wikidataQID —
-            // see EstateFingerprintFamilies.fingerprint(of:)).
-            // `fingerprintsCaptured`/`fingerprintBitSeries` read this
-            // column directly instead of recomputing per call. Nullable
-            // only so a row can never fail a NOT NULL constraint if a
-            // future write path is added without going through
-            // DrawerStore's refresh helper; DrawerStore always populates
-            // it and treats a NULL/malformed value at read time as a
-            // fail-loud LocusKitError, not a silent fallback.
-            .blob("content_fingerprint", nullable: true)
-        ],
-        primaryKey: ["id"],
-        generatedColumns: [
-            // (adjectiveBitmap & 0x3F), the state field. Indexed for
-            // the active-predecessor lookup in the supersession
-            // cascade and for state-filtered reads. Cookbook §2.3
-            // 6-bit field; the per-cluster predicate is
-            // `(state >> 4) & 0x3` over this indexed value.
-            GeneratedColumn(
-                name: "g_state_cluster",
-                type: .int,
-                expression: .bitAnd(.column("adjectiveBitmap"), .literal(0x3F))
-            ),
-            // (provenance & 0xF), the provenance source type.
-            GeneratedColumn(
-                name: "g_provenance_source",
-                type: .int,
-                expression: .bitAnd(.column("provenance"), .literal(0xF))
-            ),
-            // (provenance >> 4) & 0x7, the provenance confirmation.
-            GeneratedColumn(
-                name: "g_provenance_confirmation",
-                type: .int,
-                expression: .bitAnd(.shiftRight(.column("provenance"), 4), .literal(0x7))
-            ),
-            // (operationalBitmap & 0xF), the capture channel.
-            GeneratedColumn(
-                name: "g_operational_channel",
-                type: .int,
-                expression: .bitAnd(.column("operationalBitmap"), .literal(0xF))
-            )
-        ],
-        hashable: true
-    )
-
-    // MARK: - tunnels
-    //
-    // Bitmap headroom mirrors the drawer convention: adjectiveBitmap,
-    // operationalBitmap, and provenanceBitmap each carry their
-    // assigned low ranges with the high bits FREE. kind_id is the
-    // typed TunnelKind vocabulary (default 1 = .references).
-    static let tunnelsTable = TableDeclaration(
-        name: "tunnels",
-        columns: [
-            .text("id"),
-            .text("sourceWing"),
-            .text("sourceRoom"),
-            .text("sourceDrawerId", nullable: true),
-            .text("targetWing"),
-            .text("targetRoom"),
-            .text("targetDrawerId", nullable: true),
-            .text("label"),
-            .text("addedBy"),
-            .timestamp("filedAt"),
-            .timestamp("tombstonedAt", nullable: true),
-            .text("removedByBatch", nullable: true),
-            ColumnDeclaration(name: "kind_id", type: .int,
-                              nullable: false, defaultValue: .int(1)),
-            .bitmap("adjectiveBitmap"),
-            .bitmap("operationalBitmap"),
-            .bitmap("provenanceBitmap"),
-            // Fractional-index sibling ordering for .parent tunnels
-            // (node-tree integrity, NT-L5). REAL nullable; nil for non-parent kinds.
-            .float("order_key", nullable: true),
-            .json("ext", nullable: true)
-        ],
-        primaryKey: ["id"]
-    )
-
-    // MARK: - diary
-    //
-    // operationalBitmap default 0 = eventClass .capture, severity
-    // .trace, actorClass .user, batch .standalone,
-    // requiresFollowup false. Same headroom convention.
-    //
-    // reward (REAL nullable): explicit quality signal written at
-    // diary-entry time. Present from v1; nil = no explicit reward
-    // (daemon falls back to RecallTraceItem.used). Populated by
-    // callers that have a quality signal (user rating, model confidence,
-    // etc.). See DiaryEntry.reward and NEURONKIT_SPEC § 3.1 step 1a.
-    //
-    // rewardProvenance (TEXT nullable): human-readable tag for how
-    // `reward` was derived (e.g. "user-rating", "model-confidence").
-    // Nil when reward is nil.
-    static let diaryTable = TableDeclaration(
-        name: "diary",
-        columns: [
-            .text("id"),
-            .text("agentName"),
-            .text("entry"),
-            .text("topic"),
-            .text("wing"),
-            .text("room"),
-            .timestamp("filedAt"),
-            .text("embeddingModelID"),
-            .timestamp("tombstonedAt", nullable: true),
-            .text("removedByBatch", nullable: true),
-            .bitmap("operationalBitmap"),
-            // Explicit reward channel (NEURONKIT_SPEC § 3.1 step 1a).
-            // REAL nullable: 0.0–1.0 quality score or nil.
-            .float("reward", nullable: true),
-            // Provenance tag for the reward value. TEXT nullable.
-            .text("rewardProvenance", nullable: true),
-            .json("ext", nullable: true)
-        ],
-        primaryKey: ["id"]
-    )
-
-    // MARK: - manifest
-
-    static let manifestTable = TableDeclaration(
-        name: "manifest",
-        columns: [
-            .text("key"),
-            .text("value")
-        ],
-        primaryKey: ["key"]
-    )
-
-    // MARK: - kg_facts
-    //
-    // KGFact persistence per spec section 4.1. Three Int64 bitmap
-    // columns mirror the in-memory value type's adjective /
-    // operational / provenance axes, same headroom convention.
-    // MARK: - container fingerprints (recall-pruning OR-reductions)
-
-    /// Per-container OR-reductions of the three bitmap fields, the
-    /// pruning fingerprints of spec section 11.5 that recall filter
-    /// ordering (section 7.9.4 step 1) tests before any per-row scan.
-    /// A room-level row (room non-empty) holds the OR of every active
-    /// drawer's bitmaps in that room; a wing-level row (room == "") is
-    /// the OR of its rooms. The OR is monotone, so a capture ORs the
-    /// new row's bits in incrementally; bit-clearing mutations leave
-    /// the row a sound over-approximation until a periodic rebuild
-    /// tightens it (extra set bits never prune a container that holds
-    /// a match, they only forgo a prune). Not append-only.
-    static let containerFingerprintsTable = TableDeclaration(
-        name: "container_fingerprints",
-        columns: [
-            .text("wing"),
-            .text("room"),            // "" for the wing-level roll-up
-            .bitmap("adjectiveOR"),
-            .bitmap("operationalOR"),
-            .bitmap("provenanceOR"),
-            .timestamp("updatedAt")
-        ],
-        primaryKey: ["wing", "room"]
-    )
-
-    // MARK: - node bundles (bundle-algebra count-vector aggregates)
-
-    /// Per-node count-vector bundles for the bundle algebra
-    /// (bundle algebra and erasure,
-    /// estate node containment). The node is the
-    /// wing/room grouping: a room-level row (room non-empty) bundles
-    /// the drawers in that room, and a wing-level row (room == "") is
-    /// the merge of its rooms. `bundleKind` is "A" for the active
-    /// centroid and "B" for the departed accumulator. `counts` holds
-    /// the 256 per-bit counts as little-endian UInt32 (1024 bytes) and
-    /// `n` the member count. Not append-only: Bundle A rows are
-    /// rewritten on each recompute and Bundle B rows on each departure.
-    static let nodeBundlesTable = TableDeclaration(
-        name: "node_bundles",
-        columns: [
-            .text("wing"),
-            .text("room"),         // "" for the wing-level roll-up
-            .text("bundleKind"),   // "A" active centroid, "B" departed accumulator
-            .int("n"),
-            .blob("counts"),       // 256 UInt32 little-endian = 1024 bytes
-            .timestamp("updatedAt")
-        ],
-        primaryKey: ["wing", "room", "bundleKind"]
-    )
-
-    static let kgFactsTable = TableDeclaration(
-        name: "kg_facts",
-        columns: [
-            .text("id"),
-            .text("subject"),
-            .text("predicate"),
-            .text("object"),
-            .text("sourceDrawerID"),
-            .bitmap("adjectiveBitmap"),
-            .bitmap("operationalBitmap"),
-            .bitmap("provenanceBitmap"),
-            .timestamp("filedAt"),
-            .json("ext", nullable: true)
-        ],
-        primaryKey: ["id"],
-        generatedColumns: [
-            // (adjectiveBitmap & 0x3F), the raw 6-bit RowState. Active
-            // kgFact recall filters to the RowState Cluster-A set via
-            // `g_state_cluster < RowState.activeClusterUpperBoundRaw`
-            // (the cluster-B floor, 16) — active/pending/contested/accepted
-            // kept, retired B/C states (16+/32+) excluded; the field
-            // extract is indexed here as on drawers. Cookbook §2.3 6-bit
-            // field. The boundary is sourced from the RowState automaton,
-            // never a bare literal — equivalent to RowState Cluster-A for
-            // every defined raw.
-            GeneratedColumn(
-                name: "g_state_cluster",
-                type: .int,
-                expression: .bitAnd(.column("adjectiveBitmap"), .literal(0x3F))
-            )
-        ]
-    )
-
-    // MARK: - proposals
-    //
-    // Three Int64 bitmap columns mirror the in-memory value type's
-    // adjective / operational / provenance axes; `candidateState` is a
-    // fourth bitmap carrying the proposed adjective set the proposal
-    // would apply to its target if accepted (cookbook §10.7
-    // candidate_state). The lattice anchor (cookbook §2.7 / I-16) is
-    // stored as the same four columns drawers use — udcCode +
-    // udcFacets + wikidataQID + wikidataQidsSecondary — with udcCode
-    // TEXT NOT NULL DEFAULT ''; `addProposal` rejects an empty anchor
-    // before insert. Same headroom convention as kg_facts.
-    static let proposalsTable = TableDeclaration(
-        name: "proposals",
-        columns: [
-            .text("id"),
-            .text("targetRowID"),
-            .text("justification", nullable: true),
-            .bitmap("candidateState"),
-            .bitmap("adjectiveBitmap"),
-            .bitmap("operationalBitmap"),
-            .bitmap("provenanceBitmap"),
-            ColumnDeclaration(name: "udcCode", type: .text,
-                              nullable: false, defaultValue: .text("")),
-            .text("udcFacets", nullable: true),
-            .text("wikidataQID", nullable: true),
-            .text("wikidataQidsSecondary", nullable: true),
-            .timestamp("filedAt"),
-            .json("ext", nullable: true)
-        ],
-        primaryKey: ["id"],
-        generatedColumns: [
-            // (adjectiveBitmap & 0x3F), the state field. Proposals are
-            // filtered by lifecycle state — pending while awaiting
-            // confirmation vs accepted/rejected/withdrawn afterward —
-            // via the per-cluster predicate `(state >> 4) & 0x3`; the
-            // field extract is indexed here as on drawers and kg_facts.
-            // Cookbook §2.3 6-bit field.
-            GeneratedColumn(
-                name: "g_state_cluster",
-                type: .int,
-                expression: .bitAnd(.column("adjectiveBitmap"), .literal(0x3F))
-            )
-        ]
-    )
-
-    // MARK: - associations
-    //
-    // The edge-shaped sibling of `tunnels`: source + target endpoints
-    // (wing + room + optional drawer id), three Int64 bitmap columns, and
-    // the Rev 1.0 soft-delete reservation. Two differences from `tunnels`:
-    // there is no `kind_id` (an association carries no typed-relationship
-    // vocabulary — all semantics live in operationalBitmap, cookbook §2.4),
-    // and the lattice anchor (cookbook §2.7 / I-16, anchored to the
-    // lattice-midpoint of the endpoints) is stored as the same four columns
-    // drawers and proposals use — udcCode TEXT NOT NULL DEFAULT '' +
-    // udcFacets + wikidataQID + wikidataQidsSecondary; `addAssociation`
-    // rejects an empty anchor before insert. Same headroom convention as
-    // tunnels. No generated columns — like `tunnels`, the edge endpoints
-    // (not a state cluster) are the indexed query paths.
-    //
-    // v10 (FINDING-3): unique constraint on the natural key
-    // (sourceWing, sourceRoom, sourceDrawerId, targetWing, targetRoom,
-    // targetDrawerId, label) prevents duplicate edges from accumulating.
-    // `addAssociation` is INSERT-OR-IGNORE (swallows duplicateKey from
-    // the constraint). SQLite treats NULL sourceDrawerId/targetDrawerId
-    // as distinct values in the index, so the constraint is precise
-    // for drawer-level associations (always produced by
-    // VectorSimilaritySignal) and permissive for wing/room-level
-    // associations (NULL drawer IDs, unusual case).
-    static let associationsTable = TableDeclaration(
-        name: "associations",
-        columns: [
-            .text("id"),
-            .text("sourceWing"),
-            .text("sourceRoom"),
-            .text("sourceDrawerId", nullable: true),
-            .text("targetWing"),
-            .text("targetRoom"),
-            .text("targetDrawerId", nullable: true),
-            .text("label"),
-            .text("addedBy"),
-            .timestamp("filedAt"),
-            .timestamp("tombstonedAt", nullable: true),
-            .text("removedByBatch", nullable: true),
-            ColumnDeclaration(name: "udcCode", type: .text,
-                              nullable: false, defaultValue: .text("")),
-            .text("udcFacets", nullable: true),
-            .text("wikidataQID", nullable: true),
-            .text("wikidataQidsSecondary", nullable: true),
-            .bitmap("adjectiveBitmap"),
-            .bitmap("operationalBitmap"),
-            .bitmap("provenanceBitmap"),
-            .json("ext", nullable: true)
-        ],
-        primaryKey: ["id"],
-        uniqueConstraints: [
-            // Natural-key uniqueness: one active edge per
-            // (source endpoint, target endpoint, label) tuple.
-            // Enforced for INSERT-OR-IGNORE semantics in
-            // `addAssociation` (FINDING-3).
-            ["sourceWing", "sourceRoom", "sourceDrawerId",
-             "targetWing", "targetRoom", "targetDrawerId", "label"]
-        ]
-    )
-
-    // MARK: - learned_references
-    //
-    // §7.8.2, and cookbook §2.4/§2.7. The substrate the grounding-driven
-    // `learn` verb writes to (learnedReference is the only noun accepting
-    // learn). Mirrors `associations` structurally — a required lattice
-    // anchor stored as the same four columns (udcCode TEXT NOT NULL
-    // DEFAULT '' + udcFacets + wikidataQID + wikidataQidsSecondary;
-    // `addLearnedReference` rejects an empty anchor before insert), three
-    // Int64 bitmap columns, and the Rev 1.0 soft-delete reservation. Two
-    // content columns replace the edge endpoints: `sourceCatalogID` (the
-    // SourceCatalogEntry reference, stored as an identifier the way
-    // kg_facts stores sourceDrawerID) and `handle` (the reference URI).
-    // No generated columns — the query paths are id, handle, source, and
-    // the lattice anchor, not a state cluster. Same headroom convention.
-    // The refresh_policy / drift_severity / mode / source operational
-    // axes (cookbook §2.4) live in operationalBitmap, not as columns.
-    static let learnedReferencesTable = TableDeclaration(
-        name: "learned_references",
-        columns: [
-            .text("id"),
-            .text("sourceCatalogID"),
-            .text("handle"),
-            .text("addedBy"),
-            .timestamp("filedAt"),
-            .timestamp("tombstonedAt", nullable: true),
-            .text("removedByBatch", nullable: true),
-            ColumnDeclaration(name: "udcCode", type: .text,
-                              nullable: false, defaultValue: .text("")),
-            .text("udcFacets", nullable: true),
-            .text("wikidataQID", nullable: true),
-            .text("wikidataQidsSecondary", nullable: true),
-            .bitmap("adjectiveBitmap"),
-            .bitmap("operationalBitmap"),
-            .bitmap("provenanceBitmap"),
-            .json("ext", nullable: true)
-        ],
-        primaryKey: ["id"]
-    )
-
-    // MARK: - source_catalog
-    //
-    // SourceCatalogEntry persistence per arch spec §7.8.2. The durable,
-    // queryable record of an external source from which references are
-    // learned — the `source` slot of the grounding-driven `learn` verb.
-    // The learn verb derives every LearnedReference's genuine lattice
-    // anchor from the matching catalog entry (never a sentinel), so the
-    // anchor lives here as the same four columns every anchored noun uses
-    // (udcCode TEXT NOT NULL DEFAULT '' + udcFacets + wikidataQID +
-    // wikidataQidsSecondary; addSourceCatalogEntry rejects an empty
-    // anchor). `kind` is the SourceKind raw (Int). `handle` is the
-    // source's own canonical locator, indexed for the learn verb's
-    // source-resolution probe.
-    static let sourceCatalogTable = TableDeclaration(
-        name: "source_catalog",
-        columns: [
-            .text("id"),
-            .int("kind"),
-            .text("handle"),
-            .text("addedBy"),
-            .timestamp("firstSeen"),
-            ColumnDeclaration(name: "udcCode", type: .text,
-                              nullable: false, defaultValue: .text("")),
-            .text("udcFacets", nullable: true),
-            .text("wikidataQID", nullable: true),
-            .text("wikidataQidsSecondary", nullable: true),
-            .json("ext", nullable: true)
-        ],
-        primaryKey: ["id"]
-    )
-
-    // MARK: - recall_trace
-    //
-    // RecallTraceItem persistence per NEURONKIT_SPEC §3.1. One row per
-    // drawer returned by a recall operation. The `used` flag (bit 0 of
-    // operationalBitmap) is flipped to 1 when the reward path consumes
-    // the row; Bradley-Terry uses this distinction when computing
-    // tournament weights (cookbook §8.12).
-    //
-    // operationalBitmap reservation:
-    //   bit 0   used                         ASSIGNED
-    //   bits 1–63  FREE (63 bits headroom)
-    //
-    // `score` is REAL nullable: the recall may not produce a score for
-    // every row (e.g. ordered-by-capture-time queries).
-    // `recalledAt` is TEXT ISO8601 (fleet date-storage rule).
-    static let recallTraceTable = TableDeclaration(
-        name: "recall_trace",
-        columns: [
-            .text("id"),
-            .text("target"),
-            .timestamp("recalledAt"),
-            // score: REAL nullable (TypedValue.float). PersistenceKit
-            // exposes Double precision via the .float column type.
-            .float("score", nullable: true),
-            .bitmap("operationalBitmap"),
-            .json("ext", nullable: true)
-        ],
-        primaryKey: ["id"]
-    )
-
-    // MARK: - keys
-    //
-    // federation disclosure controls Appendix A.1). Maps a
-    // stable key identifier to the wrapped key bytes. `wrapped` is intended
-    // to hold the data key wrapped by the platform keystore (Secure Enclave
-    // / TPM) — the registry must never hold a raw unwrapped key.
-    // `created_at` is TEXT ISO8601 per the fleet date-storage rule.
-    // drawers.keyID references key_id; a record under an absent key is
-    // unreadable, not missing (Appendix A.1).
-    //
-    // wires per-row content crypto, but does NOT yet populate this table.
-    // The estate key currently lives only in memory
-    // (EstateEncryptionConfig.key). Populating `wrapped` requires the
-    // hardware-wrapping path (Secure Enclave / TPM), which is a follow-on
-    // mission; writing a raw key here would be a regression. Until then the
-    // registry is intentionally empty.
-    static let keysTable = TableDeclaration(
-        name: "keys",
-        columns: [
-            .text("key_id"),
-            .text("algorithm"),     // e.g. "AES-GCM-256"
-            .blob("wrapped"),       // key bytes wrapped by platform keystore
-            .timestamp("created_at"),
-            // Reserve-space forward-compat slot. Nullable
-            // `.json`, present from schema v2. Reserves the slot, not a
-            // shape: future key-registry metadata (rotation lineage,
-            // KMS provider tags) serializes here migration-free. 1.0
-            // writes NULL and never reads it.
-            .json("ext", nullable: true)
-        ],
-        primaryKey: ["key_id"]
-    )
-
-    // MARK: - nodes
-
-    /// Container nodes for the estate's containment tree. Estate
-    /// (depth 0), wing (depth 1), room (depth 2). Drawers reference
-    /// their parent room via `parent_node_id` on the drawers table
-    /// (NT-L2). The `merkle_root` column stores a 32-byte BLOB
-    /// populated by `MerkleRollup`; current capture paths defer the
-    /// rollup rather than computing it inline on every write.
-    ///
-    /// HLC columns (`created_hlc`, `tombstoned_hlc`) are tagged with
-    /// ColumnRole so PersistenceKit's as-of filter operates over nodes
-    /// identically to drawers.
-    static let nodesTable = TableDeclaration(
-        name: "nodes",
-        columns: [
-            .text("id"),
-            .text("parent_id", nullable: true),
-            .text("display_name"),
-            .text("lookup_name"),
-            .int("depth"),
-            .int("lifecycle"),
-            .createdHlc("created_hlc"),
-            .tombstonedHlc("tombstoned_hlc"),
-            .timestamp("tombstoned_at", nullable: true),
-            .blob("merkle_root", nullable: true),
-            .timestamp("created_at"),
-            .timestamp("updated_at"),
-            .json("ext", nullable: true)
-        ],
-        primaryKey: ["id"]
-    )
-
-    // MARK: - indices
-
-    /// Every index from the prior hand-rolled schema, including the
-    /// bit-range functional indices, which now name generated columns
-    /// rather than inline "column & mask" SQL expressions.
-    static let indices: [IndexDeclaration] = [
-        // drawers — parent_node_id replaces the wing/room indices (node-tree integrity NT-L2)
-        IndexDeclaration(name: "idx_drawers_parent_node_id", table: "drawers", columns: ["parent_node_id"]),
-        IndexDeclaration(name: "idx_drawers_sourceFile", table: "drawers", columns: ["sourceFile"]),
-        IndexDeclaration(name: "idx_drawers_tombstoned", table: "drawers", columns: ["tombstonedAt"]),
-        IndexDeclaration(name: "idx_drawers_lineageID", table: "drawers", columns: ["lineageID"]),
-        IndexDeclaration(name: "idx_drawers_udcCode", table: "drawers", columns: ["udcCode"]),
-        // bit-range functional indices, now on generated columns
-        IndexDeclaration(name: "idx_drawers_provenance_source", table: "drawers", columns: ["g_provenance_source"]),
-        IndexDeclaration(name: "idx_drawers_provenance_confirmation", table: "drawers", columns: ["g_provenance_confirmation"]),
-        IndexDeclaration(name: "idx_drawers_operational_channel", table: "drawers", columns: ["g_operational_channel"]),
-        IndexDeclaration(name: "idx_drawers_state_cluster", table: "drawers", columns: ["g_state_cluster"]),
-        // tunnels
-        IndexDeclaration(name: "idx_tunnels_source", table: "tunnels", columns: ["sourceWing", "sourceRoom"]),
-        IndexDeclaration(name: "idx_tunnels_target", table: "tunnels", columns: ["targetWing", "targetRoom"]),
-        // Parent-edge lookup: find the parent tunnel for a child drawer,
-        // and find all children of a parent drawer (node-tree integrity, NT-L5).
-        IndexDeclaration(name: "idx_tunnels_kind_source_drawer", table: "tunnels", columns: ["kind_id", "sourceDrawerId"]),
-        IndexDeclaration(name: "idx_tunnels_kind_target_drawer", table: "tunnels", columns: ["kind_id", "targetDrawerId"]),
-        // diary
-        IndexDeclaration(name: "idx_diary_agent", table: "diary", columns: ["agentName"]),
-        IndexDeclaration(name: "idx_diary_wing", table: "diary", columns: ["wing"]),
-        IndexDeclaration(name: "idx_diary_filedAt", table: "diary", columns: ["filedAt"]),
-        // kg_facts
-        IndexDeclaration(name: "idx_kg_facts_sourceDrawer", table: "kg_facts", columns: ["sourceDrawerID"]),
-        IndexDeclaration(name: "idx_kg_facts_subject", table: "kg_facts", columns: ["subject"]),
-        IndexDeclaration(name: "idx_kg_facts_state_cluster", table: "kg_facts", columns: ["g_state_cluster"]),
-        // proposals — query paths: by target row (which proposals act
-        // on a row), by lattice anchor (anchor resolution), and by
-        // lifecycle state cluster (pending vs resolved)
-        IndexDeclaration(name: "idx_proposals_target", table: "proposals", columns: ["targetRowID"]),
-        IndexDeclaration(name: "idx_proposals_udcCode", table: "proposals", columns: ["udcCode"]),
-        IndexDeclaration(name: "idx_proposals_state_cluster", table: "proposals", columns: ["g_state_cluster"]),
-        // associations — edge-lookup query paths mirror tunnels (source +
-        // target endpoint), plus the lattice-anchor resolution index.
-        IndexDeclaration(name: "idx_associations_source", table: "associations", columns: ["sourceWing", "sourceRoom"]),
-        IndexDeclaration(name: "idx_associations_target", table: "associations", columns: ["targetWing", "targetRoom"]),
-        IndexDeclaration(name: "idx_associations_udcCode", table: "associations", columns: ["udcCode"]),
-        // learned_references — query paths: by handle (does this reference
-        // already exist?), by source (refresh sweep over one source's
-        // references), and by lattice anchor (anchor resolution).
-        IndexDeclaration(name: "idx_learned_references_handle", table: "learned_references", columns: ["handle"]),
-        IndexDeclaration(name: "idx_learned_references_source", table: "learned_references", columns: ["sourceCatalogID"]),
-        IndexDeclaration(name: "idx_learned_references_udcCode", table: "learned_references", columns: ["udcCode"]),
-        // source_catalog — query path: by handle (does this source already
-        // have a catalog entry? — the learn verb's source-resolution probe).
-        IndexDeclaration(name: "idx_source_catalog_handle", table: "source_catalog", columns: ["handle"]),
-        // recall_trace — query paths: by target (reward lookup) and by
-        // recalledAt (chronological reward sweep)
-        IndexDeclaration(name: "idx_recall_trace_target", table: "recall_trace", columns: ["target"]),
-        IndexDeclaration(name: "idx_recall_trace_recalledAt", table: "recall_trace", columns: ["recalledAt"]),
-        // nodes — node-tree integrity: parent_id for child queries,
-        // (parent_id, lookup_name) supports I-NT-4 active-uniqueness lookup
-        // (app-layer enforcement only — partial unique not DB-enforceable),
-        // (depth, lookup_name) for depth-scoped resolution.
-        IndexDeclaration(name: "idx_nodes_parent_id", table: "nodes", columns: ["parent_id"]),
-        IndexDeclaration(name: "idx_nodes_parent_lookup", table: "nodes", columns: ["parent_id", "lookup_name"]),
-        IndexDeclaration(name: "idx_nodes_depth_lookup", table: "nodes", columns: ["depth", "lookup_name"])
-    ]
 }

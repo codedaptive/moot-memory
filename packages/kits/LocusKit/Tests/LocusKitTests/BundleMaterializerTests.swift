@@ -1,6 +1,6 @@
 // BundleMaterializerTests.swift
 //
-// Tests for the Bundle A materialization, the first real caller of
+// Tests for the Bundle A materialization, which calls
 // countFold256. The keystone is that the wing roll-up, computed by
 // merging the stored room bundles through a blob round-trip, equals the
 // direct fold of every active drawer in the wing. That exercises the
@@ -10,22 +10,11 @@
 import Foundation
 import SubstrateTypes
 import Testing
-// ─────────────────────────────────────────────────────────────────
-// DO NOT REIMPLEMENT SUBSTRATE MATH.
-//
-// The substrate publishes conformance-gated, byte-identical
-// Swift+Rust implementations of every primitive listed in
-// docs/engineering/HARNESS_REFERENCE.md. If you
-// need SimHash, Hamming, OR-reduce, Fingerprint256 ops, HammingNN
-// top-K, HLC, AuditGate, MatrixDecay, AuditLogFold, Bradley-Terry,
-// NMF, FFT, eigenvalue centrality, or any other substrate primitive,
-// it's already in SubstrateTypes / SubstrateKernel / SubstrateML.
-// CI catches drift four ways. See packages/libs/Substrate{Types,
-// ─────────────────────────────────────────────────────────────────
+// DO NOT REIMPLEMENT SUBSTRATE MATH: the primitives are conformance-gated across ports,
 import SubstrateLib
 @testable import LocusKit
 
-@Suite("BundleMaterializerTests")
+@Suite("BundleMaterializerTests", .scratchDirectory)
 struct BundleMaterializerTests {
 
     private let estateUUID = "33333333-3333-3333-3333-333333333333"
@@ -72,10 +61,14 @@ struct BundleMaterializerTests {
         let lineage = "00000000-0000-0000-0000-0000000000" + String(id.suffix(2))
         let lineageID = UUID(uuidString: lineage) ?? UUID()
         let content = "c-" + id
+        // New drawers start with operationalBitmap 0. The fingerprint() function hashes
+        // operationalBitmap; the constructed struct and the stored row must agree for
+        // CountVector256 folds to produce the expected result.
         return Drawer(id: TestStorage.tid(id), content: content, parentNodeId: parentNodeId, addedBy: "test",
                       filedAt: Date(timeIntervalSince1970: 1_700_000_000),
                       embeddingModelID: "m",
                       adjectiveBitmap: adjective,
+                      operationalBitmap: 0,
                       lineageID: lineageID)
     }
 
@@ -99,11 +92,9 @@ struct BundleMaterializerTests {
 
     @Test("decodeCounts throws LocusKitError.invalidContent on a wrong-sized blob")
     func decodeCountsThrowsOnMalformedBlob() {
-        // Pre-F12 this trapped via `precondition`, taking the process down
-        // on a corrupt or empty bundles row; post-fix it surfaces a typed
-        // error so callers can recover. Both the empty blob (Data() that
-        // `blobValue` returns on a missing/mistyped cell) and a wrong-
-        // sized blob trigger the same case.
+        // A corrupt or empty bundles row surfaces a typed error so callers can recover.
+        // Both the empty blob (Data() that `blobValue` returns on a missing/mistyped cell)
+        // and a wrong-sized blob trigger the same case.
         #expect(throws: LocusKitError.self) {
             _ = try NodeBundleStore.decodeCounts(Data(), n: 0)
         }
@@ -117,7 +108,6 @@ struct BundleMaterializerTests {
     @Test("materializeRoom folds the room's active drawers and stores it")
     func materializeRoomFoldsActiveDrawers() async throws {
         let fixture = try await makeFixture(roomNames: ["r1"])
-        defer { TestStorage.cleanup(fixture.url) }
         let families = EstateFingerprintFamilies(estateUUID: estateUUID)
         let roomId = fixture.rooms["r1"]!.id.uuidString
 
@@ -141,7 +131,6 @@ struct BundleMaterializerTests {
     @Test("materializeRoom excludes non-Cluster-A drawers from Bundle A")
     func materializeRoomFiltersToClusterA() async throws {
         let fixture = try await makeFixture(roomNames: ["r1"])
-        defer { TestStorage.cleanup(fixture.url) }
         let families = EstateFingerprintFamilies(estateUUID: estateUUID)
         let roomId = fixture.rooms["r1"]!.id.uuidString
 
@@ -183,9 +172,8 @@ struct BundleMaterializerTests {
         #expect(cv == expected)
         #expect(cv.n == 3)
 
-        // Sanity check: a fold over ALL six (i.e. what the pre-fix
-        // path produced) differs from the cluster-A-only fold, so
-        // this test would have failed before the filter landed.
+        // Sanity check: a fold over ALL six differs from the cluster-A-only fold, so the
+        // test distinguishes the filtered path from an unfiltered one.
         let postMutation: [Drawer] = try await {
             var out: [Drawer] = []
             for d in willMoveOut {
@@ -203,7 +191,6 @@ struct BundleMaterializerTests {
     @Test("An unmaterialized node reads back as nil")
     func absentNodeIsNil() async throws {
         let fixture = try await makeFixture(roomNames: ["r1"])
-        defer { TestStorage.cleanup(fixture.url) }
         let got = try await fixture.bundles.get(wing: "w", room: "nope", kind: .activeA)
         #expect(got == nil)
     }
@@ -213,7 +200,6 @@ struct BundleMaterializerTests {
     @Test("Wing roll-up of stored room bundles equals the direct fold of all active drawers")
     func wingRollUpEqualsDirectFold() async throws {
         let fixture = try await makeFixture(roomNames: ["r1", "r2"])
-        defer { TestStorage.cleanup(fixture.url) }
         let families = EstateFingerprintFamilies(estateUUID: estateUUID)
         let r1Id = fixture.rooms["r1"]!.id.uuidString
         let r2Id = fixture.rooms["r2"]!.id.uuidString

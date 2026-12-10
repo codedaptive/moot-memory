@@ -26,7 +26,7 @@ import CorpusKit
 import CorpusKitProviders
 import EngramLib
 import SubstrateML
-import VectorKit
+import SynapseKit
 
 // MARK: - Canonical corpus fixture
 
@@ -55,6 +55,25 @@ struct LsaProviderTests {
         return p
     }
 
+    /// INTERFACE:1754, :1872-1875, :2168-2180; twins: lsa_seam_tests.rs lsa_counts_seam_round_trips and lsa_anchor_tracks_document_count.
+    @Test func countsTrackNonemptyChunksAndResumeAfterRestore() throws {
+        let provider = LsaProvider(rank: 3, svdSweeps: 30)
+        provider.addToCounts(text: "car engine")
+        #expect(provider.countsVocabularySize == 2)
+        provider.addToCounts(text: "")
+        #expect(provider.documentCount == 1)
+        provider.addToCounts(text: "engine road")
+        #expect(provider.countsVocabularySize == 3)
+        #expect(provider.documentCount == 2)
+        let restored = LsaProvider(rank: 3, svdSweeps: 30)
+        try restored.restoreCounts(from: provider.serializeCounts())
+        #expect(restored.countsVocabularySize == 3)
+        #expect(restored.documentCount == 2)
+        restored.addToCounts(text: "road harbour")
+        #expect(restored.countsVocabularySize == 4)
+        #expect(restored.documentCount == 3)
+    }
+
     // MARK: - Structural tests
 
     @Test("finalize produces SVD and reports vocabulary/doc count")
@@ -65,6 +84,34 @@ struct LsaProviderTests {
         #expect(p.vocabularySize > 0)
         #expect(p.effectiveRank <= 3)
         #expect(p.effectiveRank >= 1)
+    }
+
+    @Test("bounded retraining refuses an oversized corpus without publishing a basis")
+    func retrainingDocumentCap() {
+        let provider = LsaProvider(rank: 3, svdSweeps: 30)
+        let outcome = provider.trainOnCorpus(
+            texts: lsaCanonicalCorpus,
+            budget: RetrainingBudget(maxDocuments: 4, maxSweeps: 30))
+        #expect(outcome == .skipped(.documentLimit(actual: 5, limit: 4)))
+        #expect(!provider.isFinalized)
+        #expect(provider.documentCount == 0)
+    }
+
+    @Test("bounded retraining observes task cancellation before training")
+    func retrainingCancellation() async {
+        let provider = LsaProvider(rank: 3, svdSweeps: 30)
+        let gate = AsyncStream<Void>.makeStream()
+        let task = Task { () -> RetrainingOutcome in
+            for await _ in gate.stream { break }
+            return provider.trainOnCorpus(
+                texts: lsaCanonicalCorpus,
+                budget: RetrainingBudget(maxDocuments: 10, maxSweeps: 30))
+        }
+        task.cancel()
+        gate.continuation.yield(())
+        gate.continuation.finish()
+        #expect(await task.value == .skipped(.cancelled))
+        #expect(!provider.isFinalized)
     }
 
     @Test("embedFloat returns a unit-length vector")
@@ -78,14 +125,14 @@ struct LsaProviderTests {
 
     @Test("all-OOV text throws embedFloatVocabMiss (trained provider, zero vocab hits)")
     func allOovTextThrowsVocabMiss() async throws {
-        // Post Bug-A fix: trained distributional providers throw embedFloatVocabMiss
+        // Trained distributional providers throw embedFloatVocabMiss
         // for OOV queries instead of returning []. The corpus layer maps this to
         // FloatLaneOutcome.unavailableNoVocabHit so the dark reason is truthful.
         let p = trainedProvider()
         do {
             let v = try await p.embedFloat("xyz999 qqq111")
             Issue.record("expected embedFloatVocabMiss throw for all-OOV query; got \(v)")
-        } catch VectorKitError.embedFloatVocabMiss {
+        } catch SynapseKitError.embedFloatVocabMiss {
             // Expected — trained provider + all-OOV query → vocabMiss.
         } catch {
             Issue.record("expected embedFloatVocabMiss but got unexpected error: \(error)")
@@ -208,19 +255,17 @@ struct LsaProviderTests {
     func conformsToEmbeddingProvider() async throws {
         let p: any EmbeddingProvider = trainedProvider()
         #expect(p.modelID == "lsa-v1")
-        #expect(p.modelVersion == "1.0.0")
+        #expect(p.modelVersion == "1.1.0")
         let eng = try await p.embed("car")
         // Should not throw; result may be .zero if "car" alone is too sparse.
         _ = eng
     }
 
-    @Test("projection seed differs from RI and PPMI seeds")
+    @Test("projection seed differs from RI seed")
     func projectionSeedIsolation() {
-        // lsaProjectionSeed must differ from riProjectionSeed and
-        // ppmiProjectionSeed so LSA engrams key to a separate bucket.
+        // lsaProjectionSeed must differ from riProjectionSeed so LSA engrams
+        // key to a separate bucket. Only RI and LSA are default-ensemble signals.
         #expect(lsaProjectionSeed != riProjectionSeed,
                 "LSA and RI projection seeds must differ for bucket isolation")
-        #expect(lsaProjectionSeed != ppmiProjectionSeed,
-                "LSA and PPMI projection seeds must differ for bucket isolation")
     }
 }
