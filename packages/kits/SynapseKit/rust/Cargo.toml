@@ -52,7 +52,7 @@ tempfile = "3"
 # src/engine/mod.rs; AsOfCoordinate and HLC for the shadow mutation tests
 # (tests/shadow_mutation_transaction_tests/); AsOfCoordinate for the shadow
 # and deferred-window rigs in tests/integration/.
-substrate-types = { package = "substrate-types", git = "https://github.com/codedaptive/moot-core", tag = "v1.1.9" }
+substrate-types = { package = "substrate-types", git = "https://github.com/codedaptive/moot-core", tag = "v1.1.0" }
 # serde_json parses the shared cross-port conformance fixture
 # ../Tests/Conformance/hamming_topk_boundary_ties.json in
 # tests/hamming_topk_boundary_ties_tests/ — the same crate the GeniusLocusKit

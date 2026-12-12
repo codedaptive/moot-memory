@@ -39,7 +39,7 @@ model-runtime-kit = { package = "model-runtime-kit", git = "https://github.com/c
 persistence-kit = { package = "persistence-kit", git = "https://github.com/codedaptive/moot-system", tag = "v1.1.9" }
 # substrate-types: FNV-1a as a public substrate atomic (I-25). DeterministicTokenizer
 # calls substrate_types::fnv::hash32 rather than carrying its own copy of the hash.
-substrate-types = { package = "substrate-types", git = "https://github.com/codedaptive/moot-core", tag = "v1.1.9" }
+substrate-types = { package = "substrate-types", git = "https://github.com/codedaptive/moot-core", tag = "v1.1.0" }
 # substrate-kernel: canonical float-vector ops (l2_normalize, dot, cosine).
 # RandomIndexingProvider calls substrate_kernel::float_vec_ops::l2_normalize
 # rather than its own implementation. Layering: corpus-kit-providers is
