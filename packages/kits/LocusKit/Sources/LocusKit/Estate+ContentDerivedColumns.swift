@@ -5,25 +5,27 @@ extension Estate {
     // MARK: - Content-derived columns and the span index bit (Encoder Rerank Program)
 
     /// Write (or clear) one drawer's SSC facts. Estate-level pass-through
-    /// over `DrawerStore.setSSCFacts(_:for:)` — the seam the enrichment
+    /// over `DrawerStore.setSSCFacts(_:for:now:)` — the seam the enrichment
     /// stage writes through after the drawer write. No container-fingerprint
-    /// rollup: nothing filters on fact presence.
+    /// rollup: nothing filters on fact presence. The caller's `now` stamps
+    /// the source transaction's derived rows.
     ///
     /// - Returns: Count of rows updated (0 = drawer not found).
     @discardableResult
-    public func setSSCFacts(_ facts: String?, for drawerId: String) async throws -> Int {
-        try await store.setSSCFacts(facts, for: drawerId)
+    public func setSSCFacts(_ facts: String?, for drawerId: String, now: Date) async throws -> Int {
+        try await store.setSSCFacts(facts, for: drawerId, now: now)
     }
 
     /// Set bit 27 (`spanIndexed`) on one drawer after the span-encode duty
     /// wrote its span rows. Estate-level pass-through over
-    /// `DrawerStore.setSpanIndexed(drawerId:)`. No container-fingerprint
+    /// `DrawerStore.setSpanIndexed(drawerId:now:)`. No container-fingerprint
     /// rollup: recall does not filter on the bit; the duty reads it per row.
+    /// The caller's `now` stamps the source transaction's derived rows.
     ///
     /// - Returns: Count of rows updated (0 = not found or already set).
     @discardableResult
-    public func setSpanIndexed(drawerId: String) async throws -> Int {
-        try await store.setSpanIndexed(drawerId: drawerId)
+    public func setSpanIndexed(drawerId: String, now: Date) async throws -> Int {
+        try await store.setSpanIndexed(drawerId: drawerId, now: now)
     }
 
     /// The span-encode duty's work items (active, non-empty, bit 27 clear),
@@ -75,19 +77,21 @@ extension Estate {
         try await store.countRetiredFactVectorHolders()
     }
 
-    /// Mark one drawer settled for the active distilled-fact recipe.
+    /// Mark one drawer settled for the active distilled-fact recipe. The
+    /// caller's `now` stamps the source transaction's derived rows.
     @discardableResult
-    public func setFactsExtracted(drawerId: String) async throws -> Int {
-        try await store.setFactsExtracted(drawerId: drawerId)
+    public func setFactsExtracted(drawerId: String, now: Date) async throws -> Int {
+        try await store.setFactsExtracted(drawerId: drawerId, now: now)
     }
 
     /// Compare-and-set settlement used after inference and fact filing.
+    /// The caller's `now` stamps the source transaction's derived rows.
     @discardableResult
     public func setFactsExtracted(
-        drawerId: String, ifContentMatches expectedContent: String
+        drawerId: String, ifContentMatches expectedContent: String, now: Date
     ) async throws -> Int {
         try await store.setFactsExtracted(
-            drawerId: drawerId, ifContentMatches: expectedContent)
+            drawerId: drawerId, ifContentMatches: expectedContent, now: now)
     }
 
     /// Bounded deterministic fact-extraction debt batch.
@@ -103,22 +107,24 @@ extension Estate {
     }
 
     /// Settle one source as rejected by the active recipe (bits 28 and 29).
-    /// Pass-through over `DrawerStore.markFactExtractionRejected`.
+    /// Pass-through over `DrawerStore.markFactExtractionRejected`; `now`
+    /// stamps the source transaction's derived rows.
     public func markFactExtractionRejected(
-        sourceID: String, expectedContent: String, recipeID: String
+        sourceID: String, expectedContent: String, recipeID: String, now: Date
     ) async throws -> Int? {
         try await store.markFactExtractionRejected(
-            sourceID: sourceID, expectedContent: expectedContent, recipeID: recipeID)
+            sourceID: sourceID, expectedContent: expectedContent, recipeID: recipeID, now: now)
     }
 
     /// Settle one source from a peer result this device accepted (bit 28
     /// alone, recipe-guarded). Pass-through over
-    /// `DrawerStore.markFactExtractionSettled`.
+    /// `DrawerStore.markFactExtractionSettled`; `now` stamps the source
+    /// transaction's derived rows.
     public func markFactExtractionSettled(
-        sourceID: String, expectedContent: String, recipeID: String
+        sourceID: String, expectedContent: String, recipeID: String, now: Date
     ) async throws -> Int? {
         try await store.markFactExtractionSettled(
-            sourceID: sourceID, expectedContent: expectedContent, recipeID: recipeID)
+            sourceID: sourceID, expectedContent: expectedContent, recipeID: recipeID, now: now)
     }
 
     /// Live drawers the active recipe rejected (bit 29 set).

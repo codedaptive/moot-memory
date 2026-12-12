@@ -50,10 +50,6 @@ impl FactFinderSelector {
         Some(FactFinderMemberRef { finder, variant, seed: &variant.seeds[s] })
     }
 
-    /// One member's calibrated probability per template; `templates[i]` is
-    /// the template `labels[i]` scores. A span holding `[CLS]` or `[SEP]` is
-    /// `InvalidRequest`; incomplete or non-probability output is
-    /// `InferenceFailed`; other runtime failures are `Unavailable`.
     fn probabilities(
         &self,
         member: &str,
@@ -75,7 +71,9 @@ impl FactFinderSelector {
             RuntimeFailure::ReservedMarker => {
                 FactExtractionError::InvalidRequest("selector span holds a reserved GLiClass marker".into())
             }
-            // The failure's wire name (`inferenceFailed`), the words Swift's status shows.
+            RuntimeFailure::RequestLimitExceeded => {
+                FactExtractionError::NeedsSubdivision("finder member input exceeds its largest sequence length".into())
+            }
             other => FactExtractionError::Unavailable(format!("finder member: {}", model_runtime_kit::protocol::runtime_failure_name(&other))),
         })?;
         if response.truncated

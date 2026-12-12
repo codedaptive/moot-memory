@@ -28,10 +28,10 @@ struct DebtIndexTests {
     /// rest are cloned from it in SQL, so every row decodes as a real record.
     private func estate(count: Int, owedPerMille: Int) async throws -> (DrawerStore, URL) {
         let url = TestStorage.tempURL()
-        let seed = try await DrawerStore(storage: TestStorage.sqlite(url))
         let now = Date(timeIntervalSince1970: 1_790_000_000)
+        let seed = try await DrawerStore(storage: TestStorage.sqlite(url), now: now)
         try await seed.addDrawer(Drawer(id: "00000000-0000-4000-8000-000000000000", content: "template drawer",
-            parentNodeId: "test-parent", addedBy: "bench", filedAt: now, embeddingModelID: "test-v1"))
+            parentNodeId: "test-parent", addedBy: "bench", filedAt: now, embeddingModelID: "test-v1"), now: now)
         try await seed.addKGFact(KGFact(id: "00000000-0000-4000-8000-000000000000", subject: "s", predicate: "p",
             object: "o", sourceDrawerID: "", filedAt: now))
         var db: OpaquePointer?
@@ -67,7 +67,7 @@ struct DebtIndexTests {
         // owed share is exactly the clones'.
         #expect(sqlite3_exec(db, "UPDATE drawers SET operationalBitmap = operationalBitmap | \(Self.spanMask) WHERE id = '00000000-0000-4000-8000-000000000000'; "
             + "UPDATE kg_facts SET operationalBitmap = operationalBitmap | \(Self.factMask) WHERE id = '00000000-0000-4000-8000-000000000000'", nil, nil, nil) == SQLITE_OK)
-        return (try await DrawerStore(storage: TestStorage.sqlite(url)), url)
+        return (try await DrawerStore(storage: TestStorage.sqlite(url), now: now), url)
     }
 
     /// Column `column` of each row `sql` returns with `bindings`, read as text

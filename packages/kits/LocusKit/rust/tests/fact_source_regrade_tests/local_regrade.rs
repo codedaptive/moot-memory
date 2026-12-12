@@ -8,14 +8,14 @@ use locus_kit::fact_source_regrade::LAXEST_ACCESS;
 use locus_kit::frames::MutationKind;
 use locus_kit::kg_fact::KGFact;
 
-use super::support::{ACCESS, OTHER_FACT, REGRADED, UNTOUCHED, bits, events, fixture, regrade_events, row};
+use super::support::{ACCESS, MUTATE_NOW, OTHER_FACT, REGRADED, UNTOUCHED, bits, events, fixture, regrade_events, row};
 
 #[test]
 fn raising_a_sources_sensitivity_raises_its_facts_with_one_event_each_and_lowering_lowers_them() {
     let f = fixture();
     let before: BTreeMap<&str, _> = REGRADED.iter().chain(UNTOUCHED.iter()).map(|id| (*id, row(&f.storage, "kg_facts", id))).collect();
 
-    f.estate.mutate(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Restricted), None).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Restricted), None, MUTATE_NOW).unwrap();
     let raised = row(&f.storage, "drawers", &f.source.id);
     for id in REGRADED {
         let fact = row(&f.storage, "kg_facts", id);
@@ -40,7 +40,7 @@ fn raising_a_sources_sensitivity_raises_its_facts_with_one_event_each_and_loweri
     let distinct: HashSet<_> = stamps.iter().map(|h| (h.physical_time, h.logical_count, h.node_id)).collect();
     assert_eq!(distinct.len(), stamps.len());
 
-    f.estate.mutate(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Normal), None).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Normal), None, MUTATE_NOW).unwrap();
     for id in REGRADED {
         assert_eq!(bits(&row(&f.storage, "kg_facts", id), "adjectiveBitmap"), bits(&before[id], "adjectiveBitmap"), "{id}: lowered back");
         assert_eq!(regrade_events(&f, id).len(), 2, "{id}: a second event");
@@ -53,7 +53,7 @@ fn raising_a_sources_sensitivity_raises_its_facts_with_one_event_each_and_loweri
 #[test]
 fn a_trust_regrade_reaches_the_facts_the_same_way() {
     let f = fixture();
-    f.estate.mutate(&f.source.id, MutationKind::CorrectTrust(Trust::Derived), None).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectTrust(Trust::Derived), None, MUTATE_NOW).unwrap();
     let source = row(&f.storage, "drawers", &f.source.id);
     for id in REGRADED {
         assert_eq!(bits(&row(&f.storage, "kg_facts", id), "adjectiveBitmap") & ACCESS, bits(&source, "adjectiveBitmap") & ACCESS);
@@ -65,14 +65,14 @@ fn a_trust_regrade_reaches_the_facts_the_same_way() {
 #[test]
 fn a_second_identical_regrade_is_a_no_op_with_no_write_and_no_event() {
     let f = fixture();
-    f.estate.mutate(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Elevated), None).unwrap();
-    f.estate.mutate(&f.source.id, MutationKind::CorrectTrust(Trust::Observed), None).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Elevated), None, MUTATE_NOW).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectTrust(Trust::Observed), None, MUTATE_NOW).unwrap();
     let source_events = events(&f, &f.source.id).len();
     let drawer = row(&f.storage, "drawers", &f.source.id);
     let facts: BTreeMap<&str, _> = REGRADED.iter().map(|id| (*id, (row(&f.storage, "kg_facts", id), events(&f, id).len()))).collect();
 
-    f.estate.mutate(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Elevated), None).unwrap();
-    f.estate.mutate(&f.source.id, MutationKind::CorrectTrust(Trust::Observed), None).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Elevated), None, MUTATE_NOW).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectTrust(Trust::Observed), None, MUTATE_NOW).unwrap();
 
     assert_eq!(events(&f, &f.source.id).len(), source_events, "no drawer event");
     assert_eq!(row(&f.storage, "drawers", &f.source.id), drawer, "no drawer write");

@@ -22,26 +22,6 @@ impl Estate {
         }
     }
 
-    /// Current time as epoch **milliseconds**. Used anywhere a store method
-    /// takes `now: i64`.
-    ///
-    /// Milliseconds is the unit the whole boundary consumes: `HLCGenerator::send`
-    /// (`hlc.rs`) stores the value directly as `last_physical`, and
-    /// `TypedValue::Timestamp` (`persistence_kit::sqlite`) serializes it with
-    /// `from_timestamp_millis`. Nothing multiplies on the way in — the store
-    /// passes the caller's value straight through.
-    ///
-    /// Passing seconds here backdates the event to 1970. That is not merely a
-    /// wrong date: audit consumers order by packed HLC, so once a restart clears
-    /// the in-memory generator, a seconds-valued mutation sorts *before* the
-    /// capture it modified.
-    pub(super) fn now_ms() -> i64 {
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_millis() as i64)
-            .unwrap_or(0)
-    }
-
     // -----------------------------------------------------------------------
     // mutate
     // -----------------------------------------------------------------------

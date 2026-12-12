@@ -13,6 +13,7 @@ mod fact_finder_seed;
 mod fact_finder_selector;
 mod fact_finder_variant;
 mod fact_finders_architecture;
+mod gliclass_member_boundaries;
 mod finder_classify;
 mod finder_loop_file;
 mod finder_names;

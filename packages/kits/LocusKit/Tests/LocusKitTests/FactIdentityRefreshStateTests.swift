@@ -59,7 +59,7 @@ struct FactIdentityRefreshStateTests {
     /// so the next publication is not a replay.
     private func storedFact(atRaw raw: Int64) async throws -> Fixture {
         let storage = TestStorage.sqlite(TestStorage.tempURL())
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: filedAt)
         let recipes = FactExtractorModelStore(storage: storage)
         try await recipes.upsert(recipe("recipe-r1", version: "r1"))
         _ = try await recipes.activate(recipeID: "recipe-r1")
@@ -67,7 +67,7 @@ struct FactIdentityRefreshStateTests {
         try await store.addDrawer(Drawer(id: sourceID, content: content,
                                          parentNodeId: TestStorage.tid("room-refresh-state"),
                                          addedBy: "bilby", filedAt: filedAt,
-                                         embeddingModelID: "test-v1", udcCode: "001"))
+                                         embeddingModelID: "test-v1", udcCode: "001"), now: filedAt)
         let factID = "refresh-state-fact-\(raw)"
         let filed = try await store.publishExtractedFacts(
             sourceID: sourceID, expectedContent: content, recipeID: "recipe-r1",

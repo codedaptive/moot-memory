@@ -6,7 +6,7 @@ extension Estate {
     // MARK: - Create
 
     /// Create a new estate backed by `storage`, seeding it with the
-    /// supplied manifest values. `DrawerStore(storage:)` opens the
+    /// supplied manifest values. `DrawerStore(storage:now:)` opens the
     /// schema idempotently and writes the v1 manifest defaults, so
     /// callers can use `create` on a fresh storage without
     /// pre-checking existence.
@@ -22,6 +22,10 @@ extension Estate {
     ///   - initialValues: optional initial manifest values. Only
     ///     `estateName` is consumed here; other fields are written by
     ///     the substrate's first-open path.
+    ///   - now: the instant this create runs at, passed to
+    ///     `DrawerStore(storage:now:)`: it stamps the manifest
+    ///     `created_at` / `last_modified` on a fresh storage (kept on an
+    ///     existing one) and seeds the estate clock. The caller supplies it.
     /// - Throws:
     ///   - `EstateError.emptyOwnerIdentifier` if the owner identifier
     ///     is empty.
@@ -30,14 +34,15 @@ extension Estate {
     public static func create(
         storage: any Storage,
         owner: OwnerCredentials,
-        manifest initialValues: ManifestValues? = nil
+        manifest initialValues: ManifestValues? = nil,
+        now: Date
     ) async throws -> Estate {
         guard !owner.ownerIdentifier.isEmpty else {
             throw EstateError.emptyOwnerIdentifier
         }
         let store: DrawerStore
         do {
-            store = try await DrawerStore(storage: storage)
+            store = try await DrawerStore(storage: storage, now: now)
         } catch {
             throw EstateError.substrateUnavailable("\(error)")
         }
@@ -88,9 +93,10 @@ extension Estate {
         }
         let nodeStore = NodeStore(storage: storage)
         let manifest = try await store.readManifest()
-        // seed root node on create. createRoot is idempotent. `now` is the
-        // manifest's lastModified, which DrawerStore stamped at schema
-        // creation, so create reads no clock.
+        // seed root node on create. createRoot is idempotent. The root's
+        // stamp is the manifest's lastModified: the value DrawerStore stamped
+        // from the `now` of the open that created the schema, which is this
+        // create's `now` only on fresh storage. Create itself reads no clock.
         _ = try await nodeStore.createRoot(displayName: "Estate", now: manifest.lastModified)
         // Create never establishes a signing identity or contacts a key store.
         // Callers that need signing must reopen with federation enabled.

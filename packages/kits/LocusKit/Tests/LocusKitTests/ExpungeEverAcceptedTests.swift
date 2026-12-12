@@ -20,7 +20,7 @@ struct ExpungeEverAcceptedTests {
     private func makeStore() async throws -> (DrawerStore, URL) {
         let url = TestScratch.directory
             .appendingPathComponent("locuskit-ever-accepted-\(UUID().uuidString).sqlite")
-        return (try await DrawerStore(storage: TestStorage.sqlite(url)), url)
+        return (try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now), url)
     }
 
     private static let target = "a1a1a1a1-a1a1-4a1a-8a1a-a1a1a1a1a1a1"
@@ -67,7 +67,7 @@ struct ExpungeEverAcceptedTests {
     func leavingAcceptedDoesNotOpenTheErase() async throws {
         for (state, verb) in Self.exits {
             let (store, url) = try await makeStore()
-            try await store.addDrawer(drawer(Self.target))
+            try await store.addDrawer(drawer(Self.target), now: TestInstant.now)
             try await acceptThenLeave(store, Self.target, to: state, via: verb)
             let before = try #require(try await store.getDrawer(id: Self.target))
             #expect(before.state == state)
@@ -95,7 +95,7 @@ struct ExpungeEverAcceptedTests {
     @Test("a drawer that was never accepted still expunges after a contest")
     func neverAcceptedStillExpunges() async throws {
         let (store, url) = try await makeStore()
-        try await store.addDrawer(drawer(Self.target))
+        try await store.addDrawer(drawer(Self.target), now: TestInstant.now)
         try await store.mutateState(drawerId: Self.target, to: .contested, via: .contest, changedBy: "test", now: t(1_700_000_100))
         #expect(try await store.getDrawer(id: Self.target)?.wasEverAccepted == false)
         let outcome = try await store.expungeGated(drawerId: Self.target, changedBy: "test", now: t(1_700_000_200))
@@ -106,7 +106,7 @@ struct ExpungeEverAcceptedTests {
     @Test("a row accepted before bit 31 existed is protected by its audit trail alone")
     func auditTrailAloneProtects() async throws {
         let (store, url) = try await makeStore()
-        try await store.addDrawer(drawer(Self.target))
+        try await store.addDrawer(drawer(Self.target), now: TestInstant.now)
         try await acceptThenLeave(store, Self.target, to: .contested, via: .contest)
         setOperational(url, Self.target, 0)
         #expect(try await store.getDrawer(id: Self.target)?.wasEverAccepted == false, "fixture: the bit is gone")
@@ -120,7 +120,7 @@ struct ExpungeEverAcceptedTests {
     @Test("a synced row carrying bit 31 with no local accept is protected by the bit alone")
     func bitAloneProtects() async throws {
         let (store, url) = try await makeStore()
-        try await store.addDrawer(drawer(Self.target))
+        try await store.addDrawer(drawer(Self.target), now: TestInstant.now)
         setOperational(url, Self.target, DrawerFeatureFlags.everAccepted.rawValue)
         await #expect(throws: LocusKitError.disciplineViolation(
             from: Int(State.active.rawValue), to: Int(State.tombstoned.rawValue),
@@ -137,8 +137,8 @@ struct ExpungeEverAcceptedTests {
             // supersede the target, so the target is filed second (superseding
             // the head) and then accepted and moved out of accepted.
             let lineage = UUID()
-            try await store.addDrawer(drawer(Self.head, lineage: lineage, filedAt: 1_699_999_000))
-            try await store.addDrawer(drawer(Self.target, lineage: lineage))
+            try await store.addDrawer(drawer(Self.head, lineage: lineage, filedAt: 1_699_999_000), now: TestInstant.now)
+            try await store.addDrawer(drawer(Self.target, lineage: lineage), now: TestInstant.now)
             try await acceptThenLeave(store, Self.target, to: state, via: verb)
             let before = try #require(try await store.getDrawer(id: Self.target))
             let outcome = try await store.expungeGated(drawerId: Self.head, changedBy: "test", now: t(1_700_000_300))
@@ -156,7 +156,7 @@ struct ExpungeEverAcceptedTests {
         // The gated operational write is the mutate self-loop, which the gate
         // admits on each Cluster-A state; the fixture uses an active row
         // carrying bit 31 (as a synced row would).
-        try await store.addDrawer(drawer(Self.target))
+        try await store.addDrawer(drawer(Self.target), now: TestInstant.now)
         setOperational(url, Self.target, DrawerFeatureFlags.everAccepted.rawValue)
         try await store.mutateOperational(drawerId: Self.target, newOperational: DrawerFeatureFlags.hasLinks.rawValue,
                                           changedBy: "test", now: t(1_700_000_400))

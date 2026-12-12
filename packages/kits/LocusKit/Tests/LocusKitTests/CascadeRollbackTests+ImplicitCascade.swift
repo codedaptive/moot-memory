@@ -9,7 +9,8 @@ extension CascadeRollbackTests {
     @Test("cascade_implicit_pending_rolls_back", arguments: ["InMemory", "SQLite"])
     func cascade_implicit_pending_rolls_back(_ backend: String) async throws {
         let base = storage(backend)
-        let estate = try await Estate.create(storage: base, owner: OwnerCredentials(ownerIdentifier: "cascade-owner"))
+        let estate = try await Estate.create(storage: base, owner: OwnerCredentials(ownerIdentifier: "cascade-owner"),
+                                             now: TestInstant.now)
         let lineage = UUID()
         let old = try await estate.capture(frame("pending predecessor", lineage: lineage), now: Date(timeIntervalSince1970: 1_700_000_000))
         try await setState(.pending, drawer: old, storage: base)
@@ -26,7 +27,8 @@ extension CascadeRollbackTests {
     func cascade_refused_flip_rolls_back(_ backend: String) async throws {
         let base = storage(backend)
         let failing = CascadeRefusingStorage(inner: base)
-        let estate = try await Estate.create(storage: failing, owner: OwnerCredentials(ownerIdentifier: "cascade-owner"))
+        let estate = try await Estate.create(storage: failing, owner: OwnerCredentials(ownerIdentifier: "cascade-owner"),
+                                             now: TestInstant.now)
         let lineage = UUID()
         _ = try await estate.capture(frame("active predecessor", lineage: lineage), now: Date(timeIntervalSince1970: 1_700_000_000))
         try await assertRollback(estate, storage: base, backend: backend,
@@ -38,7 +40,8 @@ extension CascadeRollbackTests {
     @Test("capture_batch_implicit_pending_rolls_back", arguments: ["InMemory", "SQLite"])
     func capture_batch_implicit_pending_rolls_back(_ backend: String) async throws {
         let base = storage(backend)
-        let estate = try await Estate.create(storage: base, owner: OwnerCredentials(ownerIdentifier: "cascade-owner"))
+        let estate = try await Estate.create(storage: base, owner: OwnerCredentials(ownerIdentifier: "cascade-owner"),
+                                             now: TestInstant.now)
         let old = try await estate.capture(frame("batch pending", lineage: UUID()), now: Date(timeIntervalSince1970: 1_700_000_000))
         try await setState(.pending, drawer: old, storage: base)
         try await assertRollback(estate, storage: base, backend: backend,
@@ -50,7 +53,8 @@ extension CascadeRollbackTests {
     @Test("capture_implicit_accepted_remains_skipped", arguments: ["InMemory", "SQLite"])
     func capture_implicit_accepted_remains_skipped(_ backend: String) async throws {
         let base = storage(backend)
-        let estate = try await Estate.create(storage: base, owner: OwnerCredentials(ownerIdentifier: "cascade-owner"))
+        let estate = try await Estate.create(storage: base, owner: OwnerCredentials(ownerIdentifier: "cascade-owner"),
+                                             now: TestInstant.now)
         let old = try await estate.capture(frame("accepted predecessor", lineage: UUID()), now: Date(timeIntervalSince1970: 1_700_000_000))
         try await setState(.accepted, drawer: old, storage: base)
         let before = try #require(try await estate._peekDrawer(id: old.id))
@@ -68,7 +72,8 @@ extension CascadeRollbackTests {
     @Test("direct_mutate_pending_supersede_stays_invalid_content", arguments: ["InMemory", "SQLite"])
     func direct_mutate_pending_supersede_stays_invalid_content(_ backend: String) async throws {
         let base = storage(backend)
-        let estate = try await Estate.create(storage: base, owner: OwnerCredentials(ownerIdentifier: "cascade-owner"))
+        let estate = try await Estate.create(storage: base, owner: OwnerCredentials(ownerIdentifier: "cascade-owner"),
+                                             now: TestInstant.now)
         let old = try await estate.capture(frame("direct pending drawer", lineage: UUID()), now: Date(timeIntervalSince1970: 1_700_000_000))
         try await setState(.pending, drawer: old, storage: base)
         try await assertRollback(estate, storage: base, backend: backend,

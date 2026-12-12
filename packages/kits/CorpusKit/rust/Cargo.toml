@@ -25,29 +25,29 @@ name = "corpus_kit"
 path = "src/lib.rs"
 
 [dependencies]
-substrate-types = { package = "substrate-types", git = "https://github.com/codedaptive/moot-core", tag = "v1.1.8" }
+substrate-types = { package = "substrate-types", git = "https://github.com/codedaptive/moot-core", tag = "v1.1.9" }
 # SubstrateLib: MerkleHash::leaf for the ContentHashProvider callback
 # that HashingRowStore invokes on every chunk insert.
 # Authority: in-repository dependency direction + node-tree integrity.
-substrate-lib = { package = "substrate-lib", git = "https://github.com/codedaptive/moot-core", tag = "v1.1.8" }
+substrate-lib = { package = "substrate-lib", git = "https://github.com/codedaptive/moot-core", tag = "v1.1.9" }
 # SubstrateKernel: sha256::hash for deterministic corpus UUID derivation,
 # used by the HashParentChainProvider (chunk → corpus parent chain).
-substrate-kernel = { package = "substrate-kernel", git = "https://github.com/codedaptive/moot-core", tag = "v1.1.8" }
-engram-lib = { package = "engram-lib", git = "https://github.com/codedaptive/moot-core", tag = "v1.1.8" }
-eidetic-lib = { package = "eidetic-lib", git = "https://github.com/codedaptive/moot-semantics", tag = "v1.1.8" }
-persistence-kit = { package = "persistence-kit", git = "https://github.com/codedaptive/moot-system", tag = "v1.1.8" }
-convergence-kit = { package = "convergence-kit", git = "https://github.com/codedaptive/moot-system", tag = "v1.1.8" }
+substrate-kernel = { package = "substrate-kernel", git = "https://github.com/codedaptive/moot-core", tag = "v1.1.9" }
+engram-lib = { package = "engram-lib", git = "https://github.com/codedaptive/moot-core", tag = "v1.1.9" }
+eidetic-lib = { package = "eidetic-lib", git = "https://github.com/codedaptive/moot-semantics", tag = "v1.1.9" }
+persistence-kit = { package = "persistence-kit", git = "https://github.com/codedaptive/moot-system", tag = "v1.1.9" }
+convergence-kit = { package = "convergence-kit", git = "https://github.com/codedaptive/moot-system", tag = "v1.1.9" }
 synapsekit = { path = "../../SynapseKit/rust" }
 # QueueKit: CorpusKit owns its ingest queue and drain worker pool. It mounts a
 # QueueKit-backed encode queue (transient in-memory PersistenceKit backend) and
 # drains it directly, so a Corpus can queue, drain, and encode with no
 # GeniusLocusKit. QueueKit is a low-level primitive (substrate-types +
 # persistence-kit + intellectus-lib); corpus-kit → queuekit is downstream→upstream.
-queuekit = { package = "queuekit", git = "https://github.com/codedaptive/moot-system", tag = "v1.1.8", features = ["persistencekit"] }
+queuekit = { package = "queuekit", git = "https://github.com/codedaptive/moot-system", tag = "v1.1.9", features = ["persistencekit"] }
 # IntellectusLib: zero-dependency telemetry leaf. When monitoring is disabled
 # (the default), the report! macro expands to a single AtomicBool::load + branch,
 # with no allocation and no clock. Layering-safe: depends only on std.
-intellectus-lib = { package = "intellectus-lib", git = "https://github.com/codedaptive/moot-core", tag = "v1.1.8" }
+intellectus-lib = { package = "intellectus-lib", git = "https://github.com/codedaptive/moot-core", tag = "v1.1.9" }
 uuid = { version = "1", features = ["v4", "v5", "serde"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { workspace = true }
@@ -78,7 +78,7 @@ test-seams = []
 # test-support: BlockHandleOnlyStorage, which proves this kit's transaction
 # blocks write through the block's own handle (PERSISTENCEKIT_SPEC B-2a). A
 # dev-dependency feature: it is absent from the production dependency above.
-persistence-kit = { package = "persistence-kit", git = "https://github.com/codedaptive/moot-system", tag = "v1.1.8", features = ["test-support"] }
+persistence-kit = { package = "persistence-kit", git = "https://github.com/codedaptive/moot-system", tag = "v1.1.9", features = ["test-support"] }
 synapsekit = { path = "../../SynapseKit/rust", features = ["test-support"] }
 # Integration tests need a concrete tokenizer: the test-fixture
 # `DeterministicTokenizer` lives in the sibling `corpus-kit-providers` crate.
@@ -101,7 +101,7 @@ rusqlite = { version = "0.31", features = ["sqlcipher", "limits", "modern_sqlite
 # sqlcipher: the vendored engine's path crate, named here by the convention that every crate
 # The linked_sqlite_engine_tests module in tests/main.rs names it with
 # `extern crate sqlcipher;`, so the main test program links the vendored engine.
-sqlcipher = { package = "sqlcipher", git = "https://github.com/codedaptive/moot-system", tag = "v1.1.8" }
+sqlcipher = { package = "sqlcipher", git = "https://github.com/codedaptive/moot-system", tag = "v1.1.9" }
 uuid = { version = "1", features = ["v4"] }
 
 # tests/main.rs includes the unit-group files as modules, including

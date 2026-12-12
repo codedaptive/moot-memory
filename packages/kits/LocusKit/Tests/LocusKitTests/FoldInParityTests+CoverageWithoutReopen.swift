@@ -59,7 +59,7 @@ extension FoldInParityTests {
     @Test("consolidateTransactionally leaves room and wing coverage holding the committed vague bits, without reopen",
           arguments: ["InMemory", "SQLite"])
     func consolidationCoverageHoldsVagueBitsWithoutReopen(_ backend: String) async throws {
-        let estate = try await Estate.create(storage: storage(backend), owner: owner)
+        let estate = try await Estate.create(storage: storage(backend), owner: owner, now: now)
         let constituents = try await captureConstituents(estate)
         let vague = makeVague(parentNodeId: constituents[0].parentNodeId)
         let emitted = try await countCaptureTelemetry(estate) {

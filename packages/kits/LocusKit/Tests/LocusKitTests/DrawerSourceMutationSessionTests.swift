@@ -47,7 +47,7 @@ struct DrawerSourceMutationSessionTests {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let storage = TestStorage.sqlite(dir.appendingPathComponent("estate.sqlite3"))
         let estate = try await Estate.create(storage: storage,
-            owner: OwnerCredentials(ownerIdentifier: "test-owner"))
+            owner: OwnerCredentials(ownerIdentifier: "test-owner"), now: TestInstant.now)
         #expect(await estate.installSourceMutationObserver(backing: storage, observer: Recorder(log: log)))
         return (estate, dir)
     }

@@ -77,7 +77,7 @@ struct LatticeAnchorTests {
     @Test("addDrawer persists all four lattice anchor fields and fetch returns them verbatim")
     func latticeAnchorFullRoundTrip() async throws {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
 
         let d = Drawer(
             id: TestStorage.tid("la-full"),
@@ -91,7 +91,7 @@ struct LatticeAnchorTests {
             wikidataQID: "Q11351",
             wikidataQidsSecondary: "Q41487,Q170978"
         )
-        try await store.addDrawer(d)
+        try await store.addDrawer(d, now: TestInstant.now)
 
         let loaded = try await store.getDrawer(id: TestStorage.tid("la-full"))
         #expect(loaded?.udcCode == "547")
@@ -107,7 +107,7 @@ struct LatticeAnchorTests {
     @Test("addDrawer persists empty udcCode and nil optionals, fetch returns them unchanged")
     func latticeAnchorEmptyRoundTrip() async throws {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
 
         let d = Drawer(
             id: TestStorage.tid("la-empty"),
@@ -117,7 +117,7 @@ struct LatticeAnchorTests {
             filedAt: Date(timeIntervalSince1970: 1_700_000_000),
             embeddingModelID: "minilm-v6"
         )
-        try await store.addDrawer(d)
+        try await store.addDrawer(d, now: TestInstant.now)
 
         let loaded = try await store.getDrawer(id: TestStorage.tid("la-empty"))
         #expect(loaded?.udcCode == "")
@@ -134,7 +134,7 @@ struct LatticeAnchorTests {
     @Test("idx_drawers_udcCode index is created on a fresh DrawerStore")
     func udcCodeIndexExists() async throws {
         let url = makeTempURL()
-        _ = try await DrawerStore(storage: TestStorage.sqlite(url))
+        _ = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
         let indexes = try indexNames(at: url, table: "drawers")
         #expect(indexes.contains("idx_drawers_udcCode"))
     }

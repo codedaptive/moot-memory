@@ -13,7 +13,8 @@ extension ContainerFingerprintStoreTests {
         let url = TestStorage.tempURL()
         let estate = try await Estate.create(
             storage: TestStorage.sqlite(url),
-            owner: OwnerCredentials(ownerIdentifier: "o"))
+            owner: OwnerCredentials(ownerIdentifier: "o"),
+            now: TestInstant.now)
 
         // Two captures into different rooms with distinct operational bits.
         let f1 = CaptureFrame(content: "a", channel: .voiced, room: "r1",
@@ -52,16 +53,17 @@ extension ContainerFingerprintStoreTests {
         // DrawerStore so the capture OR-in is bypassed and the
         // aggregate starts absent.
         _ = try await Estate.create(storage: storage,
-                                    owner: OwnerCredentials(ownerIdentifier: "o"))
+                                    owner: OwnerCredentials(ownerIdentifier: "o"),
+                                    now: TestInstant.now)
         // Seed node tree so drawers resolve wing/room at read time.
         let nodeStore = NodeStore(storage: storage)
         let root = try await nodeStore.createRoot(displayName: "Estate", now: Date())
         let wing = try await nodeStore.createNode(displayName: "w", parentId: root.id, now: Date())
         let room = try await nodeStore.createNode(displayName: "r", parentId: wing.id, now: Date())
         let roomNodeId = room.id.uuidString
-        let drawerStore = try await DrawerStore(storage: storage)
-        try await drawerStore.addDrawer(drawer(id: "1", adj: 0, op: 1 << 24, prov: 0, parentNodeId: roomNodeId))
-        try await drawerStore.addDrawer(drawer(id: "2", adj: 0, op: 16 << 24, prov: 0, parentNodeId: roomNodeId))
+        let drawerStore = try await DrawerStore(storage: storage, now: TestInstant.now)
+        try await drawerStore.addDrawer(drawer(id: "1", adj: 0, op: 1 << 24, prov: 0, parentNodeId: roomNodeId), now: TestInstant.now)
+        try await drawerStore.addDrawer(drawer(id: "2", adj: 0, op: 16 << 24, prov: 0, parentNodeId: roomNodeId), now: TestInstant.now)
 
         // Reopening runs the backfill, making the aggregate cover both.
         let estate = try await Estate.open(
@@ -71,7 +73,8 @@ extension ContainerFingerprintStoreTests {
             // would mint into the real login keychain — keep test identities
             // in memory. (These tests assert container-fingerprint behavior, not
             // signing, so a fresh store per open is fine.)
-            identityKeyStore: InMemoryEstateIdentityKeyStore())
+            identityKeyStore: InMemoryEstateIdentityKeyStore(),
+            now: TestInstant.now)
         let r = try await estate.containerFP.get(wing: "w", room: "r")
         // drawerValues stores operationalBitmap as-is from the drawer struct.
         // The two drawers have op = (1<<24) and (16<<24); the container fingerprint

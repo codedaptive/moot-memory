@@ -51,7 +51,7 @@ struct KGFactVectorsIndexedTests {
     private func store() async throws -> (DrawerStore, any Storage, URL) {
         let url = TestStorage.tempURL()
         let storage = TestStorage.sqlite(url)
-        return (try await DrawerStore(storage: storage), storage, url)
+        return (try await DrawerStore(storage: storage, now: now), storage, url)
     }
 
     @Test("bit 14 is the flag, reads false by default and independently of the axes")
@@ -134,7 +134,7 @@ struct KGFactVectorsIndexedTests {
                             parentNodeId: TestStorage.tid("room-publication"),
                             addedBy: "bilby", filedAt: now,
                             embeddingModelID: "test-v1", udcCode: "001")
-        try await store.addDrawer(source)
+        try await store.addDrawer(source, now: now)
         func extracted(_ id: String) -> KGFact {
             KGFact(id: id, subject: "Jack", predicate: "birthday", object: "June 20th",
                    sourceDrawerID: sourceID, evidenceQuote: "Jack's birthday is June 20th",

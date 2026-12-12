@@ -1,17 +1,17 @@
-//! `DrawerStoreCore` source-write transactions (`source_transaction`, `source_transaction_at`).
+//! `DrawerStoreCore` source-write transactions with the caller's clock (`source_transaction`, `source_transaction_at`).
 use super::*;
 
 impl DrawerStoreCore {
-    /// Canonical write transaction for paths without a caller clock. With an
-    /// observer installed it opens one session, runs the block over rows that
-    /// report drawer changes to it, then finishes the session on the transaction's
-    /// own rows before commit; a failing block skips `finish` and drops the session.
-    pub(super) fn source_transaction(&self, isolation: IsolationLevel,
+    /// Write transaction at the caller's `isolation` and instant `now`
+    /// (LOCUSKIT_SPEC I-6). With an observer installed it opens one session,
+    /// runs the block over rows that report drawer changes to it, then finishes
+    /// the session on the transaction's own rows at `now` before commit; a
+    /// failing block skips `finish` and drops the session.
+    pub(super) fn source_transaction(&self, isolation: IsolationLevel, now: i64,
         block: &mut dyn FnMut(&dyn persistence_kit::storage::StorageTransaction) -> persistence_kit::error::StorageResult<()>) -> persistence_kit::error::StorageResult<()> {
         let Some(observer) = self.source_mutation_observer.lock().unwrap().clone() else {
             return self.storage.transaction(isolation, block);
         };
-        let now = source_mutation_now();
         self.storage.transaction(isolation, &mut |tx| {
             let session = observer.session();
             block(&crate::source_mutation::SourceMutationTransaction { base: tx, session: session.clone(), now })?;

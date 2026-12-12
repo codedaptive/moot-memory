@@ -17,12 +17,13 @@ extension EstateIdentityKeyStoreTests {
         let storage = makeStorage()
         let keyStore = InMemoryEstateIdentityKeyStore()
 
-        _ = try await Estate.create(storage: storage, owner: testOwner)
+        _ = try await Estate.create(storage: storage, owner: testOwner, now: TestInstant.now)
         let estate = try await Estate.open(
             storage: storage,
             owner: testOwner,
             identityKeyStore: keyStore,
-            federate: false
+            federate: false,
+            now: TestInstant.now
         )
         let estateID = await estate.estateUUID
         defer { Task { try? await estate.close() } }
@@ -50,12 +51,13 @@ extension EstateIdentityKeyStoreTests {
         let storage = makeStorage()
         let keyStore = InMemoryEstateIdentityKeyStore()
 
-        _ = try await Estate.create(storage: storage, owner: testOwner)
+        _ = try await Estate.create(storage: storage, owner: testOwner, now: TestInstant.now)
         let first = try await Estate.open(
             storage: storage,
             owner: testOwner,
             identityKeyStore: keyStore,
-            federate: false
+            federate: false,
+            now: TestInstant.now
         )
         try await first.close()
 
@@ -63,7 +65,8 @@ extension EstateIdentityKeyStoreTests {
             storage: storage,
             owner: testOwner,
             identityKeyStore: keyStore,
-            federate: true
+            federate: true,
+            now: TestInstant.now
         )
         defer { Task { try? await second.close() } }
 

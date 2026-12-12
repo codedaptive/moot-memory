@@ -82,7 +82,7 @@ extension HNSWIndex {
         hnswLog.info("HNSWIndex.compact: rebuilt with \(self.nodes.count) live nodes")
     }
 
-    /// Clear the entire graph (ALPHA extreme-drift duty; THETA pre-rebuild step).
+    /// Clear the entire graph (the first step of `buildBulk`; no cadence calls it).
     ///
     /// Drops all nodes, connections, vectors and norms. O(n): releasing the node
     /// array releases each node's neighbour lists and strings.

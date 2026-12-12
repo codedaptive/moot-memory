@@ -12,14 +12,14 @@ extension FactSourceRegradeTests {
         let source = bits(try await row(f.storage, "drawers", f.source.id), "adjectiveBitmap")
         let filed = with(source & ~63, sensitivity: 16)
         try await file(f, Self.secretID, adjective: filed, operational: reviewBits)
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.secret))
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.secret), now: filedAt)
         var fact = try await row(f.storage, "kg_facts", Self.secretID)
         #expect((bits(fact, "adjectiveBitmap") >> 6) & 63 == 48, "tightened to secret")
         #expect(bits(fact, "operationalBitmap") & ~KGFact.accessFloorMask == reviewBits, "other operational bits kept")
         let first = try #require(try await regradeEvents(f.estate, Self.secretID).first)
         #expect(first.beforeBitmaps?.operational == reviewBits)
         #expect(first.afterBitmaps.operational == bits(fact, "operationalBitmap"), "the event records the floor it wrote")
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.normal))
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.normal), now: filedAt)
         fact = try await row(f.storage, "kg_facts", Self.secretID)
         #expect(bits(fact, "adjectiveBitmap") == filed, "lowered only to its floor (elevated)")
         // A fact filed under the source's own access goes all the way back.
@@ -31,7 +31,7 @@ extension FactSourceRegradeTests {
           arguments: ["local", "peer"])
     func aDemotedFactKeepsItsAcceptedAccess(_ path: String) async throws {
         let f = try await fixture()
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.canonical))
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.canonical), now: filedAt)
         let accepted = try await addAccepted(f, Self.acceptedID)
         let source = bits(try await row(f.storage, "drawers", f.source.id), "adjectiveBitmap")
         func neverLooser(_ step: String) async throws {
@@ -64,7 +64,7 @@ extension FactSourceRegradeTests {
         let f = try await fixture()
         let source = bits(try await row(f.storage, "drawers", f.source.id), "adjectiveBitmap")
         try await file(f, Self.secretID, adjective: with(source & ~63, sensitivity: 48))
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.restricted))
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.restricted), now: filedAt)
         let tightened = bits(try await row(f.storage, "drawers", f.source.id), "adjectiveBitmap")
         // The relaxation back to normal, applied as the drawer write applies it.
         let outcome = try await f.storage.transaction(isolation: .serializable) { txn in

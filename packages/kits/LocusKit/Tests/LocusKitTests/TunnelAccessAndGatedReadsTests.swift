@@ -57,7 +57,8 @@ struct TunnelAccessAndGatedReadsTests {
     @Test("addTunnel and updateTunnelAdjBitmap refuse an undeclared sensitivity or trust and secret with public, naming the field and never the value, and write nothing; a public tunnel to a secret drawer is refused")
     func theTunnelWritersRefuseBadValues() async throws {
         let url = TestStorage.tempURL()
-        let estate = try await Estate.create(storage: TestStorage.sqlite(url), owner: OwnerCredentials(ownerIdentifier: "tunnel-owner"))
+        let estate = try await Estate.create(storage: TestStorage.sqlite(url), owner: OwnerCredentials(ownerIdentifier: "tunnel-owner"),
+            now: TestInstant.now)
         let store = await estate.store
         for (index, (adjective, field)) in Self.refused.enumerated() {
             let id = "refused-\(index)"
@@ -84,7 +85,8 @@ struct TunnelAccessAndGatedReadsTests {
     func addTunnelTakesTheEndpointDrawersTier() async throws {
         let url = TestStorage.tempURL()
         let storage = TestStorage.sqlite(url)
-        let estate = try await Estate.create(storage: storage, owner: OwnerCredentials(ownerIdentifier: "tunnel-owner"))
+        let estate = try await Estate.create(storage: storage, owner: OwnerCredentials(ownerIdentifier: "tunnel-owner"),
+            now: TestInstant.now)
         let store = await estate.store
         let elevated = try await drawer(estate, .elevated)
         let restricted = try await drawer(estate, .restricted)
@@ -124,7 +126,8 @@ struct TunnelAccessAndGatedReadsTests {
     func anEmptyLineageDecodesDeterministically() async throws {
         let url = TestStorage.tempURL()
         let storage = TestStorage.sqlite(url)
-        let estate = try await Estate.create(storage: storage, owner: OwnerCredentials(ownerIdentifier: "lineage-owner"))
+        let estate = try await Estate.create(storage: storage, owner: OwnerCredentials(ownerIdentifier: "lineage-owner"),
+            now: TestInstant.now)
         let id = try await drawer(estate, .normal)
         _ = try await storage.rowStore.update(table: "drawers", values: ["lineageID": .text("")],
             where: .eq(Column(table: "drawers", name: "id"), .text(id)))

@@ -1,6 +1,7 @@
 //! `GliclassModel::forward`: one window through the graph to its label logits.
-use super::gliclass_model::GliclassModel;
+use super::gliclass_model::{GliclassModel, GliclassScorer};
 use super::inference_failure;
+use super::projector::Projector;
 use candle_core::{IndexOp, Tensor, D};
 use model_runtime_kit::RuntimeFailure;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -12,6 +13,7 @@ impl GliclassModel {
         attention: &Tensor,
         segments: &Tensor,
         pool: &Tensor,
+        text_mask: Option<&Tensor>,
         cancelled: &AtomicBool,
     ) -> Result<Tensor, RuntimeFailure> {
         let (_, seq_len) = ids.dims2().map_err(inference_failure)?;
@@ -60,29 +62,35 @@ impl GliclassModel {
             .map_err(inference_failure)?;
         let classes = pool
             .matmul(&hidden)
+            .and_then(|pooled| project(&self.classes_projector, &pooled))
             .map_err(inference_failure)?;
-        let text = hidden.i((.., 0, ..)).map_err(inference_failure)?;
-        let text = text
-            .apply(&self.text_projector.linear_1)
-            .and_then(|value| value.gelu_erf())
-            .and_then(|value| value.apply(&self.text_projector.linear_2))
-            .map_err(inference_failure)?;
-        let classes = classes
-            .apply(&self.classes_projector.linear_1)
-            .and_then(|value| value.gelu_erf())
-            .and_then(|value| value.apply(&self.classes_projector.linear_2))
-            .map_err(inference_failure)?;
-        let label_count = classes.dims()[1];
-        let text = text
-            .unsqueeze(1)
-            .and_then(|value| value.broadcast_as((1, label_count, self.hidden)))
-            .map_err(inference_failure)?;
-        if let Some((first,second,last))=&self.scorer {
-            Tensor::cat(&[text,classes],D::Minus1).and_then(|v|v.apply(first)).and_then(|v|v.relu())
-                .and_then(|v|v.apply(second)).and_then(|v|v.relu()).and_then(|v|v.apply(last))
-                .and_then(|v|v.squeeze(2)).and_then(|v|v.squeeze(0)).map_err(inference_failure)
-        } else {
-            (text*classes).and_then(|v|v.sum(D::Minus1)).and_then(|v|v.squeeze(0)).map_err(inference_failure)
+        if let GliclassScorer::CrossAttn(head) = &self.scorer {
+            let text_mask = text_mask.ok_or(RuntimeFailure::InferenceFailed)?;
+            return project(&self.text_projector, &hidden)
+                .and_then(|text| head.forward(&text, &classes, text_mask))
+                .map_err(inference_failure);
+        }
+        self.pooled_text_logits(&hidden, &classes).map_err(inference_failure)
+    }
+
+    fn pooled_text_logits(&self, hidden: &Tensor, classes: &Tensor) -> candle_core::Result<Tensor> {
+        let text = project(&self.text_projector, &hidden.i((.., 0, ..))?)?
+            .unsqueeze(1)?
+            .broadcast_as(classes.shape())?;
+        match &self.scorer {
+            GliclassScorer::Mlp(first, second, last) => Tensor::cat(&[&text, classes], D::Minus1)?
+                .apply(first)?
+                .relu()?
+                .apply(second)?
+                .relu()?
+                .apply(last)?
+                .squeeze(2)?
+                .squeeze(0),
+            _ => (text * classes)?.sum(D::Minus1)?.squeeze(0),
         }
     }
+}
+
+fn project(projector: &Projector, rows: &Tensor) -> candle_core::Result<Tensor> {
+    rows.apply(&projector.linear_1)?.gelu_erf()?.apply(&projector.linear_2)
 }

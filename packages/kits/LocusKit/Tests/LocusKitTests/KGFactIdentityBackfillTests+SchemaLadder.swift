@@ -30,13 +30,13 @@ extension KGFactIdentityBackfillTests {
         // migration this run dies with "no such column: addedBy".
         let storage = TestStorage.sqlite(url)
         let report = try await KGFactIdentityBackfill.run(
-            storage: storage, resolveForeignKey: Self.nullResolver)
+            storage: storage, resolveForeignKey: Self.nullResolver, now: TestInstant.now)
 
         #expect(report.scanned == 1)
         #expect(report.hostIdentities == 1)
         #expect(report.unclassified == 0)
 
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: TestInstant.now)
         let fact = try #require(try await store.getKGFact(id: "f-host"))
         #expect(fact.addedBy == "mootx01")
         #expect(fact.sourceDrawerID.isEmpty,

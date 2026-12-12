@@ -22,10 +22,12 @@
 // DETERMINISM CONTRACT
 // Drawer ids are derived from stable labels, not random UUIDs, so a consumer can
 // name a row across runs. Content strings are fixed. Drawer/fact/tunnel `filedAt`
-// and capture-created wing/room `createdAt` use `fixedFactInstant`. Opening
-// timestamps, HLCs and generated estate identities can vary, so whole-file bytes
-// are not deterministic. Assert counts and row ids against the returned
-// `Manifest` rather than hardcoded numbers; it carries the counts and ids by tier.
+// and capture-created wing/room `createdAt` use `fixedFactInstant`, and so do
+// both opens (the manifest `created_at` / `last_modified` and the clock seed).
+// Generated estate identities vary per run, and with them the HLC node ids, so
+// whole-file bytes are not deterministic. Assert counts and row ids against the
+// returned `Manifest` rather than hardcoded numbers; it carries the counts and ids
+// by tier.
 
 import Foundation
 import MootProductIdentity

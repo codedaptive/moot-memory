@@ -2,7 +2,7 @@
 # Conformance
 
 This document records the executable conformance surface shipped in
-`moot-memory` `v1.1.8`, generated from canonical source commit `6dac17f03e3e033884300a31343af7db37e3df74`.
+`moot-memory` `v1.1.9`, generated from canonical source commit `8c2f79240631437d40050dd0a45a9443931aba5c`.
 It replaces the venue-bootstrap placeholder; package source is loaded.
 
 ## Release gates
@@ -22,10 +22,10 @@ its loaded packages pass; this inventory does not stand in for their output.
 
 | Package | Swift test sources | Rust test sources | Named conformance/vector evidence |
 |---|---:|---:|---:|
-| `LocusKit` | 557 | 562 | 27 |
+| `LocusKit` | 569 | 568 | 27 |
 | `SynapseKit` | 325 | 265 | 23 |
-| `CorpusKit` | 462 | 404 | 28 |
-| `FactExtractionKit` | 112 | 108 | 42 |
+| `CorpusKit` | 464 | 404 | 28 |
+| `FactExtractionKit` | 121 | 108 | 42 |
 
 ## Named agreement evidence
 

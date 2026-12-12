@@ -21,7 +21,7 @@ extension FoldInParityTests {
         let base = storage(backend)
         // The injected clock starts at T0, so every audit stamp below is deterministic.
         let store = try await DrawerStore(storage: base,
-                                          hlc: HLCGenerator(nodeID: 7, lastPhysical: EpochMillis.from(t0)))
+                                          hlc: HLCGenerator(nodeID: 7, lastPhysical: EpochMillis.from(t0)), now: t0)
         // A fixed lineage with hex letters, so the uppercase check bites: a random UUID may carry no letters.
         let lineage = UUID(uuidString: "1A2B3C4D-5E6F-4A7B-8C9D-0E1F2A3B4C5D")!
         let prior = Drawer(id: UUID().uuidString, content: "prior vague summary", parentNodeId: "fold-in-room",
@@ -86,7 +86,7 @@ extension FoldInParityTests {
         let t2 = Date(timeIntervalSince1970: 1_700_000_200)
         let base = storage(backend)
         let store = try await DrawerStore(storage: base,
-            hlc: HLCGenerator(nodeID: 7, lastPhysical: EpochMillis.from(t0)))
+            hlc: HLCGenerator(nodeID: 7, lastPhysical: EpochMillis.from(t0)), now: t0)
         // A fixed lineage with hex letters, so the uppercase check bites: a random UUID may carry no letters.
         let lineage = UUID(uuidString: "2B3C4D5E-6F7A-4B8C-9D0E-1F2A3B4C5D6E")!
         let prior = Drawer(id: UUID().uuidString, content: "accepted vague prior", parentNodeId: "fold-in-room",
@@ -138,7 +138,7 @@ extension FoldInParityTests {
         let t2 = Date(timeIntervalSince1970: 1_700_000_200)
         let base = storage(backend)
         let store = try await DrawerStore(storage: base,
-                                          hlc: HLCGenerator(nodeID: 7, lastPhysical: EpochMillis.from(t0)))
+                                          hlc: HLCGenerator(nodeID: 7, lastPhysical: EpochMillis.from(t0)), now: t0)
         let prior = Drawer(id: UUID().uuidString, content: "prior summary", parentNodeId: "fold-in-room",
                            addedBy: "fold-in-actor", filedAt: t0, embeddingModelID: "minilm-v6")
         try await store.addDrawer(prior, now: t0)

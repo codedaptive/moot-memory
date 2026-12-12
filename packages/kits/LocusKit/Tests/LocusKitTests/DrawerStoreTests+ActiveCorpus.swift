@@ -38,7 +38,7 @@ extension DrawerStoreTests {
             drawer("alpha", content: "alpha", filedAt: 10),
             drawer("gamma", content: "gamma", filedAt: 10),
         ]
-        for row in rows { try await store.addDrawer(row) }
+        for row in rows { try await store.addDrawer(row, now: TestInstant.now) }
         _ = try await store.storage.rowStore.update(
             table: "drawers",
             values: ["content": .text("")],
@@ -73,7 +73,7 @@ extension DrawerStoreTests {
             drawer("early", content: "zulu", filedAt: 10, eventTime: 300),
             drawer("middle", content: "yankee", filedAt: 20, eventTime: 100),
         ]
-        for row in rows { try await store.addDrawer(row) }
+        for row in rows { try await store.addDrawer(row, now: TestInstant.now) }
 
         let ids = try await store.activeCorpusContentIDs(limit: 3)
         #expect(ids == [TestStorage.tid("early"), TestStorage.tid("middle"), TestStorage.tid("late")])

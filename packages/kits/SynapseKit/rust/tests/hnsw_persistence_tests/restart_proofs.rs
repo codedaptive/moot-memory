@@ -4,7 +4,7 @@ use super::*;
 
 // ── Persist and restart ─────────────────────────────────────────────────
 
-/// After THETA rebuild, `hnsw_graph` has rows. A fresh store
+/// After a rebuild, `hnsw_graph` has rows. A fresh store
 /// opened on the same SQLite file loads the graph without rebuilding
 /// (`hnsw_build_count == 0`) and returns results matching the original.
 #[test]
@@ -18,7 +18,7 @@ fn persist_and_restart_proof() {
         let store_a = open_store(&db_path);
         insert_random_float_vectors(&store_a, N, 42);
 
-        // THETA rebuild: re-inserts all vectors into a fresh HNSWIndex and persists.
+        // Rebuild: re-inserts all vectors into a fresh HNSWIndex and persists.
         store_a.rebuild_hnsw_index(MODEL_ID).expect("rebuild");
 
         // Gate A: hnsw_graph table must have rows after rebuild.

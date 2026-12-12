@@ -9,13 +9,13 @@ extension FactSourceRegradeTests {
     @Test("a correction naming the held value on a withdrawn drawer is refused, as any other value is")
     func heldValueOnAWithdrawnDrawerIsRefused() async throws {
         let f = try await fixture()
-        try await f.estate.withdraw(rowID: f.other.id)
+        try await f.estate.withdraw(rowID: f.other.id, now: filedAt)
         let held = try #require(try await f.estate._peekDrawer(id: f.other.id))
         await #expect(throws: (any Error).self) {
-            try await f.estate.mutate(rowID: f.other.id, kind: .correctSensitivity(held.adjectiveSensitivity))
+            try await f.estate.mutate(rowID: f.other.id, kind: .correctSensitivity(held.adjectiveSensitivity), now: filedAt)
         }
         await #expect(throws: (any Error).self) {
-            try await f.estate.mutate(rowID: f.other.id, kind: .correctTrust(held.trust))
+            try await f.estate.mutate(rowID: f.other.id, kind: .correctTrust(held.trust), now: filedAt)
         }
     }
 
@@ -28,7 +28,7 @@ extension FactSourceRegradeTests {
         try await f.estate.store.addKGFact(KGFact(id: ahead, subject: "s", predicate: "p", object: "o",
             sourceDrawerID: f.source.id, adjectiveBitmap: (restricted & ~63) | (1 << 40), filedAt: filedAt))
         let before = try await row(f.storage, "kg_facts", ahead)
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.restricted))
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.restricted), now: filedAt)
         let after = try await row(f.storage, "kg_facts", ahead)
         #expect(bits(after, "adjectiveBitmap") == bits(before, "adjectiveBitmap"), "access and bits 24-63 kept")
         // It was filed restricted under a normal source: the floor is recorded
@@ -48,7 +48,7 @@ extension FactSourceRegradeTests {
         var late = try await record(f.storage, "kg_facts", Self.active)
         let late_id = "00000000-0000-4000-8000-00000000f008"
         late["id"] = .text(late_id)
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.elevated))
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.elevated), now: filedAt)
         let source = try await row(f.storage, "drawers", f.source.id)
         _ = try await SensitivityFilteredStorage(wrapping: f.storage).rowStore.insertSync(table: "kg_facts", values: late)
         let arrived = try await row(f.storage, "kg_facts", late_id)
@@ -63,13 +63,14 @@ extension FactSourceRegradeTests {
             let a = try await fixture()
             var facts: [[String: TypedValue]] = []
             for id in Self.regraded { facts.append(try await record(a.storage, "kg_facts", id)) }
-            try await a.estate.mutate(rowID: a.source.id, kind: .correctSensitivity(.elevated))
+            try await a.estate.mutate(rowID: a.source.id, kind: .correctSensitivity(.elevated), now: filedAt)
             let drawer = try await record(a.storage, "drawers", a.source.id)
             let elevated = bits(StorageRow(values: drawer), "adjectiveBitmap")
             // Device B holds the estate's other rows but not this drawer yet.
             let url = TestStorage.tempURL()
             let storageB = TestStorage.sqlite(url)
-            let b = try await Estate.create(storage: storageB, owner: OwnerCredentials(ownerIdentifier: "test-owner"))
+            let b = try await Estate.create(storage: storageB, owner: OwnerCredentials(ownerIdentifier: "test-owner"),
+                now: filedAt)
             let seam = SensitivityFilteredStorage(wrapping: storageB)
             for fact in facts { _ = try await seam.rowStore.insertSync(table: "kg_facts", values: fact) }
             if path == "upsertSync" {
@@ -94,7 +95,7 @@ extension FactSourceRegradeTests {
             let f = try await fixture()
             // The source made public: its facts follow it (no field floored), so
             // a secret and public source would file them secret and public.
-            try await f.estate.mutate(rowID: f.source.id, kind: .correctExportability(.public_))
+            try await f.estate.mutate(rowID: f.source.id, kind: .correctExportability(.public_), now: filedAt)
             let open = "00000000-0000-4000-8000-00000000f011"
             try await file(f, open, adjective: bits(try await row(f.storage, "drawers", f.source.id), "adjectiveBitmap") & ~63)
             var before: [String: StorageRow] = [:]

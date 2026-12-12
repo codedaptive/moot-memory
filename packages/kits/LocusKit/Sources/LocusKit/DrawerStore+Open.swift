@@ -76,8 +76,8 @@ extension DrawerStore {
 
     // MARK: - Manifest v1 defaults
 
-    /// Populate the v1 well-known manifest keys. Uses upsert with a
-    /// "do not overwrite" guard implemented as a presence check, so
+    /// Populate the v1 well-known manifest keys. Queries each key and
+    /// inserts it only when absent (a "do not overwrite" presence check), so
     /// the estate_uuid written on first open stays stable across
     /// every subsequent open. federation_group_id is intentionally
     /// absent (its absence means "not federated"). active_storage_mode

@@ -24,6 +24,14 @@ struct Float16OutputTests {
         #expect(out.shape == [2] && out.values == [8.0859375, -11.25])
     }
 
+    @Test("a rank-4 fp16 output reads row-major as Float with its shape")
+    func rankFour() throws {
+        let array = NDArray(scalars: [Float16(1), -2, 0.5, 4, -0.25, 6, 7.5, -8], shape: [2, 2, 1, 2])
+        let out = try CoreAIEntrypointModel.floats(from: array, named: "embeddings", modelID: "m")
+        #expect(out.shape == [2, 2, 1, 2])
+        #expect(out.values == [1, -2, 0.5, 4, -0.25, 6, 7.5, -8])
+    }
+
     @Test("a float32 output is inferenceFailed: the asset is not the fp16 export")
     func float32Rejected() {
         let array = NDArray(scalars: [Float(1), 2], shape: [2])

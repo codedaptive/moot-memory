@@ -2,7 +2,8 @@ use crate::error::LocusKitError;
 use crate::estate::Estate;
 
 impl Estate {
-    /// Reanchor a drawer to a different room and/or lattice position.
+    /// Reanchor a drawer to a different room and/or lattice position at the
+    /// caller's instant.
     ///
     /// Moves the row's placement: `to_room`/`to_wing` resolve to a new
     /// room node and update `parent_node_id` via NodeStore;
@@ -15,12 +16,17 @@ impl Estate {
     /// state: active, pending, contested and accepted; other states are refused),
     /// carrying the anchor delta via before/after anchor, and writes the updated
     /// columns + the sealed audit event. The three bitmaps are unchanged.
-    pub fn reanchor(
+    ///
+    /// `now` is epoch milliseconds: the audit event's HLC physical time and the
+    /// creation time of any room or wing node the move creates. This verb reads
+    /// no clock. It is the Rust twin of Swift's `Estate.reanchor(..., now:)`.
+    pub fn reanchor_at(
         &self,
         row_id: &str,
         to_room: Option<&str>,
         to_wing: Option<&str>,
         to_lattice: Option<crate::estate_types::LatticeAnchor>,
+        now: i64,
     ) -> Result<(), LocusKitError> {
         if to_room.is_none() && to_wing.is_none() && to_lattice.is_none() {
             return Err(LocusKitError::InvalidContent(
@@ -73,9 +79,6 @@ impl Estate {
         } else {
             changed_by
         };
-        // Store expects epoch milliseconds and passes the value straight to the
-        // HLC — the same contract `reanchor_anchor` relies on below.
-        let now = Self::now_ms();
         self.store.reanchor_gated(
             row_id,
             to_room,
@@ -85,46 +88,5 @@ impl Estate {
             Some("reanchored via Estate.reanchor"),
             now,
         )
-    }
-
-    /// Update a drawer's lattice anchor with an explicit audit identity and
-    /// reason, rather than the generic estate-owner attribution that `reanchor`
-    /// (above) stamps. An automated caller, such as an MCP tool applying a bulk
-    /// repair, uses this to put its own identity and reason into the audit trail.
-    ///
-    /// `now` is generated internally via `Self::now_ms()`, as `reanchor` does, so
-    /// this verb shares `reanchor`'s now-unit contract for `reanchor_gated`.
-    pub fn reanchor_anchor(
-        &self,
-        row_id: &str,
-        to_lattice: crate::estate_types::LatticeAnchor,
-        changed_by: &str,
-        reason: &str,
-    ) -> Result<(), LocusKitError> {
-        if self.store.get_drawer(row_id)?.is_none() {
-            return Err(LocusKitError::DrawerNotFound {
-                id: row_id.to_string(),
-            });
-        }
-        // Store expects epoch milliseconds and passes the value straight to the
-        // HLC — same contract `reanchor` relies on via `Self::now_ms()`.
-        let now = Self::now_ms();
-        self.store.reanchor_gated(
-            row_id,
-            None,
-            None,
-            Some(to_lattice),
-            changed_by,
-            Some(reason),
-            now,
-        )
-    }
-
-    pub fn reanchor_anchor_if(&self, row_id: &str,
-        to_lattice: crate::estate_types::LatticeAnchor, changed_by: &str,
-        reason: &str, now_millis: i64, validation: &dyn Fn(&persistence_kit::StorageRow, &dyn persistence_kit::RowStore) -> Result<bool, persistence_kit::StorageError>)
-        -> Result<(), LocusKitError> {
-        self.store.reanchor_lattice_if(row_id, to_lattice, changed_by,
-            reason, now_millis, validation)
     }
 }

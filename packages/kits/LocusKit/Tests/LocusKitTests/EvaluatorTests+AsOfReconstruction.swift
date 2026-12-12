@@ -23,17 +23,19 @@ extension EvaluatorTests {
             return
         }
         let asOfHLC = preWithdraw.last!.hlc
-        try await estate.withdraw(rowID: d.id, reason: "test")
+        try await estate.withdraw(rowID: d.id, reason: "test", now: TestInstant.now)
 
         let historical = await estate.recall(
             RecallFrame(filterChain: [.currentlyBelieve, .userConfirmed],
-                        asOf: asOfHLC)
+                        asOf: asOfHLC),
+            now: TestInstant.now
         )
         let historicalRows = await drain(historical)
         #expect(historicalRows.count == 1, "drawer should be visible at the capture HLC (state was active)")
 
         let current = await estate.recall(
-            RecallFrame(filterChain: [.currentlyBelieve, .userConfirmed])
+            RecallFrame(filterChain: [.currentlyBelieve, .userConfirmed]),
+            now: TestInstant.now
         )
         let currentRows = await drain(current)
         #expect(currentRows.isEmpty, "drawer should be excluded after withdraw (state=withdrawn)")

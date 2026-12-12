@@ -10,7 +10,7 @@ use persistence_kit::*;
 use uuid::Uuid;
 
 use super::support::{
-    ACTIVE, NOW, REGRADED, VECTOR_ESTATE, events, fact_triple, fixture, regrade_events, row,
+    ACTIVE, MUTATE_NOW, NOW, REGRADED, VECTOR_ESTATE, events, fact_triple, fixture, regrade_events, row,
     source_anchor,
 };
 
@@ -22,7 +22,7 @@ use super::support::{
 fn regrade_event_is_admitted_through_the_gate_on_mutate() {
     let f = fixture();
     let before: BTreeMap<&str, _> = REGRADED.iter().map(|id| (*id, row(&f.storage, "kg_facts", id))).collect();
-    f.estate.mutate(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Restricted), None).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Restricted), None, MUTATE_NOW).unwrap();
     let anchor = source_anchor(&row(&f.storage, "drawers", &f.source.id));
     let mut stamps = HashSet::new();
     for id in REGRADED {

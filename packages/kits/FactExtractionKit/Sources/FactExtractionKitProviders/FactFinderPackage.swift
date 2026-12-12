@@ -46,8 +46,7 @@ import Foundation
 ///    `finder_loop.json` unreadable or not matching the pin, else the
 ///    parameters' own refusal ("invalid finder loop parameters: …");
 /// 4. per finder in name order (`fact`, then `factoid`): "invalid finder
-///    labels" (empty, not strictly sorted, `label_texts` keys differ, a text
-///    empty or holding a reserved GLiClass marker); "finder labels differ from
+///    labels"; "finder labels differ from
 ///    templates" (the labels are not exactly the library's templates of the
 ///    finder's shape); "invalid finder router" (the router group's templates
 ///    are not the labels); "invalid finder members" (variant ids other than
@@ -55,8 +54,7 @@ import Foundation
 ///    not a `FactRouterID`, repeats, or exists as a link, which resolves
 ///    elsewhere than the package's own child of that name); then each seed
 ///    member in variant and seed order, "invalid GLiClass finder member"
-///    (manifest invalid, labels differ from the finder's, or `max_labels` not
-///    its label count) or "invalid Arctic finder member" (manifest invalid, or
+///    or "invalid Arctic finder member" (manifest invalid, or
 ///    its categories labels not the finder's, or its largest graph smaller
 ///    than `span_budget` + 2).
 ///

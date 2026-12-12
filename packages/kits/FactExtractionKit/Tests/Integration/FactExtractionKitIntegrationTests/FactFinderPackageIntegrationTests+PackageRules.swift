@@ -11,7 +11,7 @@ extension FactFinderPackageIntegrationTests {
     func packageRules() async throws {
         try await offPool { () throws -> Void in
             let cases = try #require(try Self.packageVector()["cases"] as? [[String: Any]])
-            #expect(cases.count == 88)
+            #expect(cases.count == 92)
             let poolingRules: Set<String> = ["gliclass_schema_version_1", "gliclass_pooling_absent",
                 "gliclass_pooling_unknown", "gliclass_pooling_capitalised",
                 "gliclass_pooling_object_first", "gliclass_pooling_object_empty"]

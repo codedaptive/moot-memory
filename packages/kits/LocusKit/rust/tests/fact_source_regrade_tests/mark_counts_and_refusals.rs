@@ -15,7 +15,7 @@ use persistence_kit::*;
 
 use super::support::{
     FILED_ACCESS, FORBIDDEN_FLOOR_ACCESS, HELD_FLOOR, MARK_ACTIVE, MARK_PENDING_MISSING,
-    MISSING_DRAWER, NO_SOURCE, PENDING_RAW, PER_FIELD_MARK, audit_len, bits, events, fixture,
+    MISSING_DRAWER, MUTATE_NOW, NO_SOURCE, PENDING_RAW, PER_FIELD_MARK, audit_len, bits, events, fixture,
     mark_reason, plant_fact, record, regrade_events, row, whole_floor, with,
 };
 
@@ -88,7 +88,7 @@ fn a_live_source_correction_never_marks_a_fact_with_no_source() {
     let missing_before = record(&f.storage, "kg_facts", MARK_PENDING_MISSING);
     let active_events = events(&f, MARK_ACTIVE).len();
     let missing_events = events(&f, MARK_PENDING_MISSING).len();
-    f.estate.mutate(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Restricted), None).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Restricted), None, MUTATE_NOW).unwrap();
     assert_eq!(record(&f.storage, "kg_facts", MARK_ACTIVE), active_before, "a live write does not mark a fact with no source");
     assert_eq!(events(&f, MARK_ACTIVE).len(), active_events, "and writes no event for it");
     assert_eq!(record(&f.storage, "kg_facts", MARK_PENDING_MISSING), missing_before, "nor one whose drawer is missing");

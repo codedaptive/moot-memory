@@ -14,10 +14,10 @@ extension BitmapAuditTests {
     @Test("mutateOperational keeps a held vault-class bit 30 when the new value lacks it")
     func mutateOperationalKeepsVaultClass() async throws {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
         let id = "11111111-1111-4111-8111-111111111111"
         let vault = DrawerFeatureFlags.isVaultClass.rawValue
-        try await store.addDrawer(sampleDrawer(id: id, operationalBitmap: vault))
+        try await store.addDrawer(sampleDrawer(id: id, operationalBitmap: vault), now: TestInstant.now)
         // A value built from the feature region alone (bit 30 dropped).
         try await store.mutateOperational(drawerId: id, newOperational: DrawerFeatureFlags.isPinned.rawValue,
                                           changedBy: "test", now: t(1_700_000_100))
@@ -34,9 +34,9 @@ extension BitmapAuditTests {
     @Test("mutateOperational marks an unmarked vault-import drawer it moves off importedFile")
     func mutateOperationalMarksAVaultSourcedDrawer() async throws {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
         let id = "22222222-2222-4222-8222-222222222222"
-        try await store.addDrawer(sampleDrawer(id: id, operationalBitmap: Int64(CaptureChannel.importedFile.rawValue)))
+        try await store.addDrawer(sampleDrawer(id: id, operationalBitmap: Int64(CaptureChannel.importedFile.rawValue)), now: TestInstant.now)
         #expect(try await store.getDrawer(id: id)?.isVaultClass == false, "stored unmarked")
         try await store.mutateOperational(drawerId: id, newOperational: DrawerFeatureFlags.isPinned.rawValue,
                                           changedBy: "test", now: t(1_700_000_100))

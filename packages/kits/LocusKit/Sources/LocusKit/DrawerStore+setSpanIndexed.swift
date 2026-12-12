@@ -19,14 +19,15 @@ extension DrawerStore {
     /// duty owns it): no audit event, no cascade, no digest bump.
     /// Read-modify-write in one serializable transaction, the same shape as
     /// `setAnomalousFlag`, so a concurrent content write cannot interleave
-    /// between the read and the write.
+    /// between the read and the write. The caller's `now` stamps the source
+    /// transaction's derived rows.
     ///
     /// - Returns: Count of rows updated (0 = drawer not found or bit already
     ///   set; 1 = success).
     @discardableResult
-    public func setSpanIndexed(drawerId: String) async throws -> Int {
+    public func setSpanIndexed(drawerId: String, now: Date) async throws -> Int {
         try Self.validateNonEmpty(drawerId, label: "drawerId")
-        return try await sourceTransaction(isolation: .serializable) { txn in
+        return try await sourceTransaction(isolation: .serializable, now: now) { txn in
             let row = try await LocusID.preferredRow(table: "drawers", id: drawerId, rows: txn.rowStore, columns: ["operationalBitmap"])
             guard let row else { return 0 }
             let currentOp = Self.int64(row["operationalBitmap"])

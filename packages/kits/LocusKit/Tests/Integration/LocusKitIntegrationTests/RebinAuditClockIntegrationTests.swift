@@ -9,9 +9,9 @@ struct RebinAuditClockIntegrationTests {
     @Test
     func chestRebinStampsFromEstateClock() async throws {
         let storage = try TestStorage.sqliteThrowing(TestStorage.tempURL())
-        let estate = try await Estate.create(
-            storage: storage, owner: OwnerCredentials(ownerIdentifier: "test-owner"))
         let now = Date(timeIntervalSince1970: 1_790_000_000)
+        let estate = try await Estate.create(
+            storage: storage, owner: OwnerCredentials(ownerIdentifier: "test-owner"), now: now)
         var roomID: UUID?
         for content in ["First note", "Second note", "Third note"] {
             var frame = CaptureFrame(
@@ -45,9 +45,9 @@ struct RebinAuditClockIntegrationTests {
     @Test
     func chestRebinRefusesOnExhaustedEstateClock() async throws {
         let storage = try TestStorage.sqliteThrowing(TestStorage.tempURL())
-        let estate = try await Estate.create(
-            storage: storage, owner: OwnerCredentials(ownerIdentifier: "test-owner"))
         let now = Date(timeIntervalSince1970: 1_790_000_000)
+        let estate = try await Estate.create(
+            storage: storage, owner: OwnerCredentials(ownerIdentifier: "test-owner"), now: now)
         var roomID: String?
         for content in ["First note", "Second note", "Third note"] {
             var frame = CaptureFrame(

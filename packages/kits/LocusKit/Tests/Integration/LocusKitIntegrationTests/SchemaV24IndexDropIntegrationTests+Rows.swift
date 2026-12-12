@@ -11,8 +11,8 @@ extension SchemaV24IndexDropIntegrationTests {
     typealias Rows = [String: [[String: TypedValue]]]
     private static let now = Date(timeIntervalSince1970: 1_700_000_000)
 
-    // v24 changes only indices: the v23 table layout is the current layout.
-    // No ladder is supplied while stamping the historical file/database.
+    // This index-drop fixture uses the current table layout; historical indices
+    // are built separately. No ladder is supplied while stamping the estate.
     var schema23: SchemaDeclaration {
         let current = LocusKitSchema.schema
         return SchemaDeclaration(kitID: "LocusKit", version: 23,

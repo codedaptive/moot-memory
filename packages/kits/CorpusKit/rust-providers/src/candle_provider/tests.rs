@@ -152,12 +152,6 @@ fn embed_batch_handles_mixed_empty_and_nonempty() {
     assert_eq!(batch[2], p.embed("batch test").unwrap());
 }
 
-/// Golden pin — first four raw (unnormalized) float components of a
-/// known input, generated with model rev
-/// 1110a243fdf4706b3f48f1d95db1a4f5529b4d41 (Candle 0.9.2, CPU path).
-/// Catches silent weights/tokenizer/pooling drift. Asserted to 1e-5.
-///
-/// The values depend on the model, the tokenizer override and the pooling logic.
 #[test]
 #[ignore = "requires model weights: set MOOT_CANDLE_MODEL_DIR to a directory holding them"]
 fn golden_pin_first_four_float_components() {

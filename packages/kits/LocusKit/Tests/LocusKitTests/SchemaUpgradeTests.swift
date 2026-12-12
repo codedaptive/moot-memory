@@ -1,6 +1,6 @@
 // SchemaUpgradeTests.swift
 //
-// The v10 → v19 → v20 → v21 → v22 → v23 → v24 ladder against a
+// The v10 → v19 → v20 → v21 → v22 → v23 → v24 → v25 ladder against a
 // schema-10 SQLite file.
 //
 // The fixture is built in SchemaUpgradeTests+Fixtures.swift from the CE v1.0.37 declaration shape (schema
@@ -16,7 +16,7 @@
 //   2. A missing surviving delta: `subject`, `addedBy`, `operationalAND`.
 //   3. The refusal gate: `upgradePath` for 18 and 11 is `.unsupported`,
 //      pinned by `SchemaUpgradeGateTests` (the value-only suite in
-//      `SchemaUpgradeGateTests.swift`), which also pins the schema-24 hop
+//      `SchemaUpgradeGateTests.swift`), which also pins the schema-25 hop
 //      declaration.
 
 import Testing
@@ -59,7 +59,7 @@ struct SchemaUpgradeTests {
         let storage = TestStorage.sqlite(url)
         try await storage.open(schema: LocusKitSchema.schema)
         #expect(try await storage.currentSchemaVersion(for: "LocusKit") == LocusKitSchema.version)
-        #expect(LocusKitSchema.version == 24)
+        #expect(LocusKitSchema.version == 25)
 
         // v19 additions.
         #expect(await columnsExist(storage, table: "encoder_models", columns: ["model_id", "is_active"]))
@@ -87,12 +87,12 @@ struct SchemaUpgradeTests {
         #expect(try await storage.tableExists("adornment_minters") == false, "adornment_minters must not appear")
 
         // The upgraded file serves a DrawerStore round trip.
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: TestInstant.now)
         let id = TestStorage.tid("after-upgrade")
         try await store.addDrawer(Drawer(id: id, content: "post-upgrade row",
                                          parentNodeId: TestStorage.tid("room-upgrade"),
                                          addedBy: "bilby", filedAt: Date(timeIntervalSince1970: 1_700_000_000),
-                                         embeddingModelID: "test-v1", udcCode: "001"))
+                                         embeddingModelID: "test-v1", udcCode: "001"), now: TestInstant.now)
         let loaded = try #require(try await store.getDrawer(id: id))
         #expect(loaded.sscFacts == nil && !loaded.isSpanIndexed && !loaded.areFactsExtracted)
         await storage.close()

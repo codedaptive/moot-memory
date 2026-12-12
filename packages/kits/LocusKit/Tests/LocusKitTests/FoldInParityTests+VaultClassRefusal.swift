@@ -30,7 +30,7 @@ extension FoldInParityTests {
     /// and the audit log exactly as they were.
     private func consolidationVaultRefusal(_ backend: String) async throws {
         let base = storage(backend)
-        let estate = try await Estate.create(storage: base, owner: owner)
+        let estate = try await Estate.create(storage: base, owner: owner, now: now)
         let constituents = try await captureConstituents(estate)
         try await addOperationalBits(DrawerFeatureFlags.isVaultClass.rawValue, to: constituents[0], storage: base)
         let vague = makeVague(parentNodeId: constituents[0].parentNodeId)

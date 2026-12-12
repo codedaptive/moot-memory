@@ -1,7 +1,5 @@
 //! A huge layer and a negative node index are rejected.
 
-use super::*;
-
 // ── layer > HNSW_MAX_PERSISTED_LAYER rejects whole graph ──────────────
 
 /// a row with `layer = HNSW_MAX_PERSISTED_LAYER + 1`

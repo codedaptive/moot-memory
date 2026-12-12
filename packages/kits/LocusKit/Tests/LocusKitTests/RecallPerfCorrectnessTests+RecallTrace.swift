@@ -37,7 +37,7 @@ extension RecallPerfCorrectnessTests {
             traceLimit: cap
         )
         let now = Date()
-        let stream = await estate.recall(frame)
+        let stream = await estate.recall(frame, now: now)
         for await _ in stream { }
 
         // Count trace rows filed in this session by querying store.recallTraceSince.
@@ -60,7 +60,7 @@ extension RecallPerfCorrectnessTests {
     /// eliminates over-recording for typical queries: a 20-result query over
     /// a 256-candidate scan should not write 256 trace rows.
     ///
-    /// The reward sweep (NEURONKIT_SPEC §3.1) cares about what is actually
+    /// The reward sweep (NEURONKIT_SPEC § 9 C-15) cares about what is actually
     /// returned to the caller, not about the full candidate pool.
     @Test("recall with explicit limit traces only frame.limit rows (not full cap)")
     func limitBoundsTraceCount() async throws {
@@ -83,7 +83,7 @@ extension RecallPerfCorrectnessTests {
             traceLimit: requestedLimit
         )
         let now = Date()
-        let stream = await estate.recall(frame)
+        let stream = await estate.recall(frame, now: now)
         for await _ in stream { }   // drain
 
         let traces = try await estate.store.recallTraceSince(
@@ -114,7 +114,7 @@ extension RecallPerfCorrectnessTests {
             hydrationLevel: .bitmapOnly
         )
         let now = Date()
-        let stream = await estate.recall(frame)
+        let stream = await estate.recall(frame, now: now)
         for await _ in stream { }   // drain fully
 
         let traces = try await estate.store.recallTraceSince(
@@ -141,7 +141,7 @@ extension RecallPerfCorrectnessTests {
             traceLimit: traceLimit
         )
         let now = Date()
-        let stream = await estate.recall(frame)
+        let stream = await estate.recall(frame, now: now)
         for await _ in stream { }   // drain fully
 
         let traces = try await estate.store.recallTraceSince(
@@ -176,7 +176,7 @@ extension RecallPerfCorrectnessTests {
             score: nil,
             operationalBitmap: 0
         )
-        try await estate.store.insertRecallTraces([oldTrace, newTrace])
+        try await estate.store.insertRecallTraces([oldTrace, newTrace], now: TestInstant.now)
 
         // Cutoff between the two rows.
         let cutoff = pastNow.addingTimeInterval(100)

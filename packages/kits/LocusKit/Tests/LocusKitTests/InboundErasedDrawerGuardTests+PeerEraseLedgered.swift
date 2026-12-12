@@ -20,7 +20,7 @@ extension InboundErasedDrawerGuardTests {
         for entry in Entry.allCases {
             let label = "\(inMemory ? "in-memory" : "sqlite") \(entry)"
             let f = try await fixture(inMemory: inMemory)
-            try await f.store.addDrawer(drawer())
+            try await f.store.addDrawer(drawer(), now: TestInstant.now)
             let preErase = try #require(try await storedRows(f).first)
             try await write(f, entry, insert: false, eraseMarker(preErase))
             try await expectLedgered(f, as: Self.id, label)
@@ -41,7 +41,7 @@ extension InboundErasedDrawerGuardTests {
         for entry in Entry.allCases {
             let label = "\(inMemory ? "in-memory" : "sqlite") \(entry)"
             let f = try await fixture(inMemory: inMemory)
-            try await f.store.addDrawer(drawer())
+            try await f.store.addDrawer(drawer(), now: TestInstant.now)
             let content = try #require(try await storedRows(f).first)
             _ = try await f.raw.rowStore.delete(table: "drawers", where: drawerKey)
             #expect(try await storedRows(f).isEmpty, "\(label): no local row")
@@ -60,7 +60,7 @@ extension InboundErasedDrawerGuardTests {
         for entry in Entry.allCases {
             let label = "\(inMemory ? "in-memory" : "sqlite") \(entry)"
             let f = try await fixture(inMemory: inMemory)
-            try await f.store.addDrawer(drawer())
+            try await f.store.addDrawer(drawer(), now: TestInstant.now)
             var row = try #require(try await storedRows(f).first)
             _ = try await f.raw.rowStore.delete(table: "drawers", where: drawerKey)
             var marker = eraseMarker(row)
@@ -81,7 +81,7 @@ extension InboundErasedDrawerGuardTests {
             for entry in [Entry.seamDirect, .ceilingTransaction] {
                 let label = "\(inMemory ? "in-memory" : "sqlite") \(entry) \(eraseID == Self.id ? "upper" : "lower")"
                 let f = try await fixture(inMemory: inMemory)
-                try await f.store.addDrawer(drawer())
+                try await f.store.addDrawer(drawer(), now: TestInstant.now)
                 var row = try #require(try await storedRows(f).first)
                 _ = try await f.raw.rowStore.delete(table: "drawers", where: drawerKey)
                 row["id"] = .text(eraseID)
@@ -101,7 +101,7 @@ extension InboundErasedDrawerGuardTests {
         for entry in Entry.allCases {
             let label = "\(inMemory ? "in-memory" : "sqlite") \(entry)"
             let f = try await fixture(inMemory: inMemory)
-            try await f.store.addDrawer(drawer())
+            try await f.store.addDrawer(drawer(), now: TestInstant.now)
             // Operational bit 31: the drawer was accepted on this device.
             let row = try #require(try await storedRows(f).first)
             let operational: Int64

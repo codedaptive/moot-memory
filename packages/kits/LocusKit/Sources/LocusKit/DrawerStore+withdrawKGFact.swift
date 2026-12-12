@@ -58,7 +58,7 @@ extension DrawerStore {
                                   label: "state",
                                   legalValues: [0, 1, 2, 3, 16, 17, 18, 19, 32, 33])
 
-        try await sourceTransaction(isolation: .serializable) { txn in
+        try await sourceTransaction(isolation: .serializable, now: now) { txn in
             // Fetch the current kg_facts row to read prior bitmaps.
             let rows = try await txn.rowStore.query(
                 table: "kg_facts",

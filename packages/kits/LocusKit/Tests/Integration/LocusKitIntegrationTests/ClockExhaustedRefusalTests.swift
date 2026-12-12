@@ -10,9 +10,9 @@ struct ClockExhaustedRefusalTests {
     func exhaustedClockRefusesWithoutWriting(verb: String) async throws {
         let storage = try TestStorage.sqliteThrowing(TestStorage.tempURL())
         let exhausted = HLCGenerator(nodeID: 1, lastPhysical: .max, lastLogical: .max)
-        let store = try await DrawerStore(storage: storage, hlc: exhausted)
-        let nodes = NodeStore(storage: storage, hlc: exhausted)
         let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let store = try await DrawerStore(storage: storage, hlc: exhausted, now: now)
+        let nodes = NodeStore(storage: storage, hlc: exhausted)
         let drawerCount = try await store.allDrawers().count
         let tunnelCount = try await store.allTunnels().count
         let nodeCount = try await storage.rowStore.query(
@@ -49,7 +49,7 @@ struct ClockExhaustedRefusalTests {
     @Test func siblingExpungeRollsBackOnClockExhaustion() async throws {
         let storage = try TestStorage.sqliteThrowing(TestStorage.tempURL())
         let now = Date(timeIntervalSince1970: 1_700_000_000)
-        let healthy = try await DrawerStore(storage: storage, hlc: HLCGenerator(nodeID: 1))
+        let healthy = try await DrawerStore(storage: storage, hlc: HLCGenerator(nodeID: 1), now: now)
         let lineage = UUID()
         let ids = [UUID().uuidString, UUID().uuidString]
         for id in ids {
@@ -59,7 +59,7 @@ struct ClockExhaustedRefusalTests {
                 lineageID: lineage, udcCode: "001"), now: now)
         }
         let store = try await DrawerStore(storage: storage,
-            hlc: HLCGenerator(nodeID: 1, lastPhysical: .max, lastLogical: .max - 1))
+            hlc: HLCGenerator(nodeID: 1, lastPhysical: .max, lastLogical: .max - 1), now: now)
         let order = [OrderClause(column: Column(table: "drawers", name: "id"), direction: .ascending)]
         let before = try await storage.rowStore.query(
             table: "drawers", where: .isTrue, orderBy: order, limit: nil, offset: nil)
@@ -79,7 +79,7 @@ struct ClockExhaustedRefusalTests {
     @Test func regradeRefusesWhenReservationExhaustsClock() async throws {
         let storage = try TestStorage.sqliteThrowing(TestStorage.tempURL())
         let now = Date(timeIntervalSince1970: 1_700_000_000)
-        let healthy = try await DrawerStore(storage: storage, hlc: HLCGenerator(nodeID: 1))
+        let healthy = try await DrawerStore(storage: storage, hlc: HLCGenerator(nodeID: 1), now: now)
         let id = UUID().uuidString
         try await healthy.addDrawer(Drawer(
             id: id, content: "capture", parentNodeId: "test-parent", addedBy: "test-agent",
@@ -87,7 +87,7 @@ struct ClockExhaustedRefusalTests {
         try await healthy.addKGFact(KGFact(id: UUID().uuidString, subject: "s", predicate: "p",
             object: "o", sourceDrawerID: id, filedAt: now))
         let store = try await DrawerStore(storage: storage,
-            hlc: HLCGenerator(nodeID: 1, lastPhysical: .max, lastLogical: .max - 1))
+            hlc: HLCGenerator(nodeID: 1, lastPhysical: .max, lastLogical: .max - 1), now: now)
         let drawers = try await storage.rowStore.query(
             table: "drawers", where: .isTrue, orderBy: [], limit: nil, offset: nil)
         let facts = try await storage.rowStore.query(
@@ -112,13 +112,14 @@ struct ClockExhaustedRefusalTests {
     @Test func expungeRefusesExhaustedClockWithoutWriting() async throws {
         let storage = try TestStorage.sqliteThrowing(TestStorage.tempURL())
         let now = Date(timeIntervalSince1970: 1_700_000_000)
-        let healthy = try await DrawerStore(storage: storage, hlc: HLCGenerator(nodeID: 1))
+        let healthy = try await DrawerStore(storage: storage, hlc: HLCGenerator(nodeID: 1), now: now)
         let id = UUID().uuidString
         try await healthy.addDrawer(Drawer(
             id: id, content: "capture", parentNodeId: "test-parent",
             addedBy: "test-agent", filedAt: now, embeddingModelID: "test-model"), now: now)
         let exhausted = try await DrawerStore(
-            storage: storage, hlc: HLCGenerator(nodeID: 1, lastPhysical: .max, lastLogical: .max))
+            storage: storage, hlc: HLCGenerator(nodeID: 1, lastPhysical: .max, lastLogical: .max),
+            now: now)
         let before = try await storage.rowStore.query(
             table: "drawers", where: .isTrue, orderBy: [], limit: nil, offset: nil)
         try #require(before.count == 1)

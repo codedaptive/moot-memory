@@ -16,7 +16,7 @@ extension DrawerCorruptLineageIDReadBackTests {
         let lineage = try #require(UUID(uuidString: "A1B2C3D4-E5F6-4A7B-8C9D-0E1F2A3B4C5D"))
         let drawerID = TestStorage.tid("lineage-forms-d1")
         do {
-            let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+            let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
             try await store.addDrawer(sampleDrawer(id: "lineage-forms-d1", lineageID: lineage),
                                       now: corruptReadBackT(1_700_000_000))
         }
@@ -54,7 +54,7 @@ extension DrawerCorruptLineageIDReadBackTests {
         let url = TestStorage.tempURL()
         let drawerID = TestStorage.tid("lineage-nul-d1")
         do {
-            let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+            let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
             try await store.addDrawer(sampleDrawer(id: "lineage-nul-d1"), now: corruptReadBackT(1_700_000_000))
         }
         try rawExec(url, """
@@ -73,7 +73,7 @@ extension DrawerCorruptLineageIDReadBackTests {
     @Test("a NUL-tailed lineageID is corrupt in memory (LOCUSKIT_SPEC B-7c)")
     func nulTailedLineageIDThrowsInMemory() async throws {
         let storage = InMemoryStorage(configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: TestInstant.now)
         let drawerID = TestStorage.tid("lineage-nul-d2")
         try await store.addDrawer(sampleDrawer(id: "lineage-nul-d2"), now: corruptReadBackT(1_700_000_000))
         let text = "A1B2C3D4-E5F6-4A7B-8C9D-0E1F2A3B4C5D\u{0}x"

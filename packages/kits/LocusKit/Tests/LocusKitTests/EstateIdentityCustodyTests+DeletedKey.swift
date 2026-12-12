@@ -17,13 +17,14 @@ extension EstateIdentityCustodyTests {
         let storage = makeStorage()
         let keyStore = InMemoryEstateIdentityKeyStore()
 
-        let created = try await Estate.create(storage: storage, owner: testOwner)
+        let created = try await Estate.create(storage: storage, owner: testOwner, now: TestInstant.now)
         let estateID = await created.estateUUID
         let first = try await Estate.open(
             storage: storage,
             owner: testOwner,
             identityKeyStore: keyStore,
-            federate: true
+            federate: true,
+            now: TestInstant.now
         )
         let mintedPublicBefore = try await first.manifest.ed25519PublicKey
         let minted = try #require(mintedPublicBefore)
@@ -33,7 +34,8 @@ extension EstateIdentityCustodyTests {
             storage: storage,
             owner: testOwner,
             identityKeyStore: keyStore,
-            federate: true
+            federate: true,
+            now: TestInstant.now
         )
         defer { Task { try? await reopened.close() } }
 

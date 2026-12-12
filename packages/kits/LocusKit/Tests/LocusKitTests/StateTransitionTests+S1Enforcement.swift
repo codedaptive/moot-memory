@@ -13,14 +13,14 @@ extension StateTransitionTests {
     @Test("S-1: mutateState rejects promote→accepted when trust < canonical")
     func mutateStateS1RejectsLowTrustPromote() async throws {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
 
         // Cookbook §2.3: state at bits 0-5 (active = raw 0), trust at
         // bits 18-23. Trust=.observed (raw 1) is BELOW canonical (raw 3),
         // so promoting to .accepted must violate S-1.
         let lowTrustAdjective: Int64 = (1 << 18)   // state=active, trust=observed
         try await store.addDrawer(
-            sampleDrawer(id: Self.idD1, adjectiveBitmap: lowTrustAdjective)
+            sampleDrawer(id: Self.idD1, adjectiveBitmap: lowTrustAdjective), now: TestInstant.now
         )
 
         await #expect(throws: LocusKitError.self) {
@@ -47,12 +47,12 @@ extension StateTransitionTests {
     func mutateStateS1RefusesAmbientAndUndeclaredPromote(_ trustRaw: Int64) async throws {
         let url = makeTempURL()
         let storage = TestStorage.sqlite(url)
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: TestInstant.now)
         // The add gate refuses trust raws 6 and 7 as field values, so file at
         // trust 0 and write the raw straight to storage below the gate. The
         // promote's gate checks only the values a write sets, so the refusal
         // comes from the S-1 validate step.
-        try await store.addDrawer(sampleDrawer(id: Self.idD1))
+        try await store.addDrawer(sampleDrawer(id: Self.idD1), now: TestInstant.now)
         _ = try await storage.rowStore.update(
             table: "drawers",
             values: ["adjectiveBitmap": .bitmap(trustRaw << 18)],
@@ -82,13 +82,13 @@ extension StateTransitionTests {
     @Test("S-1: mutateState accepts promote→accepted when trust is canonical, derived or proposed")
     func mutateStateS1AcceptsCanonicalTrustPromote() async throws {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
 
         // Trust=.canonical (raw 3) satisfies S-1: accepted admits only
         // trust raw 3, 4 and 5 (canonical, derived, proposed).
         let canonicalTrustAdjective: Int64 = (3 << 18)
         try await store.addDrawer(
-            sampleDrawer(id: Self.idD2, adjectiveBitmap: canonicalTrustAdjective)
+            sampleDrawer(id: Self.idD2, adjectiveBitmap: canonicalTrustAdjective), now: TestInstant.now
         )
 
         try await store.mutateState(

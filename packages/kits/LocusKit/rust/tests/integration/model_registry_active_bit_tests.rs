@@ -237,7 +237,7 @@ fn unchanged_active_recipe_does_not_invalidate_debt() {
     let mut drawer = Drawer::new(id, "content", "dddddddd-dddd-4ddd-8ddd-dddddddddddd", "test", NOW, "test");
     drawer.udc_code = "001".into();
     store.add_drawer(&drawer, NOW).unwrap();
-    store.set_facts_extracted(id).unwrap();
+    store.set_facts_extracted_at(id, NOW).unwrap();
     assert_eq!(store.count_fact_extraction_debt().unwrap(), 0);
     registry.upsert(&recipe_row("a", 1)).unwrap();
     assert_eq!(store.count_fact_extraction_debt().unwrap(), 0);

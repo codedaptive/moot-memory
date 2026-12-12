@@ -25,7 +25,8 @@ struct DatasetHandleTests {
         let path = dir.appendingPathComponent("estate.sqlite3")
         let estate = try await Estate.create(
             storage: TestStorage.sqlite(path),
-            owner: OwnerCredentials(ownerIdentifier: "test-owner")
+            owner: OwnerCredentials(ownerIdentifier: "test-owner"),
+            now: TestInstant.now
         )
         return (estate, path)
     }
@@ -47,7 +48,8 @@ struct DatasetHandleTests {
             room:              "test-room",
             addedBy:           "test-agent",
             sensitivity:       .normal,
-            latticeAnchor:     LatticeAnchor(udcCode: "004")
+            latticeAnchor:     LatticeAnchor(udcCode: "004"),
+            now:               TestInstant.now
         )
         return (drawer, datasetId)
     }

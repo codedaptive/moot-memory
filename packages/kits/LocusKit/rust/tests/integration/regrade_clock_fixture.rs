@@ -36,7 +36,7 @@ impl Fixture {
         let estate = Estate::create(store.clone() as Arc<dyn DrawerStore>, OwnerCredentials::new("test-owner"), None).unwrap();
         let source = estate.capture(CaptureFrame::new("source", CaptureChannel::Typed, "test",
             LatticeAnchor::udc("004"), "test-agent", "test-v1"), NOW).unwrap();
-        estate.mutate(&source.id, MutationKind::CorrectTrust(Trust::Canonical), None).unwrap();
+        estate.mutate_at(&source.id, MutationKind::CorrectTrust(Trust::Canonical), None, NOW).unwrap();
         let storage = store.storage().unwrap();
         let held = read_row(storage.as_ref(), "drawers", &source.id);
         let held_bits = bits(&held);

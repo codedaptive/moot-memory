@@ -14,7 +14,7 @@ extension FactSourceRegradeTests {
         // This device holds the source public; the peer made it private and
         // filed a private fact. The drawer, held here, re-grades the facts to
         // private; the arriving fact is already private.
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctExportability(.public_))
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctExportability(.public_), now: filedAt)
         var sentDrawer = try await record(f.storage, "drawers", f.source.id)
         let held = bits(StorageRow(values: sentDrawer), "adjectiveBitmap")
         sentDrawer["adjectiveBitmap"] = .bitmap(held & ~(63 << 12))
@@ -108,12 +108,13 @@ extension FactSourceRegradeTests {
             // The fact record is taken while the source is private, as a fact
             // the peer sent before it made the source public.
             let fact = try await record(a.storage, "kg_facts", Self.active)
-            try await a.estate.mutate(rowID: a.source.id, kind: .correctExportability(.public_))
+            try await a.estate.mutate(rowID: a.source.id, kind: .correctExportability(.public_), now: filedAt)
             let drawer = try await record(a.storage, "drawers", a.source.id)
             #expect(FactSourceRegrade.isPublic(bits(StorageRow(values: drawer), "adjectiveBitmap")))
             let url = TestStorage.tempURL()
             let storageB = TestStorage.sqlite(url)
-            _ = try await Estate.create(storage: storageB, owner: OwnerCredentials(ownerIdentifier: "test-owner"))
+            _ = try await Estate.create(storage: storageB, owner: OwnerCredentials(ownerIdentifier: "test-owner"),
+                now: filedAt)
             let seam = SensitivityFilteredStorage(wrapping: storageB)
             _ = try await seam.rowStore.insertSync(table: "kg_facts", values: fact)
             if path == "upsertSync" {

@@ -13,7 +13,7 @@ extension InboundDeviceLocalBitsTests {
     private func store() async throws -> (DrawerStore, any Storage, URL) {
         let url = TestStorage.tempURL()
         let storage = TestStorage.sqlite(url)
-        return (try await DrawerStore(storage: storage), storage, url)
+        return (try await DrawerStore(storage: storage, now: now), storage, url)
     }
 
     @Test("a drawer arriving with the peer's bit 27 is owed span encoding here, on both write paths")
@@ -22,9 +22,9 @@ extension InboundDeviceLocalBitsTests {
         let (storeA, storageA, urlA) = try await store()
         let id = TestStorage.tid("synced")
         try await storeA.addDrawer(Drawer(id: id, content: "span content that A encoded",
-            parentNodeId: "test-parent", addedBy: "bilby", filedAt: now, embeddingModelID: "minilm-v6"))
-        _ = try await storeA.setSpanIndexed(drawerId: id)
-        _ = try await storeA.setFactsExtracted(drawerId: id)
+            parentNodeId: "test-parent", addedBy: "bilby", filedAt: now, embeddingModelID: "minilm-v6"), now: now)
+        _ = try await storeA.setSpanIndexed(drawerId: id, now: now)
+        _ = try await storeA.setFactsExtracted(drawerId: id, now: now)
         var synced = try #require(try await storageA.rowStore.query(
             table: "drawers", where: .eq(Column(table: "drawers", name: "id"), .text(id)),
             orderBy: [], limit: 1, offset: nil).first).values
@@ -52,7 +52,7 @@ extension InboundDeviceLocalBitsTests {
             #expect(try await storeB.countFactExtractionDebt() == 1, "\(path): extraction is owed here")
 
             // This device encodes it; the same record arriving again keeps that.
-            _ = try await storeB.setSpanIndexed(drawerId: id)
+            _ = try await storeB.setSpanIndexed(drawerId: id, now: now)
             _ = try await seam.rowStore.upsertSync(table: "drawers", values: synced, conflictColumns: ["id"])
             #expect(try await storeB.spanIndexDebtBatch(limit: 10).isEmpty, "\(path): same content keeps this device's bit 27")
         }

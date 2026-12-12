@@ -18,7 +18,7 @@ extension EstateIdentityCustodyTests {
         let storage = makeStorage()
         let keyStore = InMemoryEstateIdentityKeyStore()
 
-        let created = try await Estate.create(storage: storage, owner: testOwner)
+        let created = try await Estate.create(storage: storage, owner: testOwner, now: TestInstant.now)
         let estateID = await created.estateUUID
         let stored = Curve25519.Signing.PrivateKey()
         try keyStore.storePrivateKey(stored.rawRepresentation, forEstateID: estateID)
@@ -27,7 +27,8 @@ extension EstateIdentityCustodyTests {
             storage: storage,
             owner: testOwner,
             identityKeyStore: keyStore,
-            federate: true
+            federate: true,
+            now: TestInstant.now
         )
         defer { Task { try? await estate.close() } }
 

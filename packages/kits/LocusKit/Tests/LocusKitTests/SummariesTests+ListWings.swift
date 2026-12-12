@@ -48,10 +48,10 @@ extension SummariesTests {
         let r2a   = try await fixture.nodeStore.createNode(displayName: "r2", parentId: wingA.id, now: t(4))
         let r1b   = try await fixture.nodeStore.createNode(displayName: "r1", parentId: wingB.id, now: t(5))
 
-        try await fixture.drawerStore.addDrawer(d(id: "1", parentNodeId: r1a.id.uuidString))
-        try await fixture.drawerStore.addDrawer(d(id: "2", parentNodeId: r1a.id.uuidString))
-        try await fixture.drawerStore.addDrawer(d(id: "3", parentNodeId: r2a.id.uuidString))
-        try await fixture.drawerStore.addDrawer(d(id: "4", parentNodeId: r1b.id.uuidString))
+        try await fixture.drawerStore.addDrawer(d(id: "1", parentNodeId: r1a.id.uuidString), now: TestInstant.now)
+        try await fixture.drawerStore.addDrawer(d(id: "2", parentNodeId: r1a.id.uuidString), now: TestInstant.now)
+        try await fixture.drawerStore.addDrawer(d(id: "3", parentNodeId: r2a.id.uuidString), now: TestInstant.now)
+        try await fixture.drawerStore.addDrawer(d(id: "4", parentNodeId: r1b.id.uuidString), now: TestInstant.now)
 
         let wings = try await fixture.drawerStore.listWings()
         #expect(wings.count == 2)
@@ -71,8 +71,8 @@ extension SummariesTests {
         let wingA = try await fixture.nodeStore.createNode(displayName: "wing-a", parentId: root.id, now: t(1))
         let r1    = try await fixture.nodeStore.createNode(displayName: "r1", parentId: wingA.id, now: t(2))
 
-        try await fixture.drawerStore.addDrawer(d(id: "1", parentNodeId: r1.id.uuidString))
-        try await fixture.drawerStore.addDrawer(d(id: "2", parentNodeId: r1.id.uuidString))
+        try await fixture.drawerStore.addDrawer(d(id: "1", parentNodeId: r1.id.uuidString), now: TestInstant.now)
+        try await fixture.drawerStore.addDrawer(d(id: "2", parentNodeId: r1.id.uuidString), now: TestInstant.now)
         try tombstone(drawerId: TestStorage.tid("2"), in: fixture.url)
 
         let wings = try await fixture.drawerStore.listWings()

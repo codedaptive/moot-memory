@@ -20,7 +20,7 @@ extension ReanchorTests {
         let drawer = try await captureOne(estate: estate)
 
         await #expect(throws: LocusKitError.self) {
-            try await estate.reanchor(rowID: drawer.id, toWing: "")
+            try await estate.reanchor(rowID: drawer.id, toWing: "", now: TestInstant.now)
         }
     }
 
@@ -33,7 +33,7 @@ extension ReanchorTests {
         let drawer = try await captureOne(estate: estate)
 
         await #expect(throws: LocusKitError.self) {
-            try await estate.reanchor(rowID: drawer.id, toWing: "   ")
+            try await estate.reanchor(rowID: drawer.id, toWing: "   ", now: TestInstant.now)
         }
     }
 
@@ -45,7 +45,7 @@ extension ReanchorTests {
         let drawer = try await captureOne(estate: estate)
 
         // Must not throw.
-        try await estate.reanchor(rowID: drawer.id, toWing: "Personal")
+        try await estate.reanchor(rowID: drawer.id, toWing: "Personal", now: TestInstant.now)
     }
 
     // MARK: - Reanchor rejects an empty room or an empty UDC
@@ -60,7 +60,7 @@ extension ReanchorTests {
         let drawer = try await captureOne(estate: estate)
 
         await #expect(throws: LocusKitError.self) {
-            try await estate.reanchor(rowID: drawer.id, toRoom: "")
+            try await estate.reanchor(rowID: drawer.id, toRoom: "", now: TestInstant.now)
         }
     }
 
@@ -73,7 +73,7 @@ extension ReanchorTests {
 
         await #expect(throws: LocusKitError.self) {
             try await estate.reanchor(
-                rowID: drawer.id, toLattice: LatticeAnchor(udcCode: ""))
+                rowID: drawer.id, toLattice: LatticeAnchor(udcCode: ""), now: TestInstant.now)
         }
     }
 }

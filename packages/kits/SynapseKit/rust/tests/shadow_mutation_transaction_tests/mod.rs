@@ -4,7 +4,8 @@
 //! ordinary operations while it is open.
 //!
 //! The setup lives in this folder's helper modules, which this file declares and
-//! re-exports to the behaviour files: `fixtures` (payloads, the caller's table,
+//! re-exports to the behaviour files (all but `tap_row_store`, `rig_reads` and
+//! `rig_writes`, which are declared only): `fixtures` (payloads, the caller's table,
 //! shared assertions), `tap` (the row log and its one-shot hooks), `tap_rows` and
 //! `tap_row_store` (the logging row store), `held_observer`, `tap_storage` (the
 //! storage decorator), `rig`, `rig_reads` and `rig_writes` (the rig, its read-backs
@@ -86,12 +87,9 @@ use uuid::Uuid;
 use fixtures::*;
 use tap::*;
 use tap_rows::*;
-use tap_row_store::*;
 use held_observer::*;
 use tap_storage::*;
 use rig::*;
-use rig_reads::*;
-use rig_writes::*;
 use forwards::*;
 use participants::*;
 

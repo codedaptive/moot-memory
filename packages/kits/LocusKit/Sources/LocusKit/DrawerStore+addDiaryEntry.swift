@@ -38,7 +38,7 @@ extension DrawerStore {
             "tombstonedAt": e.tombstonedAt.map { TypedValue.timestamp($0) } ?? .null,
             "removedByBatch": e.removedByBatch.map { TypedValue.text($0) } ?? .null,
             "operationalBitmap": .bitmap(e.operationalBitmap),
-            // Explicit reward channel (NEURONKIT_SPEC § 3.1 step 1a).
+            // Explicit reward channel (NEURONKIT_SPEC § 9 C-15).
             // REAL nullable: bind the f64 value or NULL.
             "reward": e.reward.map { TypedValue.float($0) } ?? .null,
             "rewardProvenance": e.rewardProvenance.map { TypedValue.text($0) } ?? .null

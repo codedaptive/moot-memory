@@ -82,7 +82,8 @@ extension DrawerIDLookupSharedTests {
                                            sourceDrawerID: vectorLower, filedAt: lookupEpoch))
         try await h.store.addKGFact(KGFact(id: upperFact, subject: "s", predicate: "p", object: "o",
                                            sourceDrawerID: vectorUpper, filedAt: lookupEpoch))
-        let report = try await KGFactIdentityBackfill.run(storage: h.base, resolveForeignKey: { _ in UUID() })
+        let report = try await KGFactIdentityBackfill.run(storage: h.base, resolveForeignKey: { _ in UUID() },
+                                                          now: TestInstant.now)
         #expect(report.localDrawerIDs == 2, "\(backend): both facts resolve to a local copy")
         let lowerRow = try await lookupRows(h.base, "kg_facts", "id", [lowerFact])
         let upperRow = try await lookupRows(h.base, "kg_facts", "id", [upperFact])

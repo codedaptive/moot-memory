@@ -15,7 +15,8 @@ struct RecallTraceWindowEdgeTests {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return try await Estate.create(
             storage: TestStorage.sqlite(dir.appendingPathComponent("estate.sqlite3")),
-            owner: OwnerCredentials(ownerIdentifier: "edge-owner")
+            owner: OwnerCredentials(ownerIdentifier: "edge-owner"),
+            now: Date()
         )
     }
 
@@ -28,7 +29,7 @@ struct RecallTraceWindowEdgeTests {
         try await estate.insertRecallTraces([
             RecallTraceItem(id: "t-edge", target: "drawer-A", recalledAt: edge),
             RecallTraceItem(id: "t-half", target: "drawer-B", recalledAt: half),
-        ])
+        ], now: edge)
 
         let lower = try await estate.recentRecallTraces(since: edge, now: edge.addingTimeInterval(60))
         #expect(Set(lower.map(\.id)) == ["t-edge", "t-half"])

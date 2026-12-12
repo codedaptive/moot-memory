@@ -42,7 +42,7 @@ extension DrawerStore {
             afterLatticeAnchor: anchor,
             actor: "dreaming_daemon",
             reason: "session=\(unitSessionID)")
-        try await sourceTransaction(isolation: .serializable) { txn in
+        try await sourceTransaction(isolation: .serializable, now: markedAt) { txn in
             try await txn.auditLog.append(event)
         }
     }

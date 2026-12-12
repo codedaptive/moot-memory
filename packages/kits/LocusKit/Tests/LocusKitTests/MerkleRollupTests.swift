@@ -25,7 +25,7 @@ struct MerkleRollupTests {
         let url = TestStorage.tempURL()
         let storage = TestStorage.sqlite(url)
         let estate = try await Estate.create(
-            storage: storage, owner: testOwner)
+            storage: storage, owner: testOwner, now: TestInstant.now)
         return (estate, url)
     }
 

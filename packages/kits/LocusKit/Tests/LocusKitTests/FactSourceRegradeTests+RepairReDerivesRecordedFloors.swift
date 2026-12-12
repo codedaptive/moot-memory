@@ -9,14 +9,14 @@ extension FactSourceRegradeTests {
     @Test("the upgrade repair re-derives a recorded all-field floor per field against the source at filing time: a field the fact was not filed stricter than is cleared, a demoted fact keeps its floor whole (recorded or not); a second run is a no-op")
     func laxFactRepairReDerivesRecordedFloors() async throws {
         let f = try await fixture()
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.canonical))
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.canonical), now: filedAt)
         let accepted = try await addAccepted(f, Self.acceptedID)
         let unrecordedDemoted = "00000000-0000-4000-8000-00000000f0b3"
         _ = try await addAccepted(f, unrecordedDemoted)
         // A tightening demotes the accepted fact (its floor is the accepted
         // access) and a relaxation follows.
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.elevated))
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.normal))
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.elevated), now: filedAt)
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.normal), now: filedAt)
         let demotedOperational = bits(try await row(f.storage, "kg_facts", Self.acceptedID), "operationalBitmap")
         #expect(KGFact.accessFloor(operational: demotedOperational) == accepted & FactSourceRegrade.accessMask)
         // Two floor layouts the repair reads: a whole floor (bit 36 clear), or no
@@ -88,7 +88,7 @@ extension FactSourceRegradeTests {
             #expect(try await events(f.estate, id).count == counts[id], "\(id): the second run writes nothing")
         }
         // A relaxation below the accepted trust never takes a demoted fact below it.
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.observed))
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.observed), now: filedAt)
         for id in [Self.acceptedID, unrecordedDemoted] {
             #expect((bits(try await row(f.storage, "kg_facts", id), "adjectiveBitmap") >> 18) & 63 >= (accepted >> 18) & 63,
                     "\(id): never less trusted than it was accepted")

@@ -11,12 +11,12 @@ struct SeamBackfillClockRefusalTests {
         let storage = try TestStorage.sqliteThrowing(TestStorage.tempURL())
         let now = Date(timeIntervalSince1970: 1_790_000_000)
         let estate = try await Estate.create(
-            storage: storage, owner: OwnerCredentials(ownerIdentifier: "test-owner"))
+            storage: storage, owner: OwnerCredentials(ownerIdentifier: "test-owner"), now: now)
         let source = try await estate.capture(CaptureFrame(
             content: "A canonical source", channel: .typed, room: "regrade",
             latticeAnchor: LatticeAnchor(udcCode: "004"), addedBy: "test-agent",
             embeddingModelID: "minilm-v6"), now: now)
-        try await estate.mutate(rowID: source.id, kind: .correctTrust(.canonical))
+        try await estate.mutate(rowID: source.id, kind: .correctTrust(.canonical), now: now)
         let held = try #require(try await storage.rowStore.query(
             table: "drawers", where: .eq(Column(table: "drawers", name: "id"), .text(source.id)),
             orderBy: [], limit: 1, offset: nil).first)
@@ -56,7 +56,7 @@ struct SeamBackfillClockRefusalTests {
             table: "erasure_ledger", where: .isTrue, orderBy: [], limit: nil, offset: nil)
         let auditBefore = try await storage.auditLog.count()
         let exhausted = HLCGenerator(nodeID: 1, lastPhysical: .max, lastLogical: .max)
-        _ = try await DrawerStore(storage: storage, hlc: exhausted)
+        _ = try await DrawerStore(storage: storage, hlc: exhausted, now: now)
 
         if path == "earlierStore" {
             await #expect(throws: LocusKitError.hlcCounterExhausted) {

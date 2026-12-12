@@ -24,7 +24,7 @@ impl DrawerFeatureFlags {
     /// Bit 27 — at least one encoder span row exists in `vectors` under the
     /// ACTIVE encoder model for this row's current `content_hash`.
     ///
-    /// Set by the span-encode duty (`Estate::set_span_indexed`) after a
+    /// Set by the span-encode duty (`Estate::set_span_indexed_at`) after a
     /// successful `write_span_vectors`. Cleared by every content write (the
     /// same statement that bumps `content_hash`, through
     /// `CLEARED_ON_CONTENT_WRITE`) and by `EncoderModelStore::activate`,

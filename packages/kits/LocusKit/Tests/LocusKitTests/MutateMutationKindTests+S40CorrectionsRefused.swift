@@ -41,7 +41,7 @@ extension MutateMutationKindTests {
     /// A drawer staged in `.contested` through the `.contest` verb.
     private func captureContested(in estate: Estate) async throws -> Drawer {
         let drawer = try await captureActive(in: estate)
-        try await estate.mutate(rowID: drawer.id, kind: .contest)
+        try await estate.mutate(rowID: drawer.id, kind: .contest, now: TestInstant.now)
         #expect(try await peek(estate, id: drawer.id).state == .contested, "fixture: drawer contested")
         return drawer
     }
@@ -83,7 +83,7 @@ extension MutateMutationKindTests {
     ) async throws {
         let before = try await writeBaseline(estate, id: id)
         let thrown = await #expect(throws: LocusKitError.self) {
-            try await estate.mutate(rowID: id, kind: kind)
+            try await estate.mutate(rowID: id, kind: kind, now: TestInstant.now)
         }
         #expect(
             thrown == LocusKitError.disciplineViolation(
@@ -197,7 +197,7 @@ extension MutateMutationKindTests {
     func correctionOnAWithdrawnDrawerIsRefusedWithTheAgreedText() async throws {
         let estate = try await makeEstate()
         let drawer = try await captureActive(in: estate)
-        try await estate.withdraw(rowID: drawer.id, reason: "test")
+        try await estate.withdraw(rowID: drawer.id, reason: "test", now: TestInstant.now)
         #expect(try await peek(estate, id: drawer.id).state == .withdrawn, "fixture: drawer withdrawn")
         try await expectHeldAxes(estate, id: drawer.id, label: "withdrawn",
                                  sensitivity: .normal, exportability: .private_, trust: .verbatim)

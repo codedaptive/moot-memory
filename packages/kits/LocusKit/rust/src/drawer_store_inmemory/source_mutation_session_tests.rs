@@ -7,7 +7,7 @@ use super::*;
 fn one_session_sees_every_row_then_finishes_once_before_commit() {
     let log = Arc::new(Log::default());
     let (store, ids) = seeded(log.clone());
-    store.inner.source_transaction(IsolationLevel::Serializable, &mut |tx| {
+    store.inner.source_transaction(IsolationLevel::Serializable, 1_700_000_000_000, &mut |tx| {
         for id in &ids {
             let values = BTreeMap::from([("content".to_string(), TypedValue::Text("edited".into()))]);
             tx.row_store().update("drawers", values, &StoragePredicate::Eq(Column::new("drawers", "id"), TypedValue::Text(id.clone())))?;
@@ -25,7 +25,7 @@ fn one_session_sees_every_row_then_finishes_once_before_commit() {
 fn a_failing_block_skips_finish_and_rolls_back() {
     let log = Arc::new(Log { events: Mutex::new(Vec::new()), fail_on_observe: true });
     let (store, ids) = seeded(log.clone());
-    let result = store.inner.source_transaction(IsolationLevel::Serializable, &mut |tx| {
+    let result = store.inner.source_transaction(IsolationLevel::Serializable, 1_700_000_000_000, &mut |tx| {
         let values = BTreeMap::from([("content".to_string(), TypedValue::Text("edited".into()))]);
         tx.row_store().update("drawers", values, &StoragePredicate::Eq(Column::new("drawers", "id"), TypedValue::Text(ids[0].clone())))?;
         Ok(())

@@ -13,7 +13,7 @@ extension LocusKitSchema {
     // diary-entry time; nil means no explicit reward
     // (daemon falls back to RecallTraceItem.used). Populated by
     // callers that have a quality signal (user rating, model confidence,
-    // etc.). See DiaryEntry.reward and NEURONKIT_SPEC § 3.1 step 1a.
+    // etc.). See DiaryEntry.reward and NEURONKIT_SPEC § 9 C-15.
     //
     // rewardProvenance (TEXT nullable): human-readable tag for how
     // `reward` was derived (e.g. "user-rating", "model-confidence").
@@ -32,7 +32,7 @@ extension LocusKitSchema {
             .timestamp("tombstonedAt", nullable: true),
             .text("removedByBatch", nullable: true),
             .bitmap("operationalBitmap"),
-            // Explicit reward channel (NEURONKIT_SPEC § 3.1 step 1a).
+            // Explicit reward channel (NEURONKIT_SPEC § 9 C-15).
             // REAL nullable: 0.0–1.0 quality score or nil.
             .float("reward", nullable: true),
             // Provenance tag for the reward value. TEXT nullable.

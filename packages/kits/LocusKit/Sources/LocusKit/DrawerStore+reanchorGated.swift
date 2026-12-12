@@ -36,7 +36,7 @@ extension DrawerStore {
         toLattice: LatticeAnchor? = nil,
         changedBy: String,
         reason: String? = nil,
-        now: Date = Date(),
+        now: Date,
         validation: (@Sendable (StorageRow, any RowStore) async throws -> Bool)? = nil
     ) async throws {
         try Self.validateNonEmpty(drawerId, label: "drawerId")
@@ -48,7 +48,7 @@ extension DrawerStore {
         let estate = estateUuid
         let vocab = vocabulary
 
-        try await sourceTransaction(isolation: .serializable) { txn in
+        try await sourceTransaction(isolation: .serializable, now: now) { txn in
             let row = try await LocusID.preferredRow(table: "drawers", id: drawerId, rows: txn.rowStore)
             guard let row else {
                 throw LocusKitError.drawerNotFound(id: drawerId)

@@ -1,10 +1,12 @@
 //! RecallTraceItem — the "later two-source reward" hook noun.
 //!
-//! Every recall operation stamps one
-//! `RecallTraceItem` per returned drawer row so the reward path can
-//! later distinguish rows the user acted on (`used == true`) from rows
-//! returned but ignored (`used == false`). Bradley-Terry (cookbook §8.12)
-//! consumes this distinction when computing tournament weights.
+//! A recall stamps one `RecallTraceItem` per returned drawer row, capped by
+//! `frame.trace_limit`: `Some(n)` stamps at most the first `n` rows and
+//! `None` (the default) stamps none. The reward source reads
+//! the trace to distinguish rows the user acted on (`used == true`) from rows
+//! returned but ignored (`used == false`) (NEURONKIT_SPEC § 9 C-15).
+//! Bradley-Terry (cookbook §8.12) consumes this distinction when computing
+//! tournament weights.
 //!
 //! The `used` flag is bit 0 of `operational_bitmap` — no stored `bool`
 //! field appears on this struct (schema invariant: all boolean state lives
@@ -14,7 +16,9 @@
 //! ## Bitmap reservation for RecallTraceItem.operational_bitmap
 //!
 //!   bit 0   used          ASSIGNED — true when the recalled row was
-//!                         subsequently acted on by the reward path.
+//!                         marked used by `mark_recall_trace_used` or
+//!                         `mark_recall_traces_used`; the reward source
+//!                         reads it (NEURONKIT_SPEC § 9 C-15).
 //!   bits 1–63  FREE (63 bits headroom).
 
 mod recall_trace_item_methods;

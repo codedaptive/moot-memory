@@ -30,7 +30,7 @@ struct KGFactVectorHolderIndexTests {
     private func store() async throws -> (DrawerStore, any Storage, URL) {
         let url = TestStorage.tempURL()
         let storage = TestStorage.sqlite(url)
-        return (try await DrawerStore(storage: storage), storage, url)
+        return (try await DrawerStore(storage: storage, now: now), storage, url)
     }
 
     /// `EXPLAIN QUERY PLAN` detail rows for `sql`, with `bindings` bound as

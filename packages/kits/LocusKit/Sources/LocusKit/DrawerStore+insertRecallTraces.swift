@@ -29,9 +29,11 @@ extension DrawerStore {
     /// Conflicting ids in the batch surface as duplicateKey from the primary-key
     /// constraint; the transaction rolls back the entire batch on the first
     /// conflict, consistent with the single-insert contract.
-    public func insertRecallTraces(_ items: [RecallTraceItem]) async throws {
+    ///
+    /// The caller's `now` stamps the source transaction's derived rows.
+    public func insertRecallTraces(_ items: [RecallTraceItem], now: Date) async throws {
         guard !items.isEmpty else { return }
-        try await sourceTransaction(isolation: .serializable) { txn in
+        try await sourceTransaction(isolation: .serializable, now: now) { txn in
             for item in items {
                 _ = try await txn.rowStore.insert(
                     table: "recall_trace",

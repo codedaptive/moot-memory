@@ -364,7 +364,7 @@ public actor VectorStore {
     /// One HNSWIndex per modelID partition, activated when the live float count
     /// for that model reaches `hnswThreshold`. Loaded from the `hnsw_graph` table
     /// on the first qualifying query (via `_loadHNSWGraphIfPresent`); built via
-    /// `rebuildHNSWIndex` (THETA cadence); dropped by `evictFloatIndices` and
+    /// `rebuildHNSWIndex` (a retrain's post-publish rebuild, a shadow swap); dropped by `evictFloatIndices` and
     /// the lane invalidations (`_invalidateHNSWLane`, `_invalidateAllHNSWLanes`).
     /// Updated incrementally on the encode path when a graph is already in memory.
     ///

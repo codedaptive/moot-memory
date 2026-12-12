@@ -39,11 +39,11 @@ extension AssociationTests {
         let url = makeTempURL()
         let a = sampleAssociation(id: "a-persist", operationalBitmap: 0x4_3211)
         do {
-            let store1 = try await DrawerStore(storage: TestStorage.sqlite(url))
+            let store1 = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
             try await store1.addAssociation(a)
             _ = store1
         }
-        let store2 = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store2 = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
         let loaded = try await store2.getAssociation(id: a.id)
         #expect(loaded == a)
     }

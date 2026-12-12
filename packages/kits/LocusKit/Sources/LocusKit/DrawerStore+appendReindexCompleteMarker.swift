@@ -43,7 +43,7 @@ extension DrawerStore {
             afterLatticeAnchor: anchor,
             actor: "reindex_worker",
             reason: "session=\(unitSessionID) rows=\(rowCount)")
-        try await sourceTransaction(isolation: .serializable) { txn in
+        try await sourceTransaction(isolation: .serializable, now: completedAt) { txn in
             try await txn.auditLog.append(event)
         }
     }

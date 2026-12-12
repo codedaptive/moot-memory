@@ -38,6 +38,7 @@ pub use padded_inputs::padded_inputs;
 pub use span_rule_version::SPAN_RULE_VERSION;
 pub use template_directory_digest::template_directory_digest;
 
+pub(crate) use candle_arctic_selector_scoring::SOURCE_SPLIT_REQUIRED;
 pub(crate) use maximum_span_budget::MAXIMUM_SPAN_BUDGET;
 pub(crate) use split_source::split_source;
 pub(crate) use template_file_digests::template_file_digests;

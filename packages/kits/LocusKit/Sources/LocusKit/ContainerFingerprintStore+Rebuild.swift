@@ -20,7 +20,7 @@ extension ContainerFingerprintStore {
     @discardableResult
     public func rebuildRoom(wing: String, room: String,
                             activeDrawers: [Drawer],
-                            now: Date = Date()) async throws -> ContainerFingerprint {
+                            now: Date) async throws -> ContainerFingerprint {
         var acc = ContainerFingerprint.zero
         for d in activeDrawers {
             acc = acc.merging(ContainerFingerprint(adjective: d.adjectiveBitmap,
@@ -36,7 +36,7 @@ extension ContainerFingerprintStore {
     /// The room rows already carry the correct `operationalAND`; this
     /// folds them into the wing rollup via `merging` (which ANDs them).
     @discardableResult
-    public func rollUpWing(wing: String, now: Date = Date()) async throws -> ContainerFingerprint {
+    public func rollUpWing(wing: String, now: Date) async throws -> ContainerFingerprint {
         let rows = try await storage.rowStore.query(
             table: "container_fingerprints",
             where: .and([
@@ -56,10 +56,14 @@ extension ContainerFingerprintStore {
     /// to make an existing estate's aggregates complete and accurate.
     /// This is the ONLY path that can raise an AND bit (correct a stale
     /// under-approximation left by a session's captures).
+    ///
+    /// `now` is required: it is the updatedAt stamp written to every row
+    /// it rebuilds. `Estate.open` passes the manifest's lastModified, so
+    /// no rebuild reads the wall clock.
     public func rebuildAll(
         activeDrawers: [Drawer],
         nodeNames: [String: (wing: String, room: String)],
-        now: Date = Date()
+        now: Date
     ) async throws {
         var byContainer: [String: [String: [Drawer]]] = [:]
         for d in activeDrawers {

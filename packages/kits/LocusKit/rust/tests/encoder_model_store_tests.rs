@@ -88,7 +88,7 @@ fn activation_clears_bit_27_estate_wide() {
     for id in ids {
         store.add_drawer(&sample_drawer(id), NOW).unwrap();
     }
-    store.set_span_indexed(ids[0]).unwrap();
+    store.set_span_indexed_at(ids[0], NOW).unwrap();
     assert_eq!(store.count_span_index_debt().unwrap(), 1, "one indexed, one still owed");
 
     let cleared = registry.activate("bge-small-en-v15-w60").unwrap();

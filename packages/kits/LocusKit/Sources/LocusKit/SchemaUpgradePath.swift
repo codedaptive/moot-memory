@@ -7,7 +7,7 @@ import PersistenceKit
 public enum SchemaUpgradePath: Equatable, Sendable {
     /// No ledger row (0): a fresh estate; opening creates the current layout.
     case fresh
-    /// Stored version 10, 19, 20, 21, 22 or 23: opening applies the remaining migration hops.
+    /// Stored version 10, 19, 20, 21, 22, 23 or 24: opening applies the remaining migration hops.
     case upgrade(from: Int)
     /// Already at the current version: nothing to apply.
     case current

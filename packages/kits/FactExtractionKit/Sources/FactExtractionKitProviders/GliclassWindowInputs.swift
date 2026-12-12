@@ -1,23 +1,27 @@
+import FactExtractionKit
 import ModelRuntimeKit
 
-/// One window's padded inputs at a shape: `[1, sequenceLength]` ids and
-/// segments, the count of real tokens (the scorer builds its mask from it),
-/// and a `[1, labelCapacity, sequenceLength]` pooling matrix whose
-/// unused rows stay zero, so a request with fewer labels adds none to the prompt.
 struct GliclassWindowInputs: Equatable {
     let ids: [Int32]
     let realTokens: Int
     let segments: [Int32]
-    /// First-token or average pooling over each label's span, as the shape declares.
     let pool: [Float]
+    let textMask: [Float16]?
 
-    /// - Throws: `RuntimeFailure.inferenceFailed` when the window does not fit the shape.
-    init(window: GliclassWindow, shape: GliclassRuntimeShape) throws {
+    func hiLo() throws -> (hi: [Float16], lo: [Float16]) {
+        let planes = try TokenIDSplit.hiLo.float16Planes(ids.map { Int($0) })
+        return (planes[0], planes[1])
+    }
+
+    var float16Segments: [Float16] { segments.map { Float16($0) } }
+
+    init(window: GliclassWindow, shape: GliclassRuntimeShape, pad: Int32, textFeatures: Bool) throws {
         let length = shape.sequenceLength, capacity = shape.labelCapacity, count = window.ids.count
         guard count <= length, window.labelSpans.count <= capacity else { throw RuntimeFailure.inferenceFailed }
-        ids = window.ids + Array(repeating: GliclassPromptEncoder.padTokenID, count: length - count)
+        ids = window.ids + Array(repeating: pad, count: length - count)
         realTokens = count
         segments = (0..<length).map { Int32($0 >= window.separator ? 1 : 0) }
+        textMask = textFeatures ? (0..<length).map { (window.separator..<count).contains($0) ? 1 : 0 } : nil
         var pool = [Float](repeating: 0, count: capacity * length)
         for (row, span) in window.labelSpans.enumerated() {
             switch shape.classTokenPooling {

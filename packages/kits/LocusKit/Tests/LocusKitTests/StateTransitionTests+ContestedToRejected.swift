@@ -39,8 +39,8 @@ extension StateTransitionTests {
     @Test("mutateState: contested → rejected persists and writes audit event")
     func mutateStateContestedToRejectedPersistsAndAudits() async throws {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
-        try await store.addDrawer(sampleDrawer(id: Self.idD1, adjectiveBitmap: 0)) // .active
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
+        try await store.addDrawer(sampleDrawer(id: Self.idD1, adjectiveBitmap: 0), now: TestInstant.now) // .active
 
         // Move to contested first (active → contest → contested).
         try await store.mutateState(
@@ -77,10 +77,10 @@ extension StateTransitionTests {
     @Test("mutateState: accepted → reject is blocked (accepted has passed review)")
     func mutateStateAcceptedToRejectedIsBlocked() async throws {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
         // Canonical trust so the promote guard and S-1 gate both pass.
         let canonicalTrust: Int64 = (3 << 18)
-        try await store.addDrawer(sampleDrawer(id: Self.idD2, adjectiveBitmap: canonicalTrust))
+        try await store.addDrawer(sampleDrawer(id: Self.idD2, adjectiveBitmap: canonicalTrust), now: TestInstant.now)
 
         try await store.mutateState(
             drawerId: Self.idD2,

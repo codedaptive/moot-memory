@@ -13,8 +13,8 @@ extension StateTransitionTests {
     @Test("mutateState: legal mutation persists and writes one audit row")
     func mutateStatePersistsAndAudits() async throws {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
-        try await store.addDrawer(sampleDrawer(id: Self.idD1, adjectiveBitmap: 0)) // .active
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
+        try await store.addDrawer(sampleDrawer(id: Self.idD1, adjectiveBitmap: 0), now: TestInstant.now) // .active
 
         try await store.mutateState(
             drawerId: Self.idD1,
@@ -39,7 +39,7 @@ extension StateTransitionTests {
     @Test("mutateState: preserves upper adjectiveBitmap bits, flips only bits 0–3")
     func mutateStatePreservesUpperBits() async throws {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
         // Upper bits encode trust/sensitivity/exportability and must survive
         // the state mutation untouched.
         // Gate-legal upper bits: sensitivity=elevated(16) at bits 6-11 and
@@ -47,7 +47,7 @@ extension StateTransitionTests {
         // values in these fields.
         let upper: Int64 = (16 << 6) | (1 << 18)
         let initial = upper | 0 // active in low bits
-        try await store.addDrawer(sampleDrawer(id: Self.idD2, adjectiveBitmap: initial))
+        try await store.addDrawer(sampleDrawer(id: Self.idD2, adjectiveBitmap: initial), now: TestInstant.now)
 
         try await store.mutateState(
             drawerId: Self.idD2,
@@ -68,8 +68,8 @@ extension StateTransitionTests {
     @Test("mutateState: illegal mutation throws, leaves state and audit table unchanged")
     func mutateStateIllegalThrowsAtomically() async throws {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
-        try await store.addDrawer(sampleDrawer(id: Self.idD3, adjectiveBitmap: 0)) // .active
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
+        try await store.addDrawer(sampleDrawer(id: Self.idD3, adjectiveBitmap: 0), now: TestInstant.now) // .active
 
         await #expect(throws: LocusKitError.self) {
             // active → pending is not in cookbook §9.2's transition map
@@ -94,8 +94,8 @@ extension StateTransitionTests {
     @Test("mutateState: terminal lock — tombstoned cannot revive to active")
     func mutateStateTerminalLock() async throws {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
-        try await store.addDrawer(sampleDrawer(id: Self.idD4, adjectiveBitmap: 0)) // .active
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
+        try await store.addDrawer(sampleDrawer(id: Self.idD4, adjectiveBitmap: 0), now: TestInstant.now) // .active
 
         // Legal: active → tombstoned via expunge.
         try await store.mutateState(
@@ -130,7 +130,7 @@ extension StateTransitionTests {
     @Test("mutateState: missing drawer throws drawerNotFound")
     func mutateStateMissingDrawer() async throws {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
 
         await #expect(throws: LocusKitError.drawerNotFound(id: Self.idAbsent)) {
             try await store.mutateState(

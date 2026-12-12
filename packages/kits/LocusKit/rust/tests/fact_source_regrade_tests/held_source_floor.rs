@@ -10,7 +10,7 @@ use locus_kit::inbound_sync::InboundSyncStorage;
 use locus_kit::kg_fact::KGFact;
 use persistence_kit::*;
 
-use super::support::{ACCESS, ACTIVE, REVIEW_BITS, SECRET, bits, file, fixture, fixture_named, record, row, with};
+use super::support::{ACCESS, ACTIVE, MUTATE_NOW, REVIEW_BITS, SECRET, bits, file, fixture, fixture_named, record, row, with};
 
 #[test]
 fn an_upsert_of_a_held_fact_row_never_lowers_it_below_its_held_source() {
@@ -24,7 +24,7 @@ fn an_upsert_of_a_held_fact_row_never_lowers_it_below_its_held_source() {
     assert_eq!(bits(&row(&f.storage, "kg_facts", ACTIVE), "adjectiveBitmap") & ACCESS, held & ACCESS,
         "still private: never laxer than its source");
     // The source tightened to secret here; a re-delivery sends the fact normal.
-    f.estate.mutate(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Secret), None).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Secret), None, MUTATE_NOW).unwrap();
     let mut lowered = record(&f.storage, "kg_facts", ACTIVE);
     lowered.insert("adjectiveBitmap".into(), TypedValue::Bitmap(with(held, Some(0), None, None)));
     seam.row_store().upsert_sync("kg_facts", lowered, &["id".into()]).unwrap();

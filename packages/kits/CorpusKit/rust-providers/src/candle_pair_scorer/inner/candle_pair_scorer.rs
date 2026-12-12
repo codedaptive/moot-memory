@@ -55,9 +55,6 @@ impl CandlePairScorer {
             VarBuilder::from_mmaped_safetensors(&[&weights_path], DTYPE, &device)
                 .map_err(|e| format!("mmap safetensors at {}: {e}", weights_path.display()))?
         };
-        // `BertModel::load` tries the bare prefix first and then
-        // `<model_type>.`; the classifier checkpoint stores the encoder
-        // under `bert.`, which the fallback resolves.
         let model = BertModel::load(vb.clone(), &config)
             .map_err(|e| format!("building BertModel: {e}"))?;
         let hidden = config.hidden_size;

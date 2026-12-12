@@ -105,7 +105,7 @@ extension DrawerStore {
         let captureBody = try gatedCaptureBody(vagueV2, now: now)
         let v2Operational = vagueV2.operationalBitmap
 
-        try await sourceTransaction(isolation: .serializable) { txn in
+        try await sourceTransaction(isolation: .serializable, now: now) { txn in
             let siblingIDs = try await self.lineageSiblingsForSupersession(
                 lineageID: vagueV2.lineageID, excludingID: vagueV2.id, priorID: priorVagueID,
                 rows: txn.rowStore)

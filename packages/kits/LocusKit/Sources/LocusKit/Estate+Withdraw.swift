@@ -29,7 +29,9 @@ public extension Estate {
     ///   - rowID: the drawer's `id`.
     ///   - reason: optional free-text justification, written verbatim
     ///     into the audit row's `reason` column.
-    func withdraw(rowID: RowID, reason: String? = nil) async throws {
+    ///   - now: the instant the verb stamps on the state write, its audit
+    ///     event and the Merkle rollup.
+    func withdraw(rowID: RowID, reason: String? = nil, now: Date) async throws {
         guard let drawer = try await store.getDrawer(id: rowID) else {
             throw LocusKitError.drawerNotFound(id: rowID)
         }
@@ -38,7 +40,6 @@ public extension Estate {
         // which validates the transition against the automaton. Field edits
         // cannot move state: the write gate forbids it, so this is the only route.
         let changedBy = (try? await store.readManifest().ownerIdentifier) ?? ""
-        let now = Date()
         try await store.mutateState(
             drawerId: rowID,
             to: .withdrawn,

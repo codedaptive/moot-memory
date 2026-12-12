@@ -24,11 +24,11 @@ extension DrawerStore {
         via verb: RowVerb,
         changedBy: String,
         reason: String? = nil,
-        now: Date = Date()
+        now: Date
     ) async throws {
         let body = try mutateStateBody(drawerId: drawerId, to: newState, via: verb,
                                        changedBy: changedBy, reason: reason, now: now,
                                        isPredecessorFlip: false)
-        try await sourceTransaction(isolation: .serializable, body)
+        try await sourceTransaction(isolation: .serializable, now: now, body)
     }
 }

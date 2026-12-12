@@ -2,6 +2,7 @@
 
 use model_runtime_kit::{ModelAsset, ModelPackageDescriptor};
 
+use super::core_ai_member_refusal::refuse_core_ai_member;
 use super::serves::serves;
 
 fn descriptor(architecture: &str, abi: &str, assets: &[&str]) -> ModelPackageDescriptor {
@@ -11,6 +12,13 @@ fn descriptor(architecture: &str, abi: &str, assets: &[&str]) -> ModelPackageDes
     let mut descriptor: ModelPackageDescriptor = serde_json::from_value(value).unwrap();
     descriptor.assets = assets.iter().map(|name| ModelAsset::new(*name, format!("/m/{name}"), "0", 1)).collect();
     descriptor
+}
+
+fn member_in(directory: &std::path::Path, assets: &[&str]) -> ModelPackageDescriptor {
+    let mut member = descriptor("arctic-finder-member-v1", "arctic-finder-member-v1", &[]);
+    member.assets = assets.iter()
+        .map(|name| ModelAsset::new(*name, directory.join(name).to_string_lossy().into_owned(), "0", 1)).collect();
+    member
 }
 
 /// A judge by its ABI, the Arctic member and selector, and GLiClass only with
@@ -30,5 +38,27 @@ fn the_registration_matches_this_kits_packages() {
     for (descriptor, expected) in rows {
         assert_eq!(serves(&descriptor), expected, "{} {} {:?}", descriptor.architecture, descriptor.backend_abi,
             descriptor.assets.iter().map(|a| &a.name).collect::<Vec<_>>());
+    }
+}
+
+/// A member folder holding the Core AI asset is refused by name before the
+/// candle load; the candle form, and a descriptor with no member manifest
+/// (the Arctic load's asset mismatch), pass.
+#[test]
+fn a_core_ai_member_folder_is_refused_by_name() {
+    let core_ai = tempfile::tempdir().unwrap();
+    std::fs::write(core_ai.path().join("member_manifest.json"), "{}").unwrap();
+    std::fs::write(core_ai.path().join("selector.aimodel"), "").unwrap();
+    let candle = tempfile::tempdir().unwrap();
+    std::fs::write(candle.path().join("member_manifest.json"), "{}").unwrap();
+    std::fs::write(candle.path().join("model.safetensors"), "").unwrap();
+    let refusal = "arctic finder member is the Core AI form (selector.aimodel); this port does not run it (Swift on coreai only)";
+    let rows = [
+        ("core ai form", member_in(core_ai.path(), &["member_manifest.json", "selector.aimodel"]), Err(refusal.to_owned())),
+        ("candle form", member_in(candle.path(), &["member_manifest.json", "model.safetensors"]), Ok(())),
+        ("no member manifest", member_in(core_ai.path(), &["selector.aimodel"]), Ok(())),
+    ];
+    for (case, member, expected) in rows {
+        assert_eq!(refuse_core_ai_member(&member), expected, "{case}");
     }
 }

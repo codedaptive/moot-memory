@@ -31,6 +31,17 @@ struct ShapeLadderTests {
         #expect(throws: EncoderError.self) { try ShapeLadder(entrypointNames: []) }
     }
 
+    @Test("a prefixed ladder reads only its prefix's names and names its functions with the prefix")
+    func prefixedLadder() throws {
+        let names = ["embed_r1_l32", "embed_r16_l128", "encode_r1_l32", "r1_l64", "main"]
+        let embed = try ShapeLadder(entrypointNames: names, prefix: "embed_")
+        #expect(embed.shapes == [InferenceShape(rows: 1, length: 32), InferenceShape(rows: 16, length: 128)])
+        #expect(embed.entrypointName(for: InferenceShape(rows: 16, length: 128)) == "embed_r16_l128")
+        #expect(throws: EncoderError.self) { try ShapeLadder(entrypointNames: ["encode_r1_l32", "r1_l32"], prefix: "embed_") }
+        let bare = try ShapeLadder(entrypointNames: ["r1_l32"])
+        #expect(bare.entrypointName(for: InferenceShape(rows: 1, length: 32)) == "r1_l32")
+    }
+
     @Test("the smallest shape that holds a chunk: shortest length, then fewest rows")
     func smallestHoldingShape() {
         #expect(product.shape(holding: 1, length: 20) == InferenceShape(rows: 1, length: 32))

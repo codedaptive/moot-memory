@@ -16,7 +16,7 @@ struct WingScopedRecallTests {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let path = dir.appendingPathComponent("estate.sqlite3")
         let estate = try await Estate.create(
-            storage: TestStorage.sqlite(path), owner: OwnerCredentials(ownerIdentifier: "owner"))
+            storage: TestStorage.sqlite(path), owner: OwnerCredentials(ownerIdentifier: "owner"), now: TestInstant.now)
         return (estate, dir)
     }
 
@@ -28,7 +28,7 @@ struct WingScopedRecallTests {
 
     private func rows(_ estate: Estate, _ chain: [Filter]) async -> [Drawer] {
         var out: [Drawer] = []
-        for await page in await estate.recall(RecallFrame(filterChain: chain)) {
+        for await page in await estate.recall(RecallFrame(filterChain: chain), now: TestInstant.now) {
             out.append(contentsOf: page.rows)
         }
         return out

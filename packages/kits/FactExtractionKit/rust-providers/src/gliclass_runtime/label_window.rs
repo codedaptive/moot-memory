@@ -1,14 +1,12 @@
-//! A window's label spans and source-marker position.
 use super::{inference_failure, GliclassWindow};
 use model_runtime_kit::RuntimeFailure;
 
-/// The window's label spans and source-marker position.
-/// The last label's span ends at the window's end (R-223 item 2).
 pub fn label_window(
     ids: Vec<u32>,
     label_count: usize,
     class_token_id: u32,
     text_token_id: u32,
+    text_features: bool,
 ) -> Result<GliclassWindow, RuntimeFailure> {
     let separator = ids
         .iter()
@@ -22,12 +20,10 @@ pub fn label_window(
     if starts.len() != label_count {
         return Err(inference_failure(format!("class marker {class_token_id} count {} differs from labels {label_count}", starts.len())));
     }
+    let last_end = if text_features { separator } else { ids.len() };
     let mut label_spans = Vec::with_capacity(label_count);
     for (label_index, start) in starts.iter().copied().enumerate() {
-        let end = starts
-            .get(label_index + 1)
-            .copied()
-            .unwrap_or(ids.len());
+        let end = starts.get(label_index + 1).copied().unwrap_or(last_end);
         if end <= start {
             return Err(inference_failure(format!("empty class span {start}..{end}")));
         }

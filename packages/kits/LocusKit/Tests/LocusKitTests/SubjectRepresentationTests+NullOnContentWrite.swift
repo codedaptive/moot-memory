@@ -15,7 +15,7 @@ extension SubjectRepresentationTests {
     func expungeClearsSubject() async throws {
         let (store, url) = try await makeStore()
         let d = sampleDrawer()
-        try await store.addDrawer(d)
+        try await store.addDrawer(d, now: TestInstant.now)
         _ = try await store.setSubjectRepresentation(
             drawerId: d.id, subject: "Derived subject line.",
             pipelineVersion: "ai-v1", at: t(1_700_000_200))
@@ -38,13 +38,13 @@ extension SubjectRepresentationTests {
     func datasetContentUpdateClearsSubject() async throws {
         let (store, url) = try await makeStore()
         let d = sampleDrawer()
-        try await store.addDrawer(d)
+        try await store.addDrawer(d, now: TestInstant.now)
         _ = try await store.setSubjectRepresentation(
             drawerId: d.id, subject: "Stale subject line.",
             pipelineVersion: "ai-v1", at: t(1_700_000_200))
 
         _ = try await store.updateDatasetContent(
-            drawerId: d.id, content: "{\"patched\":true}")
+            drawerId: d.id, content: "{\"patched\":true}", now: TestInstant.now)
 
         let after = try await store.getDrawer(id: d.id)
         #expect(after?.content == "{\"patched\":true}")

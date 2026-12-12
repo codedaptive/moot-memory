@@ -88,7 +88,7 @@ fn activation_and_content_writes_maintain_bit_28_debt() {
     }
     assert_eq!(store.count_fact_extraction_debt().unwrap(), 2);
 
-    store.set_facts_extracted(ids[0]).unwrap();
+    store.set_facts_extracted_at(ids[0], NOW).unwrap();
     assert_eq!(store.count_fact_extraction_debt().unwrap(), 1);
     assert!(store
         .get_drawer(ids[0])
@@ -100,7 +100,7 @@ fn activation_and_content_writes_maintain_bit_28_debt() {
     assert_eq!(cleared, 1);
     assert_eq!(store.count_fact_extraction_debt().unwrap(), 2);
 
-    store.set_facts_extracted(ids[0]).unwrap();
+    store.set_facts_extracted_at(ids[0], NOW).unwrap();
     let mut replacement = row("nuextract-b1-q8-v1");
     replacement.provider_id = "replacement-provider".into();
     replacement.model_id = "replacement-model".into();
@@ -126,7 +126,7 @@ fn activation_and_content_writes_maintain_bit_28_debt() {
         "active upsert preserves a single active recipe"
     );
 
-    store.set_facts_extracted(ids[0]).unwrap();
+    store.set_facts_extracted_at(ids[0], NOW).unwrap();
     replacement.state_bitmap = 0;
     registry.upsert(&replacement).unwrap();
     assert_eq!(
@@ -135,7 +135,7 @@ fn activation_and_content_writes_maintain_bit_28_debt() {
         "changing recipe activation clears bit 28"
     );
 
-    store.set_facts_extracted(ids[0]).unwrap();
+    store.set_facts_extracted_at(ids[0], NOW).unwrap();
     store
         .expunge_gated(
             ids[0],
@@ -180,7 +180,7 @@ fn superseded_sources_owe_extraction_and_withdrawn_sources_do_not() {
     let active = capture("Jacke works at Kohler.");
     let superseded = capture("Jacke works at Acme.");
     let withdrawn = capture("Jacke works at Plexus.");
-    estate.mutate(&superseded.id, MutationKind::Supersede, None).expect("supersede");
+    estate.mutate_at(&superseded.id, MutationKind::Supersede, None, NOW).expect("supersede");
     estate.withdraw(&withdrawn.id, Some("fixture"), NOW).expect("withdraw");
     for (id, owed) in [(&active.id, true), (&superseded.id, true), (&withdrawn.id, false)] {
         assert_eq!(store.get_drawer(id).unwrap().unwrap().is_fact_extraction_source(), owed, "{id}");
@@ -193,10 +193,10 @@ fn superseded_sources_owe_extraction_and_withdrawn_sources_do_not() {
         .into_iter().map(|d| d.id).collect();
     assert_eq!(batch, expected);
 
-    assert_eq!(store.mark_fact_extraction_rejected(&superseded.id, &superseded.content, "apple-system-v1").unwrap(),
+    assert_eq!(store.mark_fact_extraction_rejected(&superseded.id, &superseded.content, "apple-system-v1", NOW).unwrap(),
         Some(1), "a superseded source can be settled as rejected");
     assert_eq!(store.count_fact_extraction_rejected().unwrap(), 1);
-    assert_eq!(store.mark_fact_extraction_rejected(&withdrawn.id, &withdrawn.content, "apple-system-v1").unwrap(),
+    assert_eq!(store.mark_fact_extraction_rejected(&withdrawn.id, &withdrawn.content, "apple-system-v1", NOW).unwrap(),
         None, "a withdrawn source is not a fact-extraction source");
     assert_eq!(store.count_fact_extraction_debt().unwrap(), 1);
 }
@@ -221,23 +221,23 @@ fn mark_fact_extraction_settled_sets_bit_28_under_the_active_recipe() {
     let source = drawer("00000000-0000-4000-8000-0000000000c1");
     store.add_drawer(&source, NOW).unwrap();
 
-    assert_eq!(estate.mark_fact_extraction_settled(&source.id, &source.content, "nuextract-b1-q8-v1").unwrap(),
+    assert_eq!(estate.mark_fact_extraction_settled_at(&source.id, &source.content, "nuextract-b1-q8-v1", NOW).unwrap(),
         None, "an inactive recipe settles nothing");
-    assert_eq!(estate.mark_fact_extraction_settled(&source.id, "other content", "apple-system-v1").unwrap(),
+    assert_eq!(estate.mark_fact_extraction_settled_at(&source.id, "other content", "apple-system-v1", NOW).unwrap(),
         None, "changed content settles nothing");
     assert_eq!(store.count_fact_extraction_debt().unwrap(), 1);
-    assert_eq!(estate.mark_fact_extraction_settled(&source.id, &source.content, "apple-system-v1").unwrap(), Some(1));
+    assert_eq!(estate.mark_fact_extraction_settled_at(&source.id, &source.content, "apple-system-v1", NOW).unwrap(), Some(1));
     let bits = store.get_drawer(&source.id).unwrap().unwrap().operational_bitmap;
     assert_eq!(bits & (Flags::FACTS_EXTRACTED | Flags::FACTS_REJECTED), Flags::FACTS_EXTRACTED, "bit 28 alone");
     assert_eq!(store.count_fact_extraction_debt().unwrap(), 0);
-    assert_eq!(estate.mark_fact_extraction_settled(&source.id, &source.content, "apple-system-v1").unwrap(),
+    assert_eq!(estate.mark_fact_extraction_settled_at(&source.id, &source.content, "apple-system-v1", NOW).unwrap(),
         Some(0), "already settled");
     // The reject mark and its count reach the store's implementation through
     // `Estate`, whose store is `Arc<dyn DrawerStore>`, not the refusing defaults.
     assert_eq!(estate.count_fact_extraction_rejected().unwrap(), 0);
     let rejected = drawer("00000000-0000-4000-8000-0000000000c2");
     store.add_drawer(&rejected, NOW).unwrap();
-    assert_eq!(estate.mark_fact_extraction_rejected(&rejected.id, &rejected.content, "apple-system-v1").unwrap(), Some(1));
+    assert_eq!(estate.mark_fact_extraction_rejected_at(&rejected.id, &rejected.content, "apple-system-v1", NOW).unwrap(), Some(1));
     assert_eq!(estate.count_fact_extraction_rejected().unwrap(), 1);
 }
 
@@ -262,9 +262,9 @@ fn assert_counts_match_paging(store: &dyn DrawerStore, registry: &FactExtractorM
     for id in &ids { store.add_drawer(&drawer(id), NOW).unwrap(); }
     assert_eq!(store.count_fact_extraction_debt().unwrap(), paged_debt(store));
     assert_eq!(store.count_fact_extraction_debt().unwrap(), 7);
-    store.set_facts_extracted(&ids[0]).unwrap();
-    store.set_facts_extracted(&ids[1]).unwrap();
-    assert_eq!(store.mark_fact_extraction_rejected(&ids[2], "Jack's birthday is June 20th.", "apple-system-v1").unwrap(), Some(1));
+    store.set_facts_extracted_at(&ids[0], NOW).unwrap();
+    store.set_facts_extracted_at(&ids[1], NOW).unwrap();
+    assert_eq!(store.mark_fact_extraction_rejected(&ids[2], "Jack's birthday is June 20th.", "apple-system-v1", NOW).unwrap(), Some(1));
     assert_eq!(store.count_fact_extraction_debt().unwrap(), paged_debt(store));
     assert_eq!(store.count_fact_extraction_debt().unwrap(), 4);
     assert_eq!(store.count_fact_extraction_rejected().unwrap(), 1);

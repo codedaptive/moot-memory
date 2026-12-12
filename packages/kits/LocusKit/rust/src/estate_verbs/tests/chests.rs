@@ -196,7 +196,7 @@ fn chest_capture_and_reanchor_place_by_key_and_withdraw_rolls_up() {
 
     let elsewhere = estate.capture(chest_frame("moved from the kitchen", "kitchen"), 1_700_000_102_000).unwrap();
     assert_eq!(ns.get_node(Uuid::parse_str(&elsewhere.parent_node_id).unwrap()).unwrap().unwrap().depth, 2);
-    estate.reanchor(&elsewhere.id, Some("study"), None, None).unwrap();
+    estate.reanchor_at(&elsewhere.id, Some("study"), None, None, 1_700_000_102_500).unwrap();
     let moved = estate.store.get_drawer(&elsewhere.id).unwrap().unwrap();
     assert_eq!(moved.parent_node_id, expected_chest(&moved.content, &chests));
     assert_eq!(estate.store.drawers_in_wing_room("w", "study").unwrap().len(), 302);
@@ -216,7 +216,7 @@ fn chest_empty_room_rebin_retires_chests_and_revives_them_by_id() {
     let chests = estate.chests_in("w", "study").unwrap();
     assert_eq!(chests.len(), 1);
     for d in &drawers {
-        estate.reanchor(&d.id, Some("attic"), None, None).unwrap();
+        estate.reanchor_at(&d.id, Some("attic"), None, None, 1_700_000_150_000).unwrap();
     }
     assert_eq!(estate.rebin_room("w", "study", 1_700_000_200_000).unwrap(), 0);
     assert!(estate.chests_in("w", "study").unwrap().is_empty());

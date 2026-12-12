@@ -21,7 +21,7 @@ extension DrawerStoreTests {
             addedBy: "b", filedAt: t(1), embeddingModelID: "m",
             adjectiveBitmap: 0x40400
         )
-        try await store.addDrawer(d)
+        try await store.addDrawer(d, now: TestInstant.now)
         let loaded = try await store.getDrawer(id: TestStorage.tid("ab-1"))
         #expect(loaded?.adjectiveBitmap == 0x40400)
     }
@@ -31,7 +31,7 @@ extension DrawerStoreTests {
     @Test("addDrawer persists default adjectiveBitmap = 0")
     func adjectiveBitmapDefaultZero() async throws {
         let (store, url) = try await makeStore()
-        try await store.addDrawer(sampleDrawer(id: "ab-default"))
+        try await store.addDrawer(sampleDrawer(id: "ab-default"), now: TestInstant.now)
         let loaded = try await store.getDrawer(id: TestStorage.tid("ab-default"))
         #expect(loaded?.adjectiveBitmap == 0)
     }
@@ -53,7 +53,7 @@ extension DrawerStoreTests {
             addedBy: "b", filedAt: t(1), embeddingModelID: "m",
             operationalBitmap: 0x42
         )
-        try await store.addDrawer(d)
+        try await store.addDrawer(d, now: TestInstant.now)
         let loaded = try await store.getDrawer(id: TestStorage.tid("ob-1"))
         // Stored value is exactly what was passed in the struct; bit 27 is not
         // ORed in by drawerValues.
@@ -66,7 +66,7 @@ extension DrawerStoreTests {
     @Test("addDrawer persists default operationalBitmap = 0")
     func operationalBitmapDefaultZero() async throws {
         let (store, url) = try await makeStore()
-        try await store.addDrawer(sampleDrawer(id: "ob-default"))
+        try await store.addDrawer(sampleDrawer(id: "ob-default"), now: TestInstant.now)
         let loaded = try await store.getDrawer(id: TestStorage.tid("ob-default"))
         // Struct has operationalBitmap = 0; drawerValues stores it as-is.
         #expect(loaded?.operationalBitmap == 0)

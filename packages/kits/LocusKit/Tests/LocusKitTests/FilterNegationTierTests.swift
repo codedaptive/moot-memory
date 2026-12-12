@@ -11,7 +11,7 @@ struct FilterNegationTierTests {
     @Test("bitmap, structure and content predicates preserve their Boolean truth tables")
     func crossTierTruthTables() async throws {
         let storage = InMemoryStorage(configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: TestInstant.now)
         func row(_ id: String, _ content: String, confirmed: Bool = false, parent: String = "engineering") -> Drawer {
             Drawer(id: id, content: content, parentNodeId: parent, addedBy: "p01-tests",
                    filedAt: Date(timeIntervalSince1970: 1_700_000_000), embeddingModelID: "test",

@@ -7,7 +7,7 @@
 
 use fact_extraction_kit_providers::gliclass_runtime::{
     classification_windows, label_window, load_prompt_tokenizer, prompt_ids, GliclassRuntimeBackend,
-    ClassTokenPooling, GliclassRuntimeShape, GliclassWindow, GliclassWindowScorer, RESERVED_MARKERS,
+    ClassTokenPooling, GliclassRuntimeShape, GliclassWindow, GliclassWindowScorer, PromptTokens,
 };
 use fact_extraction_kit_providers::gliclass_member::rewrite_source;
 use model_runtime_kit::{
@@ -32,6 +32,9 @@ fn tokenizer() -> tokenizers::Tokenizer {
     static TOKENIZER: OnceLock<tokenizers::Tokenizer> = OnceLock::new();
     TOKENIZER.get_or_init(|| load_prompt_tokenizer(&conformance().join("gliclass_tokenizer_v1.json")).unwrap()).clone()
 }
+fn metaspace_tokenizer() -> tokenizers::Tokenizer {
+    load_prompt_tokenizer(&conformance().join("gliclass_metaspace_tokenizer_v1.json")).unwrap()
+}
 fn strings(value: &Value) -> Vec<String> {
     serde_json::from_value(value.clone()).unwrap()
 }
@@ -52,9 +55,16 @@ impl GliclassWindowScorer for StubScorer {
     }
 }
 fn backend(shape: GliclassRuntimeShape, logits: Vec<Vec<f32>>) -> (GliclassRuntimeBackend, Arc<Mutex<Vec<GliclassWindow>>>) {
+    backend_over(tokenizer(), shape, logits)
+}
+fn backend_over(
+    tokenizer: tokenizers::Tokenizer,
+    shape: GliclassRuntimeShape,
+    logits: Vec<Vec<f32>>,
+) -> (GliclassRuntimeBackend, Arc<Mutex<Vec<GliclassWindow>>>) {
     let seen = Arc::new(Mutex::new(Vec::new()));
     let scorer = StubScorer { logits, seen: seen.clone() };
-    (GliclassRuntimeBackend::with_scorer(tokenizer(), shape, Box::new(scorer)), seen)
+    (GliclassRuntimeBackend::with_scorer(tokenizer, shape, false, Box::new(scorer)).unwrap(), seen)
 }
 fn request(labels: &[String], text: &str) -> ClassificationRequest {
     ClassificationRequest {
@@ -74,15 +84,53 @@ fn request(labels: &[String], text: &str) -> ClassificationRequest {
 
 #[test]
 fn invalid_gliclass_tokenizer_is_asset_mismatch() {
-    let directory = std::env::temp_dir().join(format!("invalid-gliclass-tokenizer-{}", uuid::Uuid::new_v4()));
-    std::fs::create_dir(&directory).unwrap();
-    let path = directory.join("tokenizer.json");
-    std::fs::write(&path, "{}").unwrap();
+    let english = vector("gliclass_tokenizer_v1.json");
+    let metaspace = vector("gliclass_metaspace_tokenizer_v1.json");
+    let edited = |base: &Value, edit: &dyn Fn(&mut Value)| {
+        let mut file = base.clone();
+        edit(&mut file);
+        file
+    };
+    let rows = [
+        ("not a tokenizer", serde_json::json!({})),
+        ("byte-level BPE under a Lowercase normalizer", edited(&english, &|file| file["normalizer"] = serde_json::json!({"type": "Lowercase"}))),
+        ("Metaspace with prepend scheme first", edited(&metaspace, &|file| file["pre_tokenizer"]["prepend_scheme"] = "first".into())),
+        ("no <<SEP>> added token", edited(&english, &|file| {
+            file["added_tokens"].as_array_mut().unwrap().retain(|token| token["content"] != "<<SEP>>");
+        })),
+    ];
+    let directory = tempfile::tempdir().unwrap();
+    for (name, file) in rows {
+        let path = directory.path().join("tokenizer.json");
+        std::fs::write(&path, serde_json::to_vec(&file).unwrap()).unwrap();
+        assert_eq!(load_prompt_tokenizer(&path).unwrap_err(), RuntimeFailure::AssetMismatch, "{name}");
+    }
+}
 
-    let result = load_prompt_tokenizer(&path);
-    std::fs::remove_dir_all(&directory).unwrap();
+#[test]
+fn prompt_tokens_are_read_from_the_tokenizer() {
+    let rows = [
+        ("English", tokenizer(), PromptTokens { open: 50_281, close: 50_282, label: 50_368, separator: 50_369, pad: 50_283,
+            open_token: "[CLS]".into(), close_token: "[SEP]".into() }),
+        ("Metaspace", metaspace_tokenizer(), PromptTokens { open: 2, close: 1, label: 310, separator: 311, pad: 0,
+            open_token: "<bos>".into(), close_token: "<eos>".into() }),
+    ];
+    for (name, tokenizer, expected) in rows {
+        assert_eq!(PromptTokens::read(&tokenizer).unwrap(), expected, "{name}");
+    }
+}
 
-    assert_eq!(result.unwrap_err(), RuntimeFailure::AssetMismatch);
+#[test]
+fn metaspace_prompt_ids_equal_the_hf_reference() {
+    let v = vector("gliclass_metaspace_prompt_ids_v1.json");
+    assert_eq!(v["tokenizer"], "gliclass_metaspace_tokenizer_v1.json");
+    let tok = metaspace_tokenizer();
+    let cases = v["cases"].as_array().unwrap();
+    assert!(!cases.is_empty());
+    for case in cases {
+        let (ids, _) = prompt_ids(&tok, &strings(&case["labels"]), case["text"].as_str().unwrap()).unwrap();
+        assert_eq!(ids, u32s(&case["ids"]), "{}", case["name"]);
+    }
 }
 
 #[test]
@@ -102,13 +150,14 @@ fn prompt_ids_equal_the_hf_reference() {
 #[test]
 fn windows_match_the_shared_vector() {
     let v = vector("gliclass_prompt_ids_v1.json");
+    let tokens = PromptTokens::read(&tokenizer()).unwrap();
     let cases: BTreeMap<String, &Value> =
         v["cases"].as_array().unwrap().iter().map(|c| (c["name"].as_str().unwrap().to_owned(), c)).collect();
     for w in v["windows"]["cases"].as_array().unwrap() {
         let case = cases[w["case"].as_str().unwrap()];
         let (ids, special) = (u32s(&case["ids"]), u32s(&case["special_tokens_mask"]));
         let limit = w["limit"].as_u64().unwrap() as usize;
-        let result = classification_windows(&ids, &special, limit);
+        let result = classification_windows(&ids, &special, limit, tokens.separator);
         if let Some(error) = w["error"].as_str() {
             assert_eq!(error, "resourceDenied");
             assert_eq!(result.unwrap_err(), RuntimeFailure::ResourceDenied, "{}@{limit}", w["case"]);
@@ -120,18 +169,28 @@ fn windows_match_the_shared_vector() {
         let spans: Vec<Vec<[usize; 2]>> = serde_json::from_value(w["label_spans"].clone()).unwrap();
         let label_count = case["labels"].as_array().unwrap().len();
         for (window, spans) in windows.into_iter().zip(spans) {
-            let pooled = label_window(window, label_count, 50_368, 50_369).unwrap();
+            let pooled = label_window(window, label_count, tokens.label, tokens.separator, false).unwrap();
             assert_eq!(pooled.label_spans.iter().map(|&(a, b)| [a, b]).collect::<Vec<_>>(), spans);
         }
     }
 }
 
 #[test]
-fn runtime_refuses_exactly_the_four_reserved_markers() {
-    assert_eq!(RESERVED_MARKERS, ["<<LABEL>>", "<<SEP>>", "[CLS]", "[SEP]"]);
+fn runtime_refuses_the_members_reserved_markers() {
+    let shape = GliclassRuntimeShape { label_capacity: 25, sequence_length: 1024, temperature: 1.0, class_token_pooling: ClassTokenPooling::Average };
+    let four = ["<<LABEL>>", "<<SEP>>", "[CLS]", "[SEP]"];
+    let rows = [
+        ("English", tokenizer(), four.to_vec(), false),
+        ("Metaspace", metaspace_tokenizer(), [four.as_slice(), &["<bos>", "<eos>"]].concat(), true),
+    ];
+    for (name, tokenizer, expected, refuses_bos) in rows {
+        assert_eq!(PromptTokens::read(&tokenizer).unwrap().reserved_markers(), expected, "{name}");
+        let (mut runtime, _) = backend_over(tokenizer, shape, vec![]);
+        let result = runtime.classify(&request(&["person".to_string()], "a <bos> b"), &AtomicBool::new(false));
+        assert_eq!(result.err() == Some(RuntimeFailure::ReservedMarker), refuses_bos, "{name}");
+    }
     for case in vector("gliclass_selector_v1.json")["runtime_markers"]["cases"].as_array().unwrap() {
         let labels = strings(&case["labels"]);
-        let shape = GliclassRuntimeShape { label_capacity: 25, sequence_length: 1024, temperature: 1.0, class_token_pooling: ClassTokenPooling::Average };
         let (mut runtime, _) = backend(shape, vec![]);
         let result = runtime.classify(&request(&labels, case["text"].as_str().unwrap()), &AtomicBool::new(false));
         if case["reject"].as_bool().unwrap() {

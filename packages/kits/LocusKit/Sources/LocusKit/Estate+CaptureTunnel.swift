@@ -116,7 +116,7 @@ public extension Estate {
         accept: Bool,
         changedBy: String,
         reason: String? = nil,
-        now: Date = Date()
+        now: Date
     ) async throws {
         try await store.respondToTunnel(
             id: id, accept: accept, changedBy: changedBy, reason: reason, now: now)

@@ -23,7 +23,7 @@ fn deleted_vector_not_returned_after_rebuild() {
     let store = open_store(&db_path);
     insert_random_float_vectors(&store, N, 0xCAFE_BABE_1234_5678);
 
-    // THETA rebuild: builds graph in memory AND persists to hnsw_graph.
+    // Rebuild: builds graph in memory AND persists to hnsw_graph.
     store.rebuild_hnsw_index(MODEL_ID).expect("rebuild");
 
     // Verify HNSW is resident (baseline).

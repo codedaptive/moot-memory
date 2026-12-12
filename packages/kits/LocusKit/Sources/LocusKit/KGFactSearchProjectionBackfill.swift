@@ -52,16 +52,20 @@ public enum KGFactSearchProjectionBackfill {
     ///   - projectionVersion: The version token that marks a row as
     ///     already projected. The caller injects `FactSearchProjection.version`
     ///     from FactExtractionKit — same layering rationale as above.
+    ///   - now: The instant the store's open runs at (stamps a fresh
+    ///     estate's manifest `created_at` / `last_modified`). The caller
+    ///     supplies it.
     /// - Returns: Scanned and updated counts for the upgrade transcript.
     public static func run(
         storage: any Storage,
         buildProjection: @Sendable (String, String, String) -> String,
-        projectionVersion: String
+        projectionVersion: String,
+        now: Date
     ) async throws -> KGFactSearchProjectionBackfillReport {
         // DrawerStore's init runs `storage.open(schema:)`, which applies
         // the v19 → v20 addColumn migration on a pre-v20 estate before
         // any row below is read or written.
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: now)
 
         // Every fact, retired included: a retired fact's missing projection
         // is still a missing projection.

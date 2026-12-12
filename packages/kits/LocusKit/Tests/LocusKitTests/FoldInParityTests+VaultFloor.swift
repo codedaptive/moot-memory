@@ -62,7 +62,7 @@ extension FoldInParityTests {
     func consolidationVaultFloorSeesConstituentMarkRaisedInTransaction(_ backend: String) async throws {
         let base = storage(backend)
         let injecting = InjectingStorage(base: base)
-        let estate = try await Estate.create(storage: injecting, owner: owner)
+        let estate = try await Estate.create(storage: injecting, owner: owner, now: now)
         let constituents = try await captureConstituents(estate)
         let vague = makeVague(parentNodeId: constituents[0].parentNodeId)
         raiseVaultClassBeforeSourceTransaction(constituents[0], on: injecting)

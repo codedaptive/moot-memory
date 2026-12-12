@@ -11,8 +11,10 @@ extension ContainerFingerprintStoreTests {
     @Test("orIn maintains the room row and the wing roll-up")
     func orInMaintainsRoomAndWing() async throws {
         let (store, url) = try await makeStore()
-        try await store.orIn(wing: "w", room: "r1", adjective: 0b0001, operational: 0b0010, provenance: 0b0100)
-        try await store.orIn(wing: "w", room: "r2", adjective: 0b1000, operational: 0b0000, provenance: 0b0000)
+        try await store.orIn(wing: "w", room: "r1", adjective: 0b0001, operational: 0b0010, provenance: 0b0100,
+                             now: TestInstant.now)
+        try await store.orIn(wing: "w", room: "r2", adjective: 0b1000, operational: 0b0000, provenance: 0b0000,
+                             now: TestInstant.now)
 
         let r1 = try await store.get(wing: "w", room: "r1")
         // operationalAnd for r1 = -1 (identity) & 0b0010 = 0b0010.
@@ -27,8 +29,8 @@ extension ContainerFingerprintStoreTests {
     @Test("orIn into the same room accumulates by OR")
     func orInAccumulates() async throws {
         let (store, url) = try await makeStore()
-        try await store.orIn(wing: "w", room: "r", adjective: 0b0001, operational: 0, provenance: 0)
-        try await store.orIn(wing: "w", room: "r", adjective: 0b0010, operational: 0, provenance: 0)
+        try await store.orIn(wing: "w", room: "r", adjective: 0b0001, operational: 0, provenance: 0, now: TestInstant.now)
+        try await store.orIn(wing: "w", room: "r", adjective: 0b0010, operational: 0, provenance: 0, now: TestInstant.now)
         let r = try await store.get(wing: "w", room: "r")
         #expect(r?.adjective == 0b0011)
     }
@@ -46,10 +48,10 @@ extension ContainerFingerprintStoreTests {
         let (store, url) = try await makeStore()
         // Simulate a stale over-approximation, then rebuild from a
         // smaller active set.
-        try await store.orIn(wing: "w", room: "r", adjective: 0b1111, operational: 0, provenance: 0)
+        try await store.orIn(wing: "w", room: "r", adjective: 0b1111, operational: 0, provenance: 0, now: TestInstant.now)
         let active = [drawer(id: "1", adj: 0b0001 << 26, op: 0, prov: 0),
                       drawer(id: "2", adj: 0b0010 << 26, op: 0, prov: 0)]
-        try await store.rebuildRoom(wing: "w", room: "r", activeDrawers: active)
+        try await store.rebuildRoom(wing: "w", room: "r", activeDrawers: active, now: TestInstant.now)
         let r = try await store.get(wing: "w", room: "r")
         #expect(r?.adjective == 0b0011 << 26)
     }
@@ -65,7 +67,7 @@ extension ContainerFingerprintStoreTests {
             "room-r1-node": (wing: "w", room: "r1"),
             "room-r2-node": (wing: "w", room: "r2")
         ]
-        try await store.rebuildAll(activeDrawers: ds, nodeNames: nodeNames)
+        try await store.rebuildAll(activeDrawers: ds, nodeNames: nodeNames, now: TestInstant.now)
         #expect(try await store.get(wing: "w", room: "r1")?.adjective == 0b011 << 26)
         #expect(try await store.get(wing: "w", room: "r2")?.adjective == 0b100 << 26)
         #expect(try await store.get(wing: "w", room: "")?.adjective == 0b111 << 26)

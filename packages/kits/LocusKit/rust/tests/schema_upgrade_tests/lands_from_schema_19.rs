@@ -72,7 +72,7 @@ fn schema_19_populated_estate_lands_at_current_preserving_data_and_repairing_eve
 
     // a. Schema version is the current version after the hops.
     assert_eq!(storage.current_schema_version_for("LocusKit").unwrap(), SCHEMA_VERSION);
-    assert_eq!(SCHEMA_VERSION, 24);
+    assert_eq!(SCHEMA_VERSION, 25);
 
     // The v22 → v23 hop repaired the drawer's missing event time with its
     // creation time, and the column now refuses NULL.

@@ -5,6 +5,7 @@
 //! its own thread. Swift twin: `FactExtractionHostRegistration`.
 
 mod arctic_backend;
+mod core_ai_member_refusal;
 mod serves;
 #[cfg(test)]
 mod tests;
@@ -20,6 +21,7 @@ use crate::fact_judge_admission::admit_judge;
 use crate::fact_judge_runtime::BACKEND_ABI;
 use crate::gliclass_runtime::GliclassRuntimeBackendFactory;
 use arctic_backend::ArcticBackend;
+use core_ai_member_refusal::refuse_core_ai_member;
 use serves::serves;
 
 /// The registration `fact-extraction-candle`. It matches a judge (backend ABI
@@ -30,7 +32,10 @@ use serves::serves;
 /// is admitted from its own package (`admit_judge`); the selector is read
 /// against the template library digest `library_digest` gives for its
 /// descriptor (none is `UnsupportedPackage`); the Arctic models load from the
-/// directory of their listed manifest; GLiClass through its factory.
+/// directory of their listed manifest, except a member folder holding the
+/// Core AI form (`selector.aimodel`), which is refused as
+/// `UnsupportedPackage` before the candle load (`refuse_core_ai_member`);
+/// GLiClass through its factory.
 pub fn fact_extraction_host_registration(
     library_digest: impl Fn(&ModelPackageDescriptor) -> Option<String> + Send + Sync + 'static,
 ) -> BackendRegistration {
@@ -40,7 +45,10 @@ pub fn fact_extraction_host_registration(
         load: backend_loader(move |descriptor, judge_template_sha256| {
             if descriptor.backend_abi == BACKEND_ABI { return admit_judge(descriptor, judge_template_sha256); }
             match descriptor.architecture.as_str() {
-                ARCTIC_MEMBER_ARCHITECTURE => arctic(descriptor, "member_manifest.json", CandleArcticSelector::load_member),
+                ARCTIC_MEMBER_ARCHITECTURE => {
+                    refuse_core_ai_member(descriptor).map_err(|_| RuntimeFailure::UnsupportedPackage)?;
+                    arctic(descriptor, "member_manifest.json", CandleArcticSelector::load_member)
+                }
                 "arctic-cls-multihead-v1" => {
                     let digest = library_digest(descriptor).ok_or(RuntimeFailure::UnsupportedPackage)?;
                     arctic(descriptor, "selector_manifest.json", |directory| CandleArcticSelector::load(directory, &digest))

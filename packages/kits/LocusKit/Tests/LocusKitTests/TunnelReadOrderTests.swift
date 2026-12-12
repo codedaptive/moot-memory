@@ -18,8 +18,8 @@ struct TunnelReadOrderTests {
         }
         let storage = TestStorage.sqlite(url)
         try await storage.open(schema: LocusKitSchema.schema)
-        let store = try await DrawerStore(storage: storage)
         let at = Date(timeIntervalSince1970: 1_700_000_000)
+        let store = try await DrawerStore(storage: storage, now: at)
         // Filed in an order that is not id order: C, A, B; then one later.
         for (id, filedAt) in [("C", at), ("A", at), ("B", at), ("0-later", at.addingTimeInterval(1))] {
             try await store.addTunnel(Tunnel(

@@ -175,7 +175,7 @@ public struct Drawer: Equatable, Hashable, Sendable {
     /// painting, place: brazil`. NULL when the content has no fact anchors
     /// and NULL after every content write (the same statement that bumps
     /// `content_hash` clears it), which is the enrichment stage's "needs
-    /// facts" predicate. Written by `DrawerStore.setSSCFacts(_:for:)`; the
+    /// facts" predicate. Written by `DrawerStore.setSSCFacts(_:for:now:)`; the
     /// BM25 document takes its tokens (SSCFacts.lexicalSupplement) and the
     /// candidate row renders it. Rides the structured hydration tier so a
     /// candidate row never needs `content` to show it.

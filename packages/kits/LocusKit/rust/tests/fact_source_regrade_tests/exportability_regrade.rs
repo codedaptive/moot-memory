@@ -12,7 +12,7 @@ use persistence_kit::*;
 use substrate_types::RowState;
 
 use super::support::{
-    ACCESS, NOW, OPEN, REGRADED, UNTOUCHED, bits, events, file, fixture, record, regrade_events,
+    ACCESS, MUTATE_NOW, NOW, OPEN, REGRADED, UNTOUCHED, bits, events, file, fixture, record, regrade_events,
     row,
 };
 
@@ -20,7 +20,7 @@ use super::support::{
 fn an_exportability_correction_alone_regrades_the_facts_and_making_the_source_public_makes_its_locally_filed_facts_public() {
     let f = fixture();
     // An accepted fact needs a canonical source (S-1).
-    f.estate.mutate(&f.source.id, MutationKind::CorrectTrust(Trust::Canonical), None).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectTrust(Trust::Canonical), None, MUTATE_NOW).unwrap();
     let canonical = row(&f.storage, "drawers", &f.source.id);
     let accepted = "00000000-0000-4000-8000-00000000f00b";
     let mut fact = KGFact::new(accepted.into(), "s".into(), "p".into(), "o".into(), f.source.id.clone(), NOW);
@@ -34,7 +34,7 @@ fn an_exportability_correction_alone_regrades_the_facts_and_making_the_source_pu
     // with one event (LOCUSKIT_SPEC § FACT_SOURCE_REGRADE, Floor); the accepted
     // fact stays as it is (LOCUSKIT_SPEC § FACT_SOURCE_REGRADE, Scope, Accepted
     // facts), and retired facts are not re-graded.
-    f.estate.mutate(&f.source.id, MutationKind::CorrectExportability(AdjectiveExportability::Public), None).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectExportability(AdjectiveExportability::Public), None, MUTATE_NOW).unwrap();
     let source = row(&f.storage, "drawers", &f.source.id);
     assert!(locus_kit::fact_source_regrade::is_public(bits(&source, "adjectiveBitmap")), "the source is public");
     for id in REGRADED {
@@ -51,7 +51,7 @@ fn an_exportability_correction_alone_regrades_the_facts_and_making_the_source_pu
     // again: the exportability-only tightening reaches it with one event.
     file(&f, OPEN, bits(&source, "adjectiveBitmap") & !63, 0);
     let open_before = row(&f.storage, "kg_facts", OPEN);
-    f.estate.mutate(&f.source.id, MutationKind::CorrectExportability(AdjectiveExportability::Private), None).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectExportability(AdjectiveExportability::Private), None, MUTATE_NOW).unwrap();
     let private_source = row(&f.storage, "drawers", &f.source.id);
     let open = row(&f.storage, "kg_facts", OPEN);
     assert_eq!(bits(&open, "adjectiveBitmap") & ACCESS, bits(&private_source, "adjectiveBitmap") & ACCESS, "the access fields follow the source");
@@ -72,7 +72,7 @@ fn an_exportability_correction_alone_regrades_the_facts_and_making_the_source_pu
     // The same correction again writes nothing: no drawer row or event, no fact row or event.
     let drawer_events = events(&f, &f.source.id).len();
     let fact_events = events(&f, OPEN).len();
-    f.estate.mutate(&f.source.id, MutationKind::CorrectExportability(AdjectiveExportability::Private), None).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectExportability(AdjectiveExportability::Private), None, MUTATE_NOW).unwrap();
     assert_eq!(events(&f, &f.source.id).len(), drawer_events, "no drawer event");
     assert_eq!(row(&f.storage, "drawers", &f.source.id), private_source, "no drawer write");
     assert_eq!(events(&f, OPEN).len(), fact_events, "no fact event");

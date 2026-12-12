@@ -2,9 +2,23 @@ import FactExtractionKitProviders
 import Foundation
 
 /// One shipped judge package named by the validation inputs:
-/// `MOOT_JUDGE_SHIP_DIR` (the folder holding the package folders) and
-/// `MOOT_JUDGE_TEST_SET` (the test.jsonl file).
+/// `MOOT_JUDGE_SHIP_DIR` (the folder holding the package folders),
+/// `MOOT_JUDGE_TEST_SET` (the test.jsonl file) and `MOOT_JUDGE_PACKAGES`
+/// (which package folders to check, read by `names`).
 struct ShippedJudgePackage {
+    /// The package folder names the tests run over: `MOOT_JUDGE_PACKAGES`,
+    /// comma-separated, each name trimmed and empty entries dropped. When that
+    /// leaves no name (unset or empty), it is the int4 pair. The fp16 judges
+    /// live in a ship folder of their own, so a run names them here together
+    /// with that folder as `MOOT_JUDGE_SHIP_DIR`.
+    static let names: [String] = {
+        let listed = ProcessInfo.processInfo.environment["MOOT_JUDGE_PACKAGES", default: ""]
+            .split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        return listed.isEmpty ? ["J-v23-int4-coreai", "J-v30-int4-coreai"] : listed
+    }()
+
     /// The package's folder: the ship folder joined with its name.
     let directory: URL
     /// The test set file `MOOT_JUDGE_TEST_SET` names.

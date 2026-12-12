@@ -29,7 +29,7 @@ struct InboundEraseGuardTests {
         let url = TestScratch.directory
             .appendingPathComponent("locuskit-inbound-erase-\(UUID().uuidString).sqlite")
         let raw = TestStorage.sqlite(url)
-        return Fixture(url: url, raw: raw, store: try await DrawerStore(storage: raw),
+        return Fixture(url: url, raw: raw, store: try await DrawerStore(storage: raw, now: TestInstant.now),
                        seam: InboundSyncStorage(wrapping: raw))
     }
 
@@ -50,7 +50,7 @@ struct InboundEraseGuardTests {
     /// leaving only the trail; `bitOnly` is a bare row with bit 31 set, a synced
     /// row with no local accept.
     private func seed(_ f: Fixture, _ mark: Mark?) async throws {
-        try await f.store.addDrawer(drawer())
+        try await f.store.addDrawer(drawer(), now: TestInstant.now)
         switch mark {
         case .auditAndBit?, .auditOnly?:
             try await f.store.mutateState(drawerId: Self.id, to: .accepted, via: .promote, changedBy: "test",

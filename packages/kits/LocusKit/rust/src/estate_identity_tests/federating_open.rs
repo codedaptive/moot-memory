@@ -5,7 +5,8 @@ use crate::estate_identity_key_store::{EstateIdentityKeyStore, FileEstateIdentit
 use crate::estate_types::{EstateError, IdentityKeyUnavailableReason};
 use crate::test_scratch::ScratchDir;
 use ed25519_dalek::SigningKey;
-use rand_core::OsRng;
+use getrandom::SysRng;
+use rand_core::UnwrapErr;
 use uuid::Uuid;
 
 /// A federating open of an estate whose manifest has no public key adopts the
@@ -16,7 +17,7 @@ fn first_federating_open_adopts_existing_stored_key() {
     let scratch = ScratchDir::new("identity-adopt");
     let folder = scratch.path().join("identity");
     let id = Uuid::new_v4();
-    let stored = SigningKey::generate(&mut OsRng);
+    let stored = SigningKey::generate(&mut UnwrapErr(SysRng));
     FileEstateIdentityKeyStore::new(folder.clone())
         .store_private_key(&stored, id)
         .expect("pre-store the key");
@@ -62,7 +63,7 @@ fn signing_refuses_key_from_another_estate() {
 
     // Replace estate A's stored key with another estate's key.
     let file = FileEstateIdentityKeyStore::new(folder.clone());
-    let other = SigningKey::generate(&mut OsRng);
+    let other = SigningKey::generate(&mut UnwrapErr(SysRng));
     file.delete_private_key(id).expect("delete A's key");
     file.store_private_key(&other, id).expect("store B's key for A");
 

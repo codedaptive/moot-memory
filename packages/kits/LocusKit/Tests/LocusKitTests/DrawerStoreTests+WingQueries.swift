@@ -15,7 +15,7 @@ extension DrawerStoreTests {
         let url = makeTempURL()
         let storage = TestStorage.sqlite(url)
         // DrawerStore.init opens the full LocusKit schema (nodes table included).
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: TestInstant.now)
         let nodeStore = NodeStore(storage: storage)
         let root = try await nodeStore.createRoot(displayName: "Estate", now: t(0))
         let wingA = try await nodeStore.createNode(displayName: "wing-a", parentId: root.id, now: t(1))
@@ -36,9 +36,9 @@ extension DrawerStoreTests {
             id: TestStorage.tid("c"), content: "content-c",
             parentNodeId: roomUnderB.id.uuidString,
             addedBy: "bilby", filedAt: t(3), embeddingModelID: "minilm-v6")
-        try await store.addDrawer(dA)
-        try await store.addDrawer(dB)
-        try await store.addDrawer(dC)
+        try await store.addDrawer(dA, now: TestInstant.now)
+        try await store.addDrawer(dB, now: TestInstant.now)
+        try await store.addDrawer(dC, now: TestInstant.now)
 
         // drawers in wing-a should be dB then dA: event time defaults to filedAt, t(1) then t(2).
         let result = try await store.drawersIn(wing: "wing-a")
@@ -51,7 +51,7 @@ extension DrawerStoreTests {
         // node under the named wing, then queries drawers by parent_node_id.
         let url = makeTempURL()
         let storage = TestStorage.sqlite(url)
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: TestInstant.now)
         let nodeStore = NodeStore(storage: storage)
         let root = try await nodeStore.createRoot(displayName: "Estate", now: t(0))
         let wingNode = try await nodeStore.createNode(displayName: "w", parentId: root.id, now: t(1))
@@ -70,9 +70,9 @@ extension DrawerStoreTests {
             id: TestStorage.tid("c"), content: "content-c",
             parentNodeId: roomR1.id.uuidString,
             addedBy: "bilby", filedAt: t(3), embeddingModelID: "minilm-v6")
-        try await store.addDrawer(dA)
-        try await store.addDrawer(dB)
-        try await store.addDrawer(dC)
+        try await store.addDrawer(dA, now: TestInstant.now)
+        try await store.addDrawer(dB, now: TestInstant.now)
+        try await store.addDrawer(dC, now: TestInstant.now)
 
         // Only drawers in wing "w" / room "r1": dA and dC.
         let result = try await store.drawersIn(wing: "w", room: "r1")
@@ -86,7 +86,7 @@ extension DrawerStoreTests {
         // drawer parented to a chest still resolves to (wing, room).
         let url = makeTempURL()
         let storage = TestStorage.sqlite(url)
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: TestInstant.now)
         let nodeStore = NodeStore(storage: storage)
         let root = try await nodeStore.createRoot(displayName: "Estate", now: t(0))
         let wingNode = try await nodeStore.createNode(displayName: "w", parentId: root.id, now: t(1))
@@ -97,13 +97,13 @@ extension DrawerStoreTests {
 
         try await store.addDrawer(Drawer(
             id: TestStorage.tid("a"), content: "content-a", parentNodeId: roomR1.id.uuidString,
-            addedBy: "bilby", filedAt: t(1), embeddingModelID: "minilm-v6"))
+            addedBy: "bilby", filedAt: t(1), embeddingModelID: "minilm-v6"), now: TestInstant.now)
         try await store.addDrawer(Drawer(
             id: TestStorage.tid("b"), content: "content-b", parentNodeId: chest.id.uuidString,
-            addedBy: "bilby", filedAt: t(2), embeddingModelID: "minilm-v6"))
+            addedBy: "bilby", filedAt: t(2), embeddingModelID: "minilm-v6"), now: TestInstant.now)
         try await store.addDrawer(Drawer(
             id: TestStorage.tid("c"), content: "content-c", parentNodeId: roomR2.id.uuidString,
-            addedBy: "bilby", filedAt: t(3), embeddingModelID: "minilm-v6"))
+            addedBy: "bilby", filedAt: t(3), embeddingModelID: "minilm-v6"), now: TestInstant.now)
 
         let result = try await store.drawersIn(wing: "w", room: "r1")
         #expect(result.map(\.id) == [TestStorage.tid("a"), TestStorage.tid("b")],
@@ -119,9 +119,9 @@ extension DrawerStoreTests {
     @Test("drawersBySource(file:) returns only matching source")
     func drawersBySource() async throws {
         let (store, url) = try await makeStore()
-        try await store.addDrawer(sampleDrawer(id: TestStorage.tid("a"), sourceFile: "/x.md", chunkIndex: 0))
-        try await store.addDrawer(sampleDrawer(id: TestStorage.tid("b"), sourceFile: "/x.md", chunkIndex: 1))
-        try await store.addDrawer(sampleDrawer(id: TestStorage.tid("c"), sourceFile: "/y.md", chunkIndex: 0))
+        try await store.addDrawer(sampleDrawer(id: TestStorage.tid("a"), sourceFile: "/x.md", chunkIndex: 0), now: TestInstant.now)
+        try await store.addDrawer(sampleDrawer(id: TestStorage.tid("b"), sourceFile: "/x.md", chunkIndex: 1), now: TestInstant.now)
+        try await store.addDrawer(sampleDrawer(id: TestStorage.tid("c"), sourceFile: "/y.md", chunkIndex: 0), now: TestInstant.now)
         let result = try await store.drawersBySource(file: "/x.md")
         #expect(result.map(\.id) == [TestStorage.tid("a"), TestStorage.tid("b")])
     }
@@ -129,9 +129,9 @@ extension DrawerStoreTests {
     @Test("allDrawers returns full corpus in event-time order (event time defaults to filedAt)")
     func allDrawersReturned() async throws {
         let (store, url) = try await makeStore()
-        try await store.addDrawer(sampleDrawer(id: TestStorage.tid("a"), filedAt: t(3)))
-        try await store.addDrawer(sampleDrawer(id: TestStorage.tid("b"), filedAt: t(1)))
-        try await store.addDrawer(sampleDrawer(id: TestStorage.tid("c"), filedAt: t(2)))
+        try await store.addDrawer(sampleDrawer(id: TestStorage.tid("a"), filedAt: t(3)), now: TestInstant.now)
+        try await store.addDrawer(sampleDrawer(id: TestStorage.tid("b"), filedAt: t(1)), now: TestInstant.now)
+        try await store.addDrawer(sampleDrawer(id: TestStorage.tid("c"), filedAt: t(2)), now: TestInstant.now)
         let result = try await store.allDrawers()
         #expect(result.map(\.id) == [TestStorage.tid("b"), TestStorage.tid("c"), TestStorage.tid("a")])
     }

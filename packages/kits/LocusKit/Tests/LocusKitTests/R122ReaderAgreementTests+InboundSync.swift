@@ -38,7 +38,7 @@ extension R122ReaderAgreementTests {
         // The sender: a filed fact at the raw under test; its stored row is the
         // record a peer sends.
         let senderStorage = TestStorage.sqlite(TestStorage.tempURL())
-        let sender = try await DrawerStore(storage: senderStorage)
+        let sender = try await DrawerStore(storage: senderStorage, now: filedAt)
         let id = "r122-l5-synced-\(raw)"
         try await fileFact(sender, storage: senderStorage, id: id, raw: raw)
         var record = try #require(try await senderStorage.rowStore.query(
@@ -60,7 +60,7 @@ extension R122ReaderAgreementTests {
         // Each send carries its own id, so each lands as a new row on one
         // receiver, as it would on a fresh one.
         let receiverStorage = TestStorage.sqlite(TestStorage.tempURL())
-        _ = try await DrawerStore(storage: receiverStorage)
+        _ = try await DrawerStore(storage: receiverStorage, now: filedAt)
         let seam = SensitivityFilteredStorage(wrapping: receiverStorage)
         for path in ["insertSync", "upsertSync"] {
             for incoming in [sentBits & ~flag, sentBits | flag] {

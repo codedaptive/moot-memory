@@ -113,6 +113,7 @@ extension FactFinderPackage {
                         let member = try GliclassMemberManifest(directory: url, runtime: runtime)
                         guard member.labels == raw.labels, member.maxLabels == raw.labels.count
                         else { throw FactExtractionError.invalidRequest("invalid GLiClass finder member") }
+                        try Self.checkGliclassBoundaries(member: url, labelTexts: raw.label_texts)
                         seeds.append(Seed(name: subdirectory, directory: url, gliclass: member, arctic: nil))
                     case .arctic:
                         let member = try ArcticMemberManifest(directory: url)

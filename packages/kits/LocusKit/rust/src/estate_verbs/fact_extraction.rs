@@ -4,15 +4,18 @@ use crate::estate::Estate;
 
 impl Estate {
     /// Set bit 28 (`FACTS_EXTRACTED`) after one extraction attempt has
-    /// completed successfully, including the valid zero-fact outcome.
-    pub fn set_facts_extracted(&self, drawer_id: &str) -> Result<usize, LocusKitError> {
-        self.store.set_facts_extracted(drawer_id)
+    /// completed successfully, including the valid zero-fact outcome. `now`
+    /// (epoch milliseconds) is passed to the store's source transaction.
+    pub fn set_facts_extracted(&self, drawer_id: &str, now: i64) -> Result<usize, LocusKitError> {
+        self.store.set_facts_extracted_at(drawer_id, now)
     }
 
+    /// Compare-and-set settlement of bit 28 at the caller's instant `now`:
+    /// `DrawerStore::set_facts_extracted_if_content_matches` for this estate.
     pub fn set_facts_extracted_if_content_matches(
-        &self, drawer_id: &str, expected_content: &str
+        &self, drawer_id: &str, expected_content: &str, now: i64
     ) -> Result<usize, LocusKitError> {
-        self.store.set_facts_extracted_if_content_matches(drawer_id, expected_content)
+        self.store.set_facts_extracted_if_content_matches(drawer_id, expected_content, now)
     }
 
     pub fn publish_extracted_facts(&self, source_id: &str, expected_content: &str,
@@ -60,17 +63,20 @@ impl Estate {
         self.store.count_fact_extraction_debt()
     }
 
-    /// Settle one source as rejected by the active recipe (bits 28 and 29).
-    pub fn mark_fact_extraction_rejected(&self, source_id: &str, expected_content: &str,
-        recipe_id: &str) -> Result<Option<usize>, LocusKitError> {
-        self.store.mark_fact_extraction_rejected(source_id, expected_content, recipe_id)
+    /// Settle one source as rejected by the active recipe (bits 28 and 29) at
+    /// the caller's instant `now` (epoch milliseconds), passed to the store's
+    /// source transaction.
+    pub fn mark_fact_extraction_rejected_at(&self, source_id: &str, expected_content: &str,
+        recipe_id: &str, now: i64) -> Result<Option<usize>, LocusKitError> {
+        self.store.mark_fact_extraction_rejected(source_id, expected_content, recipe_id, now)
     }
 
     /// Settle one source from a peer result this device accepted (bit 28
-    /// alone, recipe-guarded).
-    pub fn mark_fact_extraction_settled(&self, source_id: &str, expected_content: &str,
-        recipe_id: &str) -> Result<Option<usize>, LocusKitError> {
-        self.store.mark_fact_extraction_settled(source_id, expected_content, recipe_id)
+    /// alone, recipe-guarded) at the caller's instant `now` (epoch
+    /// milliseconds), passed to the store's source transaction.
+    pub fn mark_fact_extraction_settled_at(&self, source_id: &str, expected_content: &str,
+        recipe_id: &str, now: i64) -> Result<Option<usize>, LocusKitError> {
+        self.store.mark_fact_extraction_settled(source_id, expected_content, recipe_id, now)
     }
 
     /// Fact-extraction sources the active recipe rejected (bit 29 set).

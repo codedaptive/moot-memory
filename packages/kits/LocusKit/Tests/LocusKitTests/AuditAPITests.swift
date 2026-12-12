@@ -27,7 +27,8 @@ struct AuditAPITests {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let path = dir.appendingPathComponent("estate.sqlite3")
         let estate = try await Estate.create(storage: TestStorage.sqlite(path),
-            owner: OwnerCredentials(ownerIdentifier: "test-owner")
+            owner: OwnerCredentials(ownerIdentifier: "test-owner"),
+            now: TestInstant.now
         )
         return (estate, path)
     }
@@ -58,7 +59,7 @@ struct AuditAPITests {
     func auditTrail_afterWithdraw_genesisPlusRetract() async throws {
         let (estate, _) = try await makeEstate()
         let drawer = try await estate.capture(sampleFrame(), now: Date(timeIntervalSince1970: 1_700_000_000))
-        try await estate.withdraw(rowID: drawer.id, reason: "test withdraw")
+        try await estate.withdraw(rowID: drawer.id, reason: "test withdraw", now: TestInstant.now)
         let events = try await estate.auditTrail(rowID: drawer.id)
         #expect(events.count == 2)
         guard events.count == 2 else { return }
@@ -72,7 +73,7 @@ struct AuditAPITests {
     func auditTrail_capturePlusWithdraw_orderedAscending() async throws {
         let (estate, _) = try await makeEstate()
         let drawer = try await estate.capture(sampleFrame(), now: Date(timeIntervalSince1970: 1_700_000_000))
-        try await estate.withdraw(rowID: drawer.id, reason: "first")
+        try await estate.withdraw(rowID: drawer.id, reason: "first", now: TestInstant.now)
         let events = try await estate.auditTrail(rowID: drawer.id)
         // Capture (genesis) then withdraw, in HLC order. This test does not
         // use _setAdjective, which writes its own audit row.
@@ -112,7 +113,7 @@ struct AuditAPITests {
         // this reconstruction possible at all.
         let before = try await estate.auditTrail(rowID: drawer.id)
         guard let capHLC = before.first?.hlc else { return }
-        try await estate.withdraw(rowID: drawer.id, reason: "after genesis")
+        try await estate.withdraw(rowID: drawer.id, reason: "after genesis", now: TestInstant.now)
         let state = try await estate.bitmapState(rowID: drawer.id, asOf: capHLC)
         // State occupies the low 6 bits (mask 0x3F). Active = 0.
         #expect(state.adjectiveBitmap & 0x3F == 0)
@@ -159,7 +160,7 @@ struct AuditAPITests {
     func mutate_atomic_projectionRowUpdateAndAuditEvent_bothPresent() async throws {
         let (estate, _) = try await makeEstate()
         let drawer = try await estate.capture(sampleFrame(), now: Date(timeIntervalSince1970: 1_700_000_000))
-        try await estate.withdraw(rowID: drawer.id, reason: "atomicity test")
+        try await estate.withdraw(rowID: drawer.id, reason: "atomicity test", now: TestInstant.now)
 
         // The updated projection row (Withdrawn state) and the new audit
         // event (verb=retract) must both be present — they land in one

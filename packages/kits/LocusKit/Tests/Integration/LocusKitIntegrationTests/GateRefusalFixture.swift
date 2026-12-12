@@ -19,7 +19,7 @@ enum GateRefusalFixture {
 
     static func fixture() async throws -> (DrawerStore, SQLiteStorage) {
         let storage = try TestStorage.sqliteThrowing(TestStorage.tempURL())
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: now)
         let recipes = FactExtractorModelStore(storage: storage)
         for version in ["r1", "r2"] {
             try await recipes.upsert(FactExtractorModelRow(
@@ -30,7 +30,7 @@ enum GateRefusalFixture {
         _ = try await recipes.activate(recipeID: "r1")
         try await store.addDrawer(Drawer(id: sourceID, content: content,
             parentNodeId: "00000000-0000-4000-8000-000000000001", addedBy: "test", filedAt: now,
-            embeddingModelID: "test-v1", udcCode: "001"))
+            embeddingModelID: "test-v1", udcCode: "001"), now: now)
         let filed = try await store.publishExtractedFacts(
             sourceID: sourceID, expectedContent: content, recipeID: "r1",
             facts: [fact("fact-old", version: "r1")], now: now)

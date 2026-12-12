@@ -15,7 +15,7 @@ extension DrawerStoreTests {
         // SELECT, not a post-load strip.
         let (store, url) = try await makeStore()
         let a = sampleDrawer(id: "a")
-        try await store.addDrawer(a)
+        try await store.addDrawer(a, now: TestInstant.now)
 
         let structured = try await store.getDrawers(
             ids: [a.id], hydrationLevel: .structured)
@@ -36,7 +36,7 @@ extension DrawerStoreTests {
         // present, every column intact.
         let (store, url) = try await makeStore()
         let a = sampleDrawer(id: "a")
-        try await store.addDrawer(a)
+        try await store.addDrawer(a, now: TestInstant.now)
 
         let full = try await store.getDrawers(ids: [a.id], hydrationLevel: .full)
         #expect(full.first?.content == a.content)

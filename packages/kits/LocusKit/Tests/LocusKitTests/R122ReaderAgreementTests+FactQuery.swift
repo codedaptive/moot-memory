@@ -15,7 +15,7 @@ extension R122ReaderAgreementTests {
     func queryReadsTheFactsOwnState(_ raw: Int64) async throws {
         let storage = TestStorage.sqlite(TestStorage.tempURL())
         let estate = try await Estate.create(storage: storage,
-                                             owner: OwnerCredentials(ownerIdentifier: "r122-l2-owner"))
+                                             owner: OwnerCredentials(ownerIdentifier: "r122-l2-owner"), now: filedAt)
         try await storage.open(schema: FactCanonicalValueStore.schemaDeclaration)
         let text = "R-122 fact state raw \(raw) is recorded."
         let source = try await captureActive(estate, content: text)
@@ -35,7 +35,7 @@ extension R122ReaderAgreementTests {
     func queryReadsTheSourcesState(_ raw: Int64) async throws {
         let storage = TestStorage.sqlite(TestStorage.tempURL())
         let estate = try await Estate.create(storage: storage,
-                                             owner: OwnerCredentials(ownerIdentifier: "r122-l2s-owner"))
+                                             owner: OwnerCredentials(ownerIdentifier: "r122-l2s-owner"), now: filedAt)
         try await storage.open(schema: FactCanonicalValueStore.schemaDeclaration)
         let text = "R-122 source state raw \(raw) is recorded."
         let source = try await captureActive(estate, content: text)

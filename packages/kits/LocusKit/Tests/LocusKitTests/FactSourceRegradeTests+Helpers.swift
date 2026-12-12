@@ -70,7 +70,7 @@ extension FactSourceRegradeTests {
     }
 
     /// The instant of the fixture source's last audit event. The store stamps
-    /// its events at the wall clock, after the fixture's filing time, so a fact
+    /// its events at the estate clock, seeded after the fixture's filing time, so a fact
     /// filed after this is filed after the whole trail.
     func trailEnd(_ f: Fixture) async throws -> Date {
         let last = try #require(try await events(f.estate, f.source.id).map(\.hlc.physicalTime).max())
@@ -118,15 +118,18 @@ extension FactSourceRegradeTests {
         guard path == "local" else { return try await deliverSource(f, adjective: adjective) }
         if (held >> 6) & 63 != (adjective >> 6) & 63 {
             try await f.estate.mutate(rowID: f.source.id,
-                kind: .correctSensitivity(try #require(AdjectiveSensitivity(rawValue: Int((adjective >> 6) & 63)))))
+                kind: .correctSensitivity(try #require(AdjectiveSensitivity(rawValue: Int((adjective >> 6) & 63)))),
+                now: filedAt)
         }
         if (held >> 12) & 63 != (adjective >> 12) & 63 {
             try await f.estate.mutate(rowID: f.source.id,
-                kind: .correctExportability(try #require(AdjectiveExportability(rawValue: Int((adjective >> 12) & 63)))))
+                kind: .correctExportability(try #require(AdjectiveExportability(rawValue: Int((adjective >> 12) & 63)))),
+                now: filedAt)
         }
         if (held >> 18) & 63 != (adjective >> 18) & 63 {
             try await f.estate.mutate(rowID: f.source.id,
-                kind: .correctTrust(try #require(Trust(rawValue: Int((adjective >> 18) & 63)))))
+                kind: .correctTrust(try #require(Trust(rawValue: Int((adjective >> 18) & 63)))),
+                now: filedAt)
         }
     }
 }

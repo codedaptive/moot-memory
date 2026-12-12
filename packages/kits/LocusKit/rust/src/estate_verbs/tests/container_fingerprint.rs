@@ -2,6 +2,10 @@ use super::support::*;
 
 // --- capture container-fingerprint maintenance ---
 
+/// The instant (epoch ms) of the span-index write: later than the fixture's
+/// 1.7e12 store and capture instants.
+const SPAN_NOW: i64 = 1_800_000_000_000;
+
 #[test]
 fn frozen_open_uses_current_private_fingerprints_without_persisting() {
     let live = make_estate();
@@ -10,7 +14,7 @@ fn frozen_open_uses_current_private_fingerprints_without_persisting() {
     let names = live.store.resolve_node_names(&[drawer.parent_node_id.clone()]).unwrap();
     let (wing, _) = names.get(&drawer.parent_node_id).unwrap();
     let wing_before = live.store.get_container_fingerprint(wing, "").unwrap();
-    live.store.set_span_indexed(&drawer.id).unwrap();
+    live.store.set_span_indexed_at(&drawer.id, SPAN_NOW).unwrap();
     assert_eq!(live.store.room_level_fingerprints().unwrap(), before);
     let manifest_before = live.store.read_manifest().unwrap();
     let frozen = Estate::open_with_policy(

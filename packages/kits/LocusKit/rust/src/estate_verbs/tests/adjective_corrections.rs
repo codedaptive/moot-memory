@@ -13,10 +13,11 @@ fn mutate_correct_sensitivity_updates_bits_6_to_11() {
     assert_eq!(initial_sens, AdjectiveSensitivity::Normal);
 
     estate
-        .mutate(
+        .mutate_at(
             &drawer.id,
             MutationKind::CorrectSensitivity(AdjectiveSensitivity::Elevated),
             None,
+            MUTATE_NOW,
         )
         .unwrap();
 
@@ -41,7 +42,7 @@ fn mutate_correct_trust_updates_bits_18_to_23() {
     assert_eq!(initial_trust, Trust::Verbatim);
 
     estate
-        .mutate(&drawer.id, MutationKind::CorrectTrust(Trust::Derived), None)
+        .mutate_at(&drawer.id, MutationKind::CorrectTrust(Trust::Derived), None, MUTATE_NOW)
         .unwrap();
 
     let after = estate.store.get_drawer(&drawer.id).unwrap().unwrap();
@@ -61,14 +62,15 @@ fn mutate_correct_sensitivity_and_trust_are_independent() {
     let drawer = basic_capture(&estate, "independence target", "r");
 
     estate
-        .mutate(
+        .mutate_at(
             &drawer.id,
             MutationKind::CorrectSensitivity(AdjectiveSensitivity::Restricted),
             None,
+            MUTATE_NOW,
         )
         .unwrap();
     estate
-        .mutate(&drawer.id, MutationKind::CorrectTrust(Trust::Imported), None)
+        .mutate_at(&drawer.id, MutationKind::CorrectTrust(Trust::Imported), None, MUTATE_NOW)
         .unwrap();
 
     let after = estate.store.get_drawer(&drawer.id).unwrap().unwrap();
@@ -96,10 +98,11 @@ fn mutate_correct_exportability_public_updates_bits_12_to_17() {
     assert_eq!(initial_exp, AdjectiveExportability::Private);
 
     estate
-        .mutate(
+        .mutate_at(
             &drawer.id,
             MutationKind::CorrectExportability(AdjectiveExportability::Public),
             None,
+            MUTATE_NOW,
         )
         .unwrap();
 
@@ -121,10 +124,11 @@ fn mutate_correct_exportability_private_lowers_from_public() {
 
     // Raise to Public first.
     estate
-        .mutate(
+        .mutate_at(
             &drawer.id,
             MutationKind::CorrectExportability(AdjectiveExportability::Public),
             None,
+            MUTATE_NOW,
         )
         .unwrap();
     let raised = estate.store.get_drawer(&drawer.id).unwrap().unwrap();
@@ -135,10 +139,11 @@ fn mutate_correct_exportability_private_lowers_from_public() {
 
     // Lower back to Private.
     estate
-        .mutate(
+        .mutate_at(
             &drawer.id,
             MutationKind::CorrectExportability(AdjectiveExportability::Private),
             None,
+            MUTATE_NOW,
         )
         .unwrap();
 
@@ -158,22 +163,24 @@ fn mutate_correct_exportability_does_not_disturb_sensitivity_or_trust() {
 
     // Stage non-default values on the other two adjective axes.
     estate
-        .mutate(
+        .mutate_at(
             &drawer.id,
             MutationKind::CorrectSensitivity(AdjectiveSensitivity::Restricted),
             None,
+            MUTATE_NOW,
         )
         .unwrap();
     estate
-        .mutate(&drawer.id, MutationKind::CorrectTrust(Trust::Canonical), None)
+        .mutate_at(&drawer.id, MutationKind::CorrectTrust(Trust::Canonical), None, MUTATE_NOW)
         .unwrap();
 
     // Mutate exportability — the other axes must survive unchanged.
     estate
-        .mutate(
+        .mutate_at(
             &drawer.id,
             MutationKind::CorrectExportability(AdjectiveExportability::Public),
             None,
+            MUTATE_NOW,
         )
         .unwrap();
 
@@ -202,10 +209,11 @@ fn mutate_correct_exportability_writes_audit_row() {
     let before = estate.store.audit_events_for_row(&drawer.id).unwrap().len();
 
     estate
-        .mutate(
+        .mutate_at(
             &drawer.id,
             MutationKind::CorrectExportability(AdjectiveExportability::Public),
             None,
+            MUTATE_NOW,
         )
         .unwrap();
 

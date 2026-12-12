@@ -10,7 +10,7 @@ fn mutate_confirm_transitions_confirmation_to_user_confirmed() {
     assert_eq!(drawer.confirmation(), Confirmation::Unconfirmed);
 
     estate
-        .mutate(&drawer.id, MutationKind::Confirm, None)
+        .mutate_at(&drawer.id, MutationKind::Confirm, None, MUTATE_NOW)
         .unwrap();
 
     // Re-read: the confirmation axis is now UserConfirmed and every
@@ -31,7 +31,7 @@ fn mutate_confirm_transitions_confirmation_to_user_confirmed() {
 fn mutate_confirm_missing_row_returns_not_found() {
     let estate = make_estate();
     let err = estate
-        .mutate("no-such-id", MutationKind::Confirm, None)
+        .mutate_at("no-such-id", MutationKind::Confirm, None, MUTATE_NOW)
         .unwrap_err();
     assert!(matches!(err, LocusKitError::DrawerNotFound { .. }));
 }
@@ -43,7 +43,7 @@ fn mutate_reject_from_active_throws_gate_violation() {
     let estate = make_estate();
     let drawer = basic_capture(&estate, "x", "r");
     let err = estate
-        .mutate(&drawer.id, MutationKind::Reject, None)
+        .mutate_at(&drawer.id, MutationKind::Reject, None, MUTATE_NOW)
         .unwrap_err();
     assert!(matches!(err, LocusKitError::InvalidContent(_)));
 }
@@ -56,7 +56,7 @@ fn mutate_reject_from_contested_becomes_rejected() {
     let drawer = basic_capture(&estate, "contested-reject target", "study");
     // Move to Contested first.
     estate
-        .mutate(&drawer.id, MutationKind::Contest, None)
+        .mutate_at(&drawer.id, MutationKind::Contest, None, MUTATE_NOW)
         .unwrap();
     let mid = estate.store.get_drawer(&drawer.id).unwrap().unwrap();
     assert_eq!(
@@ -66,7 +66,7 @@ fn mutate_reject_from_contested_becomes_rejected() {
     );
     // Now reject from Contested — must land Rejected.
     estate
-        .mutate(&drawer.id, MutationKind::Reject, None)
+        .mutate_at(&drawer.id, MutationKind::Reject, None, MUTATE_NOW)
         .unwrap();
     let after = estate.store.get_drawer(&drawer.id).unwrap().unwrap();
     assert_eq!(
@@ -86,10 +86,10 @@ fn mutate_reject_from_accepted_throws_gate_violation() {
     let drawer = basic_capture(&estate, "accepted-reject target", "study");
     // Lift trust to Canonical so the Accept guard passes.
     estate
-        .mutate(&drawer.id, MutationKind::CorrectTrust(Trust::Canonical), None)
+        .mutate_at(&drawer.id, MutationKind::CorrectTrust(Trust::Canonical), None, MUTATE_NOW)
         .unwrap();
     estate
-        .mutate(&drawer.id, MutationKind::Accept, None)
+        .mutate_at(&drawer.id, MutationKind::Accept, None, MUTATE_NOW)
         .unwrap();
     let accepted = estate.store.get_drawer(&drawer.id).unwrap().unwrap();
     assert_eq!(
@@ -98,7 +98,7 @@ fn mutate_reject_from_accepted_throws_gate_violation() {
     );
     // Now try to reject — must fail.
     let err = estate
-        .mutate(&drawer.id, MutationKind::Reject, None)
+        .mutate_at(&drawer.id, MutationKind::Reject, None, MUTATE_NOW)
         .unwrap_err();
     assert!(
         matches!(err, LocusKitError::InvalidContent(_)),
@@ -114,18 +114,18 @@ fn an_accepted_drawer_leaves_accepted_along_its_edges_with_one_audit_row_each() 
     for verb in ["contest", "supersede", "withdraw"] {
         let estate = make_estate();
         let drawer = basic_capture(&estate, "accepted-edge target", "study");
-        estate.mutate(&drawer.id, MutationKind::CorrectTrust(Trust::Canonical), None).unwrap();
-        estate.mutate(&drawer.id, MutationKind::Accept, None).unwrap();
+        estate.mutate_at(&drawer.id, MutationKind::CorrectTrust(Trust::Canonical), None, MUTATE_NOW).unwrap();
+        estate.mutate_at(&drawer.id, MutationKind::Accept, None, MUTATE_NOW).unwrap();
         let accepted = estate.store.get_drawer(&drawer.id).unwrap().unwrap();
         assert_eq!(State::from_raw(bit_field::extract_field(accepted.adjective_bitmap, 0, 6)), State::Accepted);
         let before = estate.store.audit_events_for_row(&drawer.id).unwrap().len();
         let expected = match verb {
             "contest" => {
-                estate.mutate(&drawer.id, MutationKind::Contest, None).unwrap();
+                estate.mutate_at(&drawer.id, MutationKind::Contest, None, MUTATE_NOW).unwrap();
                 State::Contested
             }
             "supersede" => {
-                estate.mutate(&drawer.id, MutationKind::Supersede, None).unwrap();
+                estate.mutate_at(&drawer.id, MutationKind::Supersede, None, MUTATE_NOW).unwrap();
                 State::Superseded
             }
             _ => {

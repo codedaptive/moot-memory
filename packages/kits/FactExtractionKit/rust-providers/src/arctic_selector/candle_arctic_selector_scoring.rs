@@ -4,6 +4,8 @@ use candle_core::{IndexOp, Module, Tensor};
 use fact_extraction_kit::{FactExtractionError, FactTemplateFinding};
 use std::collections::BTreeMap;
 
+pub(crate) const SOURCE_SPLIT_REQUIRED: &str = "selector input requires source splitting";
+
 impl CandleArcticSelector {
     /// The span's list under this standalone package's manifest policy
     /// (`arctic_findings`, threshold 0.5 and no cap when it states none).
@@ -28,7 +30,7 @@ impl CandleArcticSelector {
             .encode(text, true)
             .map_err(|e| e.to_string())?;
         let length = graph_length(enc.len(), &self.sequence_lengths)
-            .ok_or("selector input requires source splitting")?;
+            .ok_or(SOURCE_SPLIT_REQUIRED)?;
         let (padded, mask) = padded_inputs(
             enc.get_ids(), length, self.tokenizer.token_to_id("[PAD]").ok_or("selector tokenizer missing [PAD]")?,
         );

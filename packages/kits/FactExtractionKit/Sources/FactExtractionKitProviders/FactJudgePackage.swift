@@ -40,8 +40,9 @@ import ModelRuntimeKit
 ///   `.aimodel`) holding at least one pinned file; any other role names a
 ///   pinned file;
 /// - `max_tokens` (model judges only) is the longest judge text the package's
-///   model takes, in 1...2047: the Core AI asset's fixed `input_ids` length
-///   (checked when the asset compiles), which the candle package states too,
+///   model takes, in 1...2047: the Core AI asset's fixed token-id length
+///   (`input_ids`; for `-v2`, the longest rung's `input_ids`, or `input_hi` and
+///   `input_lo` on an fp16 asset; checked when the asset compiles), which the candle package states too,
 ///   so both ports refuse the same texts (`BonsaiJudgeText.lengthRefusal`,
 ///   `CrossEncoderJudgeText.lengthRefusal`);
 /// - `files_sha256` names exactly the package's other regular files (paths

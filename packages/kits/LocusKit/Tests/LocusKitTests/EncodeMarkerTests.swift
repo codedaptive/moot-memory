@@ -31,7 +31,7 @@ struct EncodeMarkerTests {
 
     private func makeStore() async throws -> (DrawerStore, URL) {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
         return (store, url)
     }
 
@@ -52,7 +52,7 @@ struct EncodeMarkerTests {
     func encodeMarkerSealsEvent() async throws {
         let (store, url) = try await makeStore()
         let d = sampleDrawer()
-        try await store.addDrawer(d)
+        try await store.addDrawer(d, now: TestInstant.now)
         let rowID = try #require(UUID(uuidString: d.id))
         let before = try await store.auditEventsForRow(rowID).count
 
@@ -91,7 +91,7 @@ struct EncodeMarkerTests {
     func encodeMarkerEmptySessionRefused() async throws {
         let (store, url) = try await makeStore()
         let d = sampleDrawer(id: "m2")
-        try await store.addDrawer(d)
+        try await store.addDrawer(d, now: TestInstant.now)
         await #expect(throws: LocusKitError.self) {
             try await store.appendEncodeCompleteMarker(
                 drawerId: d.id, rowCount: 1, unitSessionID: "", at: t(1_700_000_300))

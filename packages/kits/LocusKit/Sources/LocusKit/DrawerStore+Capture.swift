@@ -44,7 +44,7 @@ extension DrawerStore {
     /// stale set bits are a harmless over-approximation (see
     /// ContainerFingerprintStore header). Tightening is done by
     /// `containerFP.rebuildAll` at estate open.
-    internal func addDrawer(_ d: Drawer, now: Date = Date()) async throws {
+    internal func addDrawer(_ d: Drawer, now: Date) async throws {
         _ = try await captureDrawer(CaptureInput(drawer: d), now: now)
     }
 

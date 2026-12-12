@@ -34,7 +34,7 @@ struct SummariesTests {
     func makeFixture() async throws -> TestFixture {
         let url = makeTempURL()
         let storage = TestStorage.sqlite(url)
-        let drawerStore = try await DrawerStore(storage: storage)
+        let drawerStore = try await DrawerStore(storage: storage, now: TestInstant.now)
         let nodeStore = NodeStore(storage: storage)
         return TestFixture(drawerStore: drawerStore, nodeStore: nodeStore, url: url)
     }

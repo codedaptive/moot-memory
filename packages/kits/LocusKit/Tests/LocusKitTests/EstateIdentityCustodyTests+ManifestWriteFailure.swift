@@ -20,7 +20,7 @@ extension EstateIdentityCustodyTests {
         let storage = makeStorage()
         let keyStore = InMemoryEstateIdentityKeyStore()
 
-        let created = try await Estate.create(storage: storage, owner: testOwner)
+        let created = try await Estate.create(storage: storage, owner: testOwner, now: TestInstant.now)
         let estateID = await created.estateUUID
 
         // Armed after create: only the identity step's public-key write is refused.
@@ -32,7 +32,8 @@ extension EstateIdentityCustodyTests {
                 storage: failingStorage,
                 owner: testOwner,
                 identityKeyStore: keyStore,
-                federate: true
+                federate: true,
+                now: TestInstant.now
             )
         }
         #expect(
@@ -49,7 +50,8 @@ extension EstateIdentityCustodyTests {
             storage: storage,
             owner: testOwner,
             identityKeyStore: keyStore,
-            federate: false
+            federate: false,
+            now: TestInstant.now
         )
         let manifestAfterFailure = try await unopened.manifest.ed25519PublicKey
         #expect(
@@ -66,7 +68,8 @@ extension EstateIdentityCustodyTests {
             storage: storage,
             owner: testOwner,
             identityKeyStore: keyStore,
-            federate: true
+            federate: true,
+            now: TestInstant.now
         )
         defer { Task { try? await reopened.close() } }
         let signing = try await reopened.signingKey()

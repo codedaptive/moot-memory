@@ -8,7 +8,7 @@ fn mutate_revive_from_active_refused_already_live() {
     let estate = make_estate();
     let drawer = basic_capture(&estate, "cluster-a target", "r");
     let err = estate
-        .mutate(&drawer.id, MutationKind::Revive, None)
+        .mutate_at(&drawer.id, MutationKind::Revive, None, MUTATE_NOW)
         .unwrap_err();
     match err {
         LocusKitError::DisciplineViolation { from, reason, .. } => {
@@ -27,7 +27,7 @@ fn mutate_revive_from_withdrawn_becomes_active() {
     assert_eq!(state_of(&estate, &drawer.id), State::Withdrawn);
     let before = estate.store.audit_events_for_row(&drawer.id).unwrap().len();
 
-    estate.mutate(&drawer.id, MutationKind::Revive, None).unwrap();
+    estate.mutate_at(&drawer.id, MutationKind::Revive, None, MUTATE_NOW).unwrap();
     assert_eq!(state_of(&estate, &drawer.id), State::Active);
     let after = estate.store.audit_events_for_row(&drawer.id).unwrap().len();
     assert_eq!(after, before + 1, "revive appends exactly one audit row");
@@ -44,7 +44,7 @@ fn mutate_revive_from_expired_becomes_active() {
         .unwrap();
     assert_eq!(state_of(&estate, &drawer.id), State::Expired);
 
-    estate.mutate(&drawer.id, MutationKind::Revive, None).unwrap();
+    estate.mutate_at(&drawer.id, MutationKind::Revive, None, MUTATE_NOW).unwrap();
     assert_eq!(state_of(&estate, &drawer.id), State::Active);
 }
 
@@ -58,7 +58,7 @@ fn mutate_revive_from_decayed_becomes_active() {
         .unwrap();
     assert_eq!(state_of(&estate, &drawer.id), State::Decayed);
 
-    estate.mutate(&drawer.id, MutationKind::Revive, None).unwrap();
+    estate.mutate_at(&drawer.id, MutationKind::Revive, None, MUTATE_NOW).unwrap();
     assert_eq!(state_of(&estate, &drawer.id), State::Active);
 }
 
@@ -72,7 +72,7 @@ fn mutate_revive_from_superseded_legal_when_successor_dead() {
     assert_eq!(state_of(&estate, &v1.id), State::Superseded);
     estate.withdraw(&v2.id, Some("test"), 1_700_000_003).unwrap();
 
-    estate.mutate(&v1.id, MutationKind::Revive, None).unwrap();
+    estate.mutate_at(&v1.id, MutationKind::Revive, None, MUTATE_NOW).unwrap();
     assert_eq!(
         state_of(&estate, &v1.id),
         State::Active,
@@ -91,7 +91,7 @@ fn mutate_revive_from_superseded_refused_with_living_successor() {
     assert_eq!(state_of(&estate, &v1.id), State::Superseded);
     assert_eq!(state_of(&estate, &v2.id), State::Active);
 
-    let err = estate.mutate(&v1.id, MutationKind::Revive, None).unwrap_err();
+    let err = estate.mutate_at(&v1.id, MutationKind::Revive, None, MUTATE_NOW).unwrap_err();
     match err {
         LocusKitError::DisciplineViolation { from, to, reason } => {
             assert_eq!(from, State::Superseded.raw_value());
@@ -112,7 +112,7 @@ fn mutate_revive_from_tombstoned_refused_unrecoverable() {
     estate.expunge(&drawer.id, "test", true, 0, true, crate::adjectives::AdjectiveSensitivity::Secret, false).unwrap();
     assert_eq!(state_of(&estate, &drawer.id), State::Tombstoned);
 
-    let err = estate.mutate(&drawer.id, MutationKind::Revive, None).unwrap_err();
+    let err = estate.mutate_at(&drawer.id, MutationKind::Revive, None, MUTATE_NOW).unwrap_err();
     match err {
         LocusKitError::DisciplineViolation { from, reason, .. } => {
             assert_eq!(from, State::Tombstoned.raw_value());

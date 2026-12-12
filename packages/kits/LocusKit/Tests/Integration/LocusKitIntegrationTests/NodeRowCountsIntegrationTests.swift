@@ -5,12 +5,13 @@ import Testing
 @Suite(.scratchDirectory)
 struct NodeRowCountsIntegrationTests {
     @Test func countsIncludeTombstonedNodeRows() async throws {
+        let now = Date(timeIntervalSince1970: 4_000_000_000)
         let estate = try await Estate.create(
             storage: TestStorage.sqliteThrowing(TestStorage.tempURL()),
-            owner: OwnerCredentials(ownerIdentifier: "node-count-owner")
+            owner: OwnerCredentials(ownerIdentifier: "node-count-owner"),
+            now: now
         )
         let nodeStore = await estate.nodeStore
-        let now = Date(timeIntervalSince1970: 4_000_000_000)
         let root = try await nodeStore.createRoot(displayName: "Estate", now: now)
         let baseline = try await estate.countNodeRows()
         let tombstonedBaseline = try await estate.countTombstonedNodeRows()

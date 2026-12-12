@@ -26,7 +26,8 @@ struct ActiveTunnelsByKindTests {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return try await Estate.create(
             storage: TestStorage.sqlite(dir.appendingPathComponent("estate.sqlite3")),
-            owner: OwnerCredentials(ownerIdentifier: "test-owner")
+            owner: OwnerCredentials(ownerIdentifier: "test-owner"),
+            now: Date(timeIntervalSince1970: Self.base)
         )
     }
 

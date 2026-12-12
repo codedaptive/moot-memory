@@ -23,7 +23,7 @@ extension ExpungeTests {
         let drawer = try await estate.capture(frame, now: t(1_700_000_000))
 
         await #expect(throws: LocusKitError.self) {
-            try await estate.expunge(rowID: drawer.id, reason: "", confirmation: false)
+            try await estate.expunge(rowID: drawer.id, reason: "", confirmation: false, now: TestInstant.now)
         }
         // Row unchanged — hit the store directly to verify state.
         let after = try await estate.store.getDrawer(id: drawer.id)
@@ -48,7 +48,8 @@ extension ExpungeTests {
         let outcome = try await estate.expunge(
             rowID: drawer.id,
             reason: "operator request",
-            confirmation: true
+            confirmation: true,
+            now: TestInstant.now
         )
         // A single-row lineage has no siblings to refuse:
         // the outcome must report a complete expunge (SPEC B-8b).
@@ -67,7 +68,7 @@ extension ExpungeTests {
     func estateExpungeRejectsAbsent() async throws {
         let (estate, _) = try await makeEstate()
         await #expect(throws: LocusKitError.self) {
-            try await estate.expunge(rowID: Self.idAbsent, reason: "", confirmation: true)
+            try await estate.expunge(rowID: Self.idAbsent, reason: "", confirmation: true, now: TestInstant.now)
         }
     }
 }

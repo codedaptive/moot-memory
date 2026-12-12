@@ -15,7 +15,7 @@ use substrate_types::RowState;
 use uuid::Uuid;
 
 use super::support::{
-    ACCEPTED, ACCESS, CONTESTED_RAW, add_accepted, bits, demotion_events, fixture, record,
+    ACCEPTED, ACCESS, CONTESTED_RAW, MUTATE_NOW, add_accepted, bits, demotion_events, fixture, record,
     regrade_events, row, source_anchor,
 };
 
@@ -23,11 +23,11 @@ use super::support::{
 fn a_held_facts_demotion_is_admitted_by_the_gate_and_writes_the_event_the_direct_writer_wrote() {
     use locus_kit::fact_source_regrade::{backfill_lax, demotion_reason};
     let f = fixture();
-    f.estate.mutate(&f.source.id, MutationKind::CorrectTrust(Trust::Canonical), None).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectTrust(Trust::Canonical), None, MUTATE_NOW).unwrap();
     let prior = add_accepted(&f, ACCEPTED);
     let before = row(&f.storage, "kg_facts", ACCEPTED);
     let prior_source = bits(&row(&f.storage, "drawers", &f.source.id), "adjectiveBitmap");
-    f.estate.mutate(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Restricted), None).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Restricted), None, MUTATE_NOW).unwrap();
     let source = row(&f.storage, "drawers", &f.source.id);
     let stored = row(&f.storage, "kg_facts", ACCEPTED);
     let demotion = demotion_events(&f, ACCEPTED);
@@ -73,13 +73,13 @@ fn a_held_facts_demotion_is_admitted_by_the_gate_and_writes_the_event_the_direct
 fn an_arriving_accepted_facts_demotion_is_admitted_by_the_gate_and_writes_the_event_the_direct_writer_wrote() {
     use locus_kit::fact_source_regrade::demotion_reason;
     let f = fixture();
-    f.estate.mutate(&f.source.id, MutationKind::CorrectTrust(Trust::Canonical), None).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectTrust(Trust::Canonical), None, MUTATE_NOW).unwrap();
     add_accepted(&f, ACCEPTED);
     let arriving = "00000000-0000-4000-8000-00000000f0c1";
     let mut sent = record(&f.storage, "kg_facts", ACCEPTED);
     sent.insert("id".into(), TypedValue::Text(arriving.into()));
     let sent_bits = bits(&sent, "adjectiveBitmap");
-    f.estate.mutate(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Elevated), None).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Elevated), None, MUTATE_NOW).unwrap();
     InboundSyncStorage::new(f.storage.clone()).row_store().insert_sync("kg_facts", sent).unwrap();
     let source = row(&f.storage, "drawers", &f.source.id);
     let stored = row(&f.storage, "kg_facts", arriving);

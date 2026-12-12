@@ -52,7 +52,7 @@ extension ProposalTests {
             embeddingModelID: "minilm-v6",
             operationalBitmap: 0
         )
-        try await store.addDrawer(drawer)
+        try await store.addDrawer(drawer, now: TestInstant.now)
         try await store.addProposal(sampleProposal(id: "p-iso", targetRowID: "drawer-1"))
 
         #expect(try await store.getDrawer(id: TestStorage.tid("drawer-1")) == drawer)
@@ -69,11 +69,11 @@ extension ProposalTests {
         let url = makeTempURL()
         let p = sampleProposal(id: "p-persist", operationalBitmap: 0x3211)
         do {
-            let store1 = try await DrawerStore(storage: TestStorage.sqlite(url))
+            let store1 = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
             try await store1.addProposal(p)
             _ = store1
         }
-        let store2 = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store2 = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
         let loaded = try await store2.getProposal(id: p.id)
         #expect(loaded == p)
     }

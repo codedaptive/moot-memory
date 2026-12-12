@@ -38,7 +38,7 @@ extension DrawerStore {
         let stamp = try hlc.stamp(now: EpochMillis.from(now))
         let estateID = estateUuid
         let vocab = vocabulary
-        return try await sourceTransaction(isolation: .serializable) { txn in
+        return try await sourceTransaction(isolation: .serializable, now: now) { txn in
             guard let source = try await LocusID.preferredRow(table: "drawers", id: sourceID, rows: txn.rowStore) else { return nil }
             let sourceGuard = FactDerivationSourceGuard(sourceID: sourceID,
                 content: Self.string(source["content"]), contentKind: ContentKind(rawValue: Int(BitField.extractField(

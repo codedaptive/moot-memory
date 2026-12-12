@@ -2,7 +2,7 @@
 
 use persistence_kit::types::TypedValue;
 
-use super::support::{VECTOR_LOWER, VECTOR_UPPER, each_backend, lookup, plant_content, plant, rows, DRAWER_WRITES};
+use super::support::{NOW, VECTOR_LOWER, VECTOR_UPPER, each_backend, lookup, plant_content, plant, rows, DRAWER_WRITES};
 
 /// The stable vector's caller-supplied mixed-case spelling.
 const VECTOR_MIXED: &str = "0a1B2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
@@ -38,13 +38,13 @@ fn drawer_write_exact_copy_wins_with_two_spellings() {
         plant_content(&h, VECTOR_LOWER, "lower body");
         let upper_before = rows(&h, "drawers", "id", &[VECTOR_UPPER]);
         let lower_before = rows(&h, "drawers", "id", &[VECTOR_LOWER]);
-        assert_eq!(h.store.set_span_indexed(VECTOR_LOWER).unwrap_or(0), 1,
+        assert_eq!(h.store.set_span_indexed_at(VECTOR_LOWER, NOW).unwrap_or(0), 1,
                    "{backend:?}: the lowercase request changes one row");
         let upper_after = rows(&h, "drawers", "id", &[VECTOR_UPPER]);
         let lower_after = rows(&h, "drawers", "id", &[VECTOR_LOWER]);
         assert_eq!(upper_after, upper_before, "{backend:?}: the uppercase copy is untouched by the lowercase write");
         assert_ne!(lower_after, lower_before, "{backend:?}: the lowercase copy is the one written");
-        assert_eq!(h.store.set_ssc_facts(VECTOR_UPPER, Some("upper facts")).unwrap_or(0), 1,
+        assert_eq!(h.store.set_ssc_facts(VECTOR_UPPER, Some("upper facts"), NOW).unwrap_or(0), 1,
                    "{backend:?}: the uppercase request changes one row");
         assert_eq!(rows(&h, "drawers", "id", &[VECTOR_LOWER]), lower_after,
                    "{backend:?}: the lowercase copy is untouched by the uppercase write");

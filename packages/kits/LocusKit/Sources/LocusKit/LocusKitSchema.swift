@@ -82,6 +82,10 @@ public enum LocusKitSchema {
     ///
     /// Version deltas:
     ///
+    /// - v25: `+ snapshot_registry.physical_time`, `+ logical_count`, `+ node_id`
+    ///   (int, NOT NULL DEFAULT 0): the snapshot HLC at full precision. No
+    ///   backfill: a row written before the hop reads 0 in each. The table's
+    ///   declaration stays PersistenceKit's `SnapshotSchema.registryTable`.
     /// - v24: `- idx_drawers_span_debt`, `- idx_kg_facts_vector_debt`,
     ///   `- idx_kg_facts_vector_holders`. Their byte-order `_bytes` counterparts
     ///   serve those reads, so the hop drops the uncollated three.
@@ -101,8 +105,8 @@ public enum LocusKitSchema {
     ///   bit 27 `spanIndexed`. The v16–v18 adornment and distilled storage is
     ///   retired here: the layout does not carry it, and the hop does not create it.
     ///
-    /// Migration policy: a v10 estate traverses all six hops, v10 → v19 → v20 →
-    /// v21 → v22 → v23 → v24. An estate at 19, 20, 21, 22 or 23 receives only the hops above its
+    /// Migration policy: a v10 estate traverses all seven hops, v10 → v19 → v20 →
+    /// v21 → v22 → v23 → v24 → v25. An estate at 19, 20, 21, 22, 23 or 24 receives only the hops above its
     /// version. Development estates at 11–18 are brought to a supported version by
     /// the SQL surgery script, never by this ladder. `mootx01 upgrade` decides with
     /// `upgradePath(storedVersion:)` before opening the schema, so a refusal names the
@@ -114,11 +118,11 @@ public enum LocusKitSchema {
     /// `drawers.parent_node_id`, the erasure ledger, `tunnels.order_key`,
     /// `drawers.content_hash`, the snapshot tables, `nodes.merkle_root` and
     /// `drawers.content_fingerprint`. The hops (`LocusKitSchema+schema.swift`) start at v10.
-    public static let version = 24
+    public static let version = 25
 
     /// The lowest stored schema version `mootx01 upgrade` brings to `version`,
-    /// through the hops v10 → v19 → v20 → v21 → v22 → v23 → v24. CE 1.0.35 and 1.0.37 are
-    /// stored at this version.
+    /// through the hops v10 → v19 → v20 → v21 → v22 → v23 → v24 → v25. CE 1.0.35 and 1.0.37
+    /// shipped schema 10, the floor.
     public static let supportedUpgradeFloor = 10
 
     /// What an upgrade does with an estate whose LocusKit ledger row carries
@@ -129,7 +133,7 @@ public enum LocusKitSchema {
     public static func upgradePath(storedVersion: Int) -> SchemaUpgradePath {
         switch storedVersion {
         case 0: return .fresh
-        case supportedUpgradeFloor, 19, 20, 21, 22, 23: return .upgrade(from: storedVersion)
+        case supportedUpgradeFloor, 19, 20, 21, 22, 23, 24: return .upgrade(from: storedVersion)
         case version: return .current
         default: return .unsupported(found: storedVersion)
         }

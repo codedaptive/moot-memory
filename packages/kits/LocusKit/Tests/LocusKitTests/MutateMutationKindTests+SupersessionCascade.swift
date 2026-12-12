@@ -22,7 +22,7 @@ extension MutateMutationKindTests {
     /// Capture `v1` in `lineage` and move it to `.contested` through `mutate`.
     private func contestedPredecessor(in estate: Estate, lineage: UUID) async throws -> Drawer {
         let v1 = try await estate.capture(lineageFrame("v1", lineage: lineage), now: Date(timeIntervalSince1970: 1_700_000_000))
-        try await estate.mutate(rowID: v1.id, kind: .contest)
+        try await estate.mutate(rowID: v1.id, kind: .contest, now: TestInstant.now)
         #expect(try await peek(estate, id: v1.id).state == .contested)
         return v1
     }

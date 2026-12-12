@@ -5,8 +5,8 @@ import Foundation
 import CorpusKitTestSupport
 
 // MARK: - Asset-gated seam test
-/// The packaged asset loads through the Core AI seam, whose longest
-/// entrypoint is the profile's 512: no tighter compiled length, so the
+/// The packaged embed and encode assets load through the Core AI seam, whose
+/// longest entrypoint is the profile's 512: no tighter compiled length, so the
 /// tokenizer's `maxTokens` is the profile's `maxSequence` unclamped. It loads
 /// with the Neural Engine preferred and reports that placement.
 @Suite("PairScorerFactory packaged seam (MOOT_CROSS_ENCODER_ASSETS)", .scratchDirectory)

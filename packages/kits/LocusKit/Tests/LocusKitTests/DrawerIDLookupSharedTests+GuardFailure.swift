@@ -91,13 +91,13 @@ private enum LookupGuardWriter: CaseIterable {
     func run(_ store: DrawerStore, _ id: String) async throws -> Int? {
         switch self {
         case .casContent, .casLiveness:
-            return try await store.setFactsExtracted(drawerId: id, ifContentMatches: lookupExpected)
+            return try await store.setFactsExtracted(drawerId: id, ifContentMatches: lookupExpected, now: lookupEpoch)
         case .rejected:
             return try await store.markFactExtractionRejected(
-                sourceID: id, expectedContent: lookupExpected, recipeID: lookupRecipe)
+                sourceID: id, expectedContent: lookupExpected, recipeID: lookupRecipe, now: lookupEpoch)
         case .settled:
             return try await store.markFactExtractionSettled(
-                sourceID: id, expectedContent: lookupExpected, recipeID: lookupRecipe)
+                sourceID: id, expectedContent: lookupExpected, recipeID: lookupRecipe, now: lookupEpoch)
         }
     }
 }

@@ -146,7 +146,7 @@ fn schema_10_estate_lands_at_current_with_only_surviving_deltas() {
     let storage = open(&db.path);
     storage.open(&schema::schema()).expect("open at the current version");
     assert_eq!(storage.current_schema_version_for("LocusKit").unwrap(), SCHEMA_VERSION);
-    assert_eq!(SCHEMA_VERSION, 24);
+    assert_eq!(SCHEMA_VERSION, 25);
 
     // v19 additions.
     assert!(columns_exist(&storage, "encoder_models", &["model_id", "is_active"]), "encoder_models present");

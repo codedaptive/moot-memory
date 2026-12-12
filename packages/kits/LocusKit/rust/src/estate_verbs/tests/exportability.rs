@@ -70,7 +70,7 @@ fn filter_exportable_returns_public_drawers_not_private() {
     // Confirm the public drawer so it satisfies UserConfirmed; the private
     // drawer remains unconfirmed and will be excluded both by UserConfirmed
     // and by Exportable.
-    estate.mutate(&public_drawer.id, MutationKind::Confirm, None).unwrap();
+    estate.mutate_at(&public_drawer.id, MutationKind::Confirm, None, MUTATE_NOW).unwrap();
 
     let stream = estate.recall(RecallFrame::new(chain), 1_700_000_060);
     let rows = stream.collect_all();
@@ -93,7 +93,7 @@ fn mutate_to_public_then_filter_exportable_roundtrip() {
     let estate = make_estate();
     let drawer = basic_capture(&estate, "roundtrip target", "r");
     // Confirm the drawer so it satisfies UserConfirmed in the filter chain.
-    estate.mutate(&drawer.id, MutationKind::Confirm, None).unwrap();
+    estate.mutate_at(&drawer.id, MutationKind::Confirm, None, MUTATE_NOW).unwrap();
     // Verify born Private.
     assert_eq!(
         AdjectiveExportability::from_raw(bit_field::extract_field(drawer.adjective_bitmap, 12, 6)),
@@ -116,10 +116,11 @@ fn mutate_to_public_then_filter_exportable_roundtrip() {
 
     // Mutate to Public.
     estate
-        .mutate(
+        .mutate_at(
             &drawer.id,
             MutationKind::CorrectExportability(AdjectiveExportability::Public),
             None,
+            MUTATE_NOW,
         )
         .unwrap();
 
@@ -132,10 +133,11 @@ fn mutate_to_public_then_filter_exportable_roundtrip() {
 
     // Mutate back to Private.
     estate
-        .mutate(
+        .mutate_at(
             &drawer.id,
             MutationKind::CorrectExportability(AdjectiveExportability::Private),
             None,
+            MUTATE_NOW,
         )
         .unwrap();
 

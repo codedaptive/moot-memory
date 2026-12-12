@@ -30,13 +30,13 @@ extension FactSourceRegradeTests {
           arguments: ["sensitivity", "trust", "exportability"])
     func demotionEventsPassTheTableCheck(_ axis: String) async throws {
         let f = try await fixture()
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.canonical))
-        if axis == "exportability" { try await f.estate.mutate(rowID: f.source.id, kind: .correctExportability(.public_)) }
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.canonical), now: filedAt)
+        if axis == "exportability" { try await f.estate.mutate(rowID: f.source.id, kind: .correctExportability(.public_), now: filedAt) }
         _ = try await addAccepted(f, Self.acceptedID)
         switch axis {
-        case "sensitivity": try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.restricted))
-        case "trust": try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.derived))
-        default: try await f.estate.mutate(rowID: f.source.id, kind: .correctExportability(.private_))
+        case "sensitivity": try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.restricted), now: filedAt)
+        case "trust": try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.derived), now: filedAt)
+        default: try await f.estate.mutate(rowID: f.source.id, kind: .correctExportability(.private_), now: filedAt)
         }
         let demotion = try await demotionEvents(f.estate, Self.acceptedID)
         #expect(demotion.count == 1, "\(axis)")

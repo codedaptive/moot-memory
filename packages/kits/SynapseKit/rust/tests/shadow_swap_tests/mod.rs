@@ -19,7 +19,7 @@
 //!   (the test builds the serving graph, and publish rebuilds it for the new
 //!   generation; after reopen, the one row is below HNSW threshold 5, so exact
 //!   search answers without building a graph; no crash is injected)
-//! - rebuild after a swap: THETA-cadence rebuild → hnsw_build_count advances
+//! - rebuild after a swap: a standalone rebuild → hnsw_build_count advances
 //! - recall across a swap: same content before and after swap → recall unchanged
 //!
 //! ## Additional coverage

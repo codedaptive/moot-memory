@@ -118,7 +118,7 @@ struct IDBindingTests {
         #expect(try await nodes.childNodes(parentId: oldWing).count == 1)
 
         // DrawerStore's node-name resolution reads both generations.
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: TestInstant.now)
         let names = try await store.resolveNodeNames(parentNodeIds: [oldRoom.uuidString, newRoom.id.uuidString])
         #expect(names[oldRoom.uuidString]?.wing == "Old Wing")
         #expect(names[oldRoom.uuidString]?.room == "Old Room")

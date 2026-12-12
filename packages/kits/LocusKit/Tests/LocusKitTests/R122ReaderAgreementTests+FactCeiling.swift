@@ -16,7 +16,7 @@ extension R122ReaderAgreementTests {
     func factCeilingReadsUndeclaredAsSecret(_ raw: Int64) async throws {
         let storage = TestStorage.sqlite(TestStorage.tempURL())
         let estate = try await Estate.create(storage: storage,
-                                             owner: OwnerCredentials(ownerIdentifier: "r122-fact-owner"))
+                                             owner: OwnerCredentials(ownerIdentifier: "r122-fact-owner"), now: filedAt)
         try await storage.open(schema: FactCanonicalValueStore.schemaDeclaration)
 
         // The source is an active drawer, and the digest is the one the enumeration checks.

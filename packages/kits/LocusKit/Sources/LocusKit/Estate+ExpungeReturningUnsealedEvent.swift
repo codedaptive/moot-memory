@@ -46,7 +46,7 @@ public extension Estate {
         confirmation: Bool,
         sensitivityCeiling: AdjectiveSensitivity = .secret,
         exportableOnly: Bool = false,
-        now: Date = Date()
+        now: Date
     ) async throws -> DrawerStore.ExpungeOutcome {
         guard confirmation else {
             throw LocusKitError.invalidContent(

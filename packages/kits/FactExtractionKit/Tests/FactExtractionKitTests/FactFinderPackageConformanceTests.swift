@@ -61,7 +61,11 @@ import ModelRuntimeKit
         var router: String? = try #require(vector["router"] as? String)
         var manifestText: String?, levelMap: String?
         for (name, _) in members { members[name]!["runtime"] = members[name]!["runtime"].map { _ in runtime } }
-        var removed = Set<String>()
+        var removed = Set<String>(), memberFiles: [String: String] = [:]
+        let gliclassFiles = try #require(vector["gliclass_member_files"] as? [String: String])
+        for (name, member) in members where member["architecture"] as? String == "gliclass-finder-member-v1" {
+            for (file, text) in gliclassFiles { memberFiles["\(name)/\(file)"] = text }
+        }
         for edit in edits {
             let target = try #require(edit["target"] as? String)
             let path = ArraySlice(edit["path"] as? [String] ?? [])
@@ -69,6 +73,7 @@ import ModelRuntimeKit
             if target == "manifest" { Self.edit(&manifest, path: path, value: value) }
             else if target.hasPrefix("member:") { Self.edit(&members[String(target.dropFirst(7))]!, path: path, value: value) }
             else if target.hasPrefix("member_dir:") { removed.insert(String(target.dropFirst(11))) }
+            else if target.hasPrefix("gliclass_member_file:") { memberFiles[String(target.dropFirst(21))] = value as? String }
             else if target.hasPrefix("template:") { templates[String(target.dropFirst(9))] = value as? String }
             else if target == "router" { router = value as? String }
             else if target == "manifest_text" { manifestText = value as? String }
@@ -84,6 +89,9 @@ import ModelRuntimeKit
         for (name, member) in members where !removed.contains(name) {
             try FileManager.default.createDirectory(at: root.appendingPathComponent(name), withIntermediateDirectories: true)
             try Self.json(member).write(to: root.appendingPathComponent("\(name)/member_manifest.json"))
+        }
+        for (path, text) in memberFiles where !removed.contains(String(path.prefix { $0 != "/" })) {
+            try Data(text.utf8).write(to: root.appendingPathComponent(path))
         }
         return root
     }
@@ -162,10 +170,32 @@ import ModelRuntimeKit
             RuntimeClassification(requestID: request.requestID, scores: [], coveredLabels: 0, truncated: false)
         }
         await #expect(throws: FactExtractionError.inferenceFailed("incomplete finder output")) { try await short.find(spans: ["age"]) }
-        // Any other runtime failure is `unavailable`, as Rust maps it.
+        let oversized = try RuntimeFactFinders(package: package) { _, _, _ in throw RuntimeFailure.requestLimitExceeded }
+        await #expect(throws: FactExtractionError.needsSubdivision("finder member input exceeds its largest sequence length")) {
+            try await oversized.find(spans: ["age"])
+        }
         let failing = try RuntimeFactFinders(package: package) { _, _, _ in throw RuntimeFailure.assetMismatch }
         do { _ = try await failing.find(spans: ["age"]); Issue.record("a failing member was accepted") }
         catch FactExtractionError.unavailable(let reason) { #expect(reason == "finder member: assetMismatch") }
+    }
+
+    @Test("a GLiClass member's tokenizer and boundary tokens gate the package", arguments: [
+        ("gliclass_tokenizer_absent", "invalid GLiClass finder member"),
+        ("gliclass_tokenizer_without_template", "invalid GLiClass finder member"),
+        ("label_text_holds_open_boundary_token", "invalid finder labels"),
+        ("label_text_holds_close_boundary_token", "invalid finder labels"),
+    ])
+    func aGliclassMembersTokenizerAndBoundaryTokensGateThePackage(_ name: String, _ refusal: String) throws {
+        let cases = try #require(try Self.packageVector()["cases"] as? [[String: Any]])
+        let edits = try #require(cases.first { $0["name"] as? String == name }?["edits"] as? [[String: Any]])
+        let directory = try Self.package(edits: edits)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        #expect(throws: FactExtractionError.invalidRequest(refusal)) {
+            try FactFinderPackage(directory: directory, runtime: "gliclass-coreai")
+        }
+        let clean = try Self.package()
+        defer { try? FileManager.default.removeItem(at: clean) }
+        _ = try FactFinderPackage(directory: clean, runtime: "gliclass-coreai")
     }
 
     @Test("a GLiClass member refuses non-string pooling values",

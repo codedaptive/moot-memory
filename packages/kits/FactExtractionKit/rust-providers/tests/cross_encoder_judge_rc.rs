@@ -78,11 +78,13 @@ fn rc_prompt_format_is_specific_to_architecture_and_runtime() {
 
 #[test]
 fn rc_wrong_runtime_is_refused_before_format() {
+    const V2_REFUSAL: &str = "judge package is cross-encoder-judge-v2; this port does not run it (Swift on coreai only)";
     for (arch, runtime, expected) in [
         ("cross-encoder-judge-v1", "candle", "judge package is for the candle runtime; this port runs onnx"),
-        ("cross-encoder-judge-v2", "candle", "judge package is for the candle runtime; this port runs onnx"),
+        ("cross-encoder-judge-v2", "candle", V2_REFUSAL),
         ("cross-encoder-judge-v1", "coreai", "judge package is for the coreai runtime; this port runs onnx"),
-        ("cross-encoder-judge-v2", "coreai", "judge package is for the coreai runtime; this port runs onnx"),
+        ("cross-encoder-judge-v2", "coreai", V2_REFUSAL),
+        ("cross-encoder-judge-v2", "onnx", V2_REFUSAL),
         ("bonsai-heads-v1", "onnx", "judge package is for the onnx runtime; this port runs candle"),
         ("bonsai-heads-v1", "coreai", "judge package is for the coreai runtime; this port runs candle"),
         ("bonsai-lora-v1", "onnx", "judge package is for the onnx runtime; this port runs candle"),

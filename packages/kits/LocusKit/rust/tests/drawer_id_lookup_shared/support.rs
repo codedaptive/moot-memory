@@ -229,12 +229,12 @@ impl DrawerWrite {
     /// Runs the write against `id` and returns the changed-row count; an error counts as none.
     pub(super) fn run(self, h: &Lookup, id: &str) -> usize {
         let changed = match self {
-            Self::SpanIndexed => h.store.set_span_indexed(id),
-            Self::FactsExtracted => h.store.set_facts_extracted(id),
-            Self::SscFacts => h.store.set_ssc_facts(id, Some("facts")),
-            Self::Anomalous => h.store.set_anomalous_flag(id, true),
+            Self::SpanIndexed => h.store.set_span_indexed_at(id, NOW),
+            Self::FactsExtracted => h.store.set_facts_extracted_at(id, NOW),
+            Self::SscFacts => h.store.set_ssc_facts(id, Some("facts"), NOW),
+            Self::Anomalous => h.store.set_anomalous_flag(id, true, NOW),
             Self::Subject => h.store.set_subject_representation(id, "subject", "v1", NOW, "test", None),
-            Self::Dataset => h.estate.patch_dataset_handle_content(id, "edited").map(|()| 1),
+            Self::Dataset => h.estate.patch_dataset_handle_content(id, "edited", NOW).map(|()| 1),
         };
         changed.unwrap_or(0)
     }

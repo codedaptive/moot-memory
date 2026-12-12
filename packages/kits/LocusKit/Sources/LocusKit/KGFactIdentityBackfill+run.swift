@@ -16,15 +16,19 @@ extension KGFactIdentityBackfill {
     ///     caller injects `DrawerMapping.lineageID(forStableSourceKey:)`
     ///     from VaultKit — injected because LocusKit sits below VaultKit
     ///     and must not import it.
+    ///   - now: The instant the store's open runs at (stamps a fresh
+    ///     estate's manifest `created_at` / `last_modified`). The caller
+    ///     supplies it.
     /// - Returns: Per-class counts for the upgrade transcript.
     public static func run(
         storage: any Storage,
-        resolveForeignKey: @Sendable (String) -> UUID
+        resolveForeignKey: @Sendable (String) -> UUID,
+        now: Date
     ) async throws -> KGFactIdentityBackfillReport {
         // DrawerStore's init runs `storage.open(schema:)`, which applies the
         // v12 → v13 addColumn migration to an estate that predates the identity
         // columns, before any row below is read or written.
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: now)
 
         // Evidence 1 — the drawers table, ALL lifecycle states. A
         // withdrawn drawer's id is still a genuine local drawer id; no

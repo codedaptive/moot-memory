@@ -9,15 +9,15 @@ extension FactSourceRegradeTests {
     @Test("a relaxing re-grade leaves accepted facts accepted with their access unchanged, including a trust raw that falls below canonical (S-1)")
     func relaxationLeavesAcceptedFacts() async throws {
         let f = try await fixture()
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.canonical))
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.elevated))
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.canonical), now: filedAt)
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.elevated), now: filedAt)
         _ = try await addAccepted(f, Self.acceptedID)
         let before = try await row(f.storage, "kg_facts", Self.acceptedID)
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.normal))
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctExportability(.public_))
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.normal), now: filedAt)
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctExportability(.public_), now: filedAt)
         // Trust raw 3 -> 1 is more trusted: a relaxation. Copying it onto the
         // accepted fact would break S-1; it is never copied and never refused.
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.observed))
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.observed), now: filedAt)
         let source = try await row(f.storage, "drawers", f.source.id)
         #expect(bits(source, "adjectiveBitmap") >> 18 & 63 == Int64(Trust.observed.rawValue), "the relaxations committed")
         #expect(try await row(f.storage, "kg_facts", Self.acceptedID).values == before.values)
@@ -28,7 +28,7 @@ extension FactSourceRegradeTests {
     func peerTighteningDemotesAcceptedCopies() async throws {
         for path in ["upsertSync", "transaction"] {
             let f = try await fixture()
-            try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.canonical))
+            try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.canonical), now: filedAt)
             let prior = try await addAccepted(f, Self.acceptedID)
             // The peer's row: sensitivity up (tightens), trust raw 3 -> 1 (relaxes).
             var record = try await record(f.storage, "drawers", f.source.id)
@@ -61,15 +61,15 @@ extension FactSourceRegradeTests {
     func aWithheldRelaxationNeverWidensLater() async throws {
         for path in ["local", "peer", "backfill"] {
             let f = try await fixture()
-            try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.canonical))
+            try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.canonical), now: filedAt)
             let prior = try await addAccepted(f, Self.acceptedID)
             // The source is made public (a relaxation: the accepted fact stays private) ...
-            try await f.estate.mutate(rowID: f.source.id, kind: .correctExportability(.public_))
+            try await f.estate.mutate(rowID: f.source.id, kind: .correctExportability(.public_), now: filedAt)
             #expect(!FactSourceRegrade.isPublic(bits(try await row(f.storage, "kg_facts", Self.acceptedID), "adjectiveBitmap")))
             // ... then its trust falls one step (raw 3 -> 4: a tightening).
             switch path {
             case "local":
-                try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.derived))
+                try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.derived), now: filedAt)
             case "peer":
                 var record = try await record(f.storage, "drawers", f.source.id)
                 let adjective = (bits(StorageRow(values: record), "adjectiveBitmap") & ~(63 << 18)) | (Int64(Trust.derived.rawValue) << 18)
@@ -95,8 +95,8 @@ extension FactSourceRegradeTests {
     @Test("a peer's relaxation leaves this device's accepted copies untouched")
     func peerRelaxationLeavesAcceptedCopies() async throws {
         let f = try await fixture()
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.canonical))
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.elevated))
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.canonical), now: filedAt)
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.elevated), now: filedAt)
         _ = try await addAccepted(f, Self.acceptedID)
         let before = try await row(f.storage, "kg_facts", Self.acceptedID)
         var record = try await record(f.storage, "drawers", f.source.id)
@@ -110,14 +110,15 @@ extension FactSourceRegradeTests {
     @Test("accepted facts that arrive before their drawer are contested when a stricter drawer arrives")
     func acceptedFactsBeforeTheirDrawerAreDemoted() async throws {
         let a = try await fixture()
-        try await a.estate.mutate(rowID: a.source.id, kind: .correctTrust(.canonical))
+        try await a.estate.mutate(rowID: a.source.id, kind: .correctTrust(.canonical), now: filedAt)
         _ = try await addAccepted(a, Self.acceptedID)
         let fact = try await record(a.storage, "kg_facts", Self.acceptedID)
-        try await a.estate.mutate(rowID: a.source.id, kind: .correctSensitivity(.elevated))
+        try await a.estate.mutate(rowID: a.source.id, kind: .correctSensitivity(.elevated), now: filedAt)
         let drawer = try await record(a.storage, "drawers", a.source.id)
         let url = TestStorage.tempURL()
         let storageB = TestStorage.sqlite(url)
-        let b = try await Estate.create(storage: storageB, owner: OwnerCredentials(ownerIdentifier: "test-owner"))
+        let b = try await Estate.create(storage: storageB, owner: OwnerCredentials(ownerIdentifier: "test-owner"),
+            now: filedAt)
         let seam = SensitivityFilteredStorage(wrapping: storageB)
         _ = try await seam.rowStore.insertSync(table: "kg_facts", values: fact)
         #expect(bits(try await row(storageB, "kg_facts", Self.acceptedID), "adjectiveBitmap") & 63 == Int64(RowState.accepted.rawValue))

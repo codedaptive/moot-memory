@@ -183,7 +183,8 @@ struct AdjectiveFailClosedDecodeTests {
     func acceptAdmitsOnlyCanonicalDerivedProposed(_ raw: Int64) async throws {
         let storage = TestStorage.sqlite(TestStorage.tempURL())
         let estate = try await Estate.create(storage: storage,
-                                             owner: OwnerCredentials(ownerIdentifier: "s1-owner"))
+                                             owner: OwnerCredentials(ownerIdentifier: "s1-owner"),
+                                             now: filedAt)
         let captured = try await estate.capture(CaptureFrame(
             content: "accept trust raw \(raw)",
             channel: .typed,
@@ -202,14 +203,14 @@ struct AdjectiveFailClosedDecodeTests {
         #expect(before.state == .active, "trust raw \(raw): the row is active before accept")
 
         if AcceptFloor.admitted.contains(raw) {
-            try await estate.mutate(rowID: captured.id, kind: .accept)
+            try await estate.mutate(rowID: captured.id, kind: .accept, now: filedAt)
             #expect(try #require(try await estate._peekDrawer(id: captured.id)).state == .accepted,
                     "trust raw \(raw): admitted, so the row is accepted")
             return
         }
 
         let thrown = await #expect(throws: LocusKitError.self) {
-            try await estate.mutate(rowID: captured.id, kind: .accept)
+            try await estate.mutate(rowID: captured.id, kind: .accept, now: filedAt)
         }
         if case .invalidContent(let message)? = thrown {
             #expect(message == AcceptFloor.refusalMessage, "trust raw \(raw): the exact S-1 refusal message")

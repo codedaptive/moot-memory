@@ -17,8 +17,8 @@ extension SummariesTests {
         let r1a   = try await fixture.nodeStore.createNode(displayName: "r1", parentId: wingA.id, now: t(3))
         let r1b   = try await fixture.nodeStore.createNode(displayName: "r1", parentId: wingB.id, now: t(4))
 
-        try await fixture.drawerStore.addDrawer(d(id: "1", parentNodeId: r1a.id.uuidString))
-        try await fixture.drawerStore.addDrawer(d(id: "2", parentNodeId: r1b.id.uuidString))
+        try await fixture.drawerStore.addDrawer(d(id: "1", parentNodeId: r1a.id.uuidString), now: TestInstant.now)
+        try await fixture.drawerStore.addDrawer(d(id: "2", parentNodeId: r1b.id.uuidString), now: TestInstant.now)
 
         let taxonomy = try await fixture.drawerStore.taxonomy()
         let wings = try await fixture.drawerStore.listWings()

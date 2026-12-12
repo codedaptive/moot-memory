@@ -4,7 +4,7 @@ use super::*;
 // recall_trace
 // ---------------------------------------------------------------------------
 
-/// RecallTraceItem persistence per NEURONKIT_SPEC §3.1. One row per
+/// RecallTraceItem persistence per NEURONKIT_SPEC § 12.2. One row per
 /// drawer returned by a recall operation. The `used` flag (bit 0 of
 /// operationalBitmap) is flipped to 1 when the reward path consumes
 /// the row; Bradley-Terry uses this distinction when computing

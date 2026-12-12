@@ -17,7 +17,7 @@ extension AtomicConflictProposalBatchTests {
 
     static func makeFixture(_ backend: Backend) async throws -> Fixture {
         let storage = makeStorage(backend)
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: base)
         return try await seed(storage: storage, store: store)
     }
 
@@ -26,7 +26,8 @@ extension AtomicConflictProposalBatchTests {
         let dir = TestScratch.directory.appendingPathComponent("batch-estate-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let storage = TestStorage.sqlite(dir.appendingPathComponent("estate.sqlite3"))
-        let estate = try await Estate.create(storage: storage, owner: OwnerCredentials(ownerIdentifier: "test-owner"))
+        let estate = try await Estate.create(storage: storage, owner: OwnerCredentials(ownerIdentifier: "test-owner"),
+                                             now: base)
         let store = await estate.store
         let fixture = try await seed(storage: storage, store: store)
         return (estate, fixture)

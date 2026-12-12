@@ -9,9 +9,9 @@ struct LaxAccessBackfillClockRefusalTests {
     @Test(arguments: ["exhausted", "oneLeft"])
     func laxBackfillRollsBackOnClockRefusal(_ scenario: String) async throws {
         let storage = try TestStorage.sqliteThrowing(TestStorage.tempURL())
-        let estate = try await Estate.create(
-            storage: storage, owner: OwnerCredentials(ownerIdentifier: "test-owner"))
         let now = Date(timeIntervalSince1970: 1_790_000_000)
+        let estate = try await Estate.create(
+            storage: storage, owner: OwnerCredentials(ownerIdentifier: "test-owner"), now: now)
         let count = scenario == "exhausted" ? 1 : 2
         let floor = KGFact.accessFloorRecordedMask | ((Int64(16) << 6) << KGFact.accessFloorShift)
         for index in 0..<count {
@@ -37,7 +37,7 @@ struct LaxAccessBackfillClockRefusalTests {
         let auditBefore = try await storage.auditLog.count()
         let seed = HLCGenerator(nodeID: 1, lastPhysical: .max,
             lastLogical: scenario == "exhausted" ? .max : .max - 1)
-        _ = try await DrawerStore(storage: storage, hlc: seed)
+        _ = try await DrawerStore(storage: storage, hlc: seed, now: now)
 
         await #expect(throws: StorageError.constraintViolation(detail: InboundSyncStorage.clockExhaustedRefusal)) {
             _ = try await LaxFactRegrade.backfill(storage: storage, now: now)
@@ -54,9 +54,9 @@ struct LaxAccessBackfillClockRefusalTests {
     @Test(arguments: ["exhausted", "oneLeft"])
     func accessBackfillRollsBackOnClockRefusal(_ scenario: String) async throws {
         let storage = try TestStorage.sqliteThrowing(TestStorage.tempURL())
-        let estate = try await Estate.create(
-            storage: storage, owner: OwnerCredentials(ownerIdentifier: "test-owner"))
         let now = Date(timeIntervalSince1970: 1_790_000_000)
+        let estate = try await Estate.create(
+            storage: storage, owner: OwnerCredentials(ownerIdentifier: "test-owner"), now: now)
         let drawer = try await estate.capture(CaptureFrame(
             content: "undeclared sensitivity", channel: .typed, room: "tiers",
             latticeAnchor: LatticeAnchor(udcCode: "004"), addedBy: "test-agent",
@@ -86,7 +86,7 @@ struct LaxAccessBackfillClockRefusalTests {
         let auditBefore = try await storage.auditLog.count()
         let seed = HLCGenerator(nodeID: 1, lastPhysical: .max,
             lastLogical: scenario == "exhausted" ? .max : .max - 1)
-        _ = try await DrawerStore(storage: storage, hlc: seed)
+        _ = try await DrawerStore(storage: storage, hlc: seed, now: now)
 
         await #expect(throws: StorageError.constraintViolation(detail: InboundSyncStorage.clockExhaustedRefusal)) {
             _ = try await AccessFieldRepair.backfill(storage: storage, now: now)

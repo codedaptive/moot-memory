@@ -29,7 +29,7 @@ extension R122ReaderAgreementTests {
 
         // An empty chain takes every default. The default sensitivity ceiling is
         // `.elevated`, so a row is returned only when its effective raw is 0 or 16.
-        let defaultRows = await drain(estate.recall(RecallFrame(filterChain: [])))
+        let defaultRows = await drain(estate.recall(RecallFrame(filterChain: []), now: TestInstant.now))
         let defaultAdmitted = defaultRows.contains { $0.id == drawer.id }
         let defaultExpected = effective <= Int64(AdjectiveSensitivity.elevated.rawValue)
         if defaultAdmitted != defaultExpected {
@@ -38,7 +38,7 @@ extension R122ReaderAgreementTests {
 
         // An explicit ceiling suppresses the default, so each one is its own check.
         for ceiling in [AdjectiveSensitivity.normal, .elevated, .restricted, .secret] {
-            let rows = await drain(estate.recall(RecallFrame(filterChain: [.sensitivityAtMost(ceiling)])))
+            let rows = await drain(estate.recall(RecallFrame(filterChain: [.sensitivityAtMost(ceiling)]), now: TestInstant.now))
             let admitted = rows.contains { $0.id == drawer.id }
             let expected = effective <= Int64(ceiling.rawValue)
             if admitted != expected {

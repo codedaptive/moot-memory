@@ -15,9 +15,10 @@ extension Estate {
     /// traces itself (opt-in); this forwarder exists for the maintenance
     /// surfaces that must SEED trace state — dream-cycle tooling and the
     /// aging-gate tests (D3: the consolidation quiet clock reads
-    /// these rows). Delegates to `DrawerStore.insertRecallTraces`.
-    public func insertRecallTraces(_ items: [RecallTraceItem]) async throws {
-        try await store.insertRecallTraces(items)
+    /// these rows). Delegates to `DrawerStore.insertRecallTraces`. The
+    /// caller's `now` stamps the source transaction.
+    public func insertRecallTraces(_ items: [RecallTraceItem], now: Date) async throws {
+        try await store.insertRecallTraces(items, now: now)
     }
 
     /// Write end-of-day tournament ratings (one `insert or replace` per

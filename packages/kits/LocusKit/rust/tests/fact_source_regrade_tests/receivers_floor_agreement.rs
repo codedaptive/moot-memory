@@ -8,7 +8,7 @@ use locus_kit::inbound_sync::InboundSyncStorage;
 use locus_kit::kg_fact::KGFact;
 use persistence_kit::*;
 
-use super::support::{ACCESS, ACTIVE, bits, fixture, fixture_named, record, row};
+use super::support::{ACCESS, ACTIVE, MUTATE_NOW, bits, fixture, fixture_named, record, row};
 
 #[test]
 fn the_receivers_trust_agreement_accepts_a_floors_trust_only_when_that_floor_holds_one() {
@@ -30,10 +30,10 @@ fn the_receivers_trust_agreement_accepts_a_floors_trust_only_when_that_floor_hol
 #[test]
 fn receivers_agree_after_a_relaxation_fact_or_drawer_first_and_the_stale_source_case_stays_stricter() {
     let a = fixture();
-    a.estate.mutate(&a.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Elevated), None).unwrap();
+    a.estate.mutate_at(&a.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Elevated), None, MUTATE_NOW).unwrap();
     let fact = record(&a.storage, "kg_facts", ACTIVE);
     let tightened = record(&a.storage, "drawers", &a.source.id);
-    a.estate.mutate(&a.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Normal), None).unwrap();
+    a.estate.mutate_at(&a.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Normal), None, MUTATE_NOW).unwrap();
     let relaxed = record(&a.storage, "drawers", &a.source.id);
     let origin = bits(&row(&a.storage, "kg_facts", ACTIVE), "adjectiveBitmap");
     assert_eq!((origin >> 6) & 63, 0, "the filing device relaxes back to the filed access");

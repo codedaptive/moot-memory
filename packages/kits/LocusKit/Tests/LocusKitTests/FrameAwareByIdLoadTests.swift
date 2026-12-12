@@ -20,7 +20,7 @@ struct FrameAwareByIdLoadTests {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let path = dir.appendingPathComponent("estate.sqlite3")
         return try await Estate.create(storage: TestStorage.sqlite(path),
-            owner: OwnerCredentials(ownerIdentifier: "test-owner"))
+            owner: OwnerCredentials(ownerIdentifier: "test-owner"), now: TestInstant.now)
     }
 
     private func frame(_ chain: [Filter]) -> RecallFrame {
@@ -40,7 +40,7 @@ struct FrameAwareByIdLoadTests {
         let estate = try await makeEstate()
         let active = try await capture(estate, "active one")
         let gone = try await capture(estate, "withdrawn one")
-        try await estate.withdraw(rowID: gone.id, reason: "test")
+        try await estate.withdraw(rowID: gone.id, reason: "test", now: TestInstant.now)
 
         let res = try await estate.getDrawers(
             ids: [active.id, gone.id], matchingFrame: frame([.unconfirmed]),
@@ -60,7 +60,7 @@ struct FrameAwareByIdLoadTests {
         let estate = try await makeEstate()
         let active = try await capture(estate, "active one")
         let gone = try await capture(estate, "withdrawn one")
-        try await estate.withdraw(rowID: gone.id, reason: "test")
+        try await estate.withdraw(rowID: gone.id, reason: "test", now: TestInstant.now)
 
         let res = try await estate.getDrawers(
             ids: [active.id, gone.id],

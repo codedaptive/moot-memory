@@ -7,12 +7,12 @@ use locus_kit::frames::MutationKind;
 use locus_kit::inbound_sync::InboundSyncStorage;
 use persistence_kit::*;
 
-use super::support::{ACTIVE, OTHER_FACT, bits, events, fixture, record, regrade_events, row};
+use super::support::{ACTIVE, MUTATE_NOW, OTHER_FACT, bits, events, fixture, record, regrade_events, row};
 
 #[test]
 fn a_kg_facts_row_whose_id_or_source_is_not_text_is_refused_naming_the_column() {
     let f = fixture();
-    f.estate.mutate(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Restricted), None).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Restricted), None, MUTATE_NOW).unwrap();
     let base = record(&f.storage, "kg_facts", ACTIVE);
     for column in ["id", "sourceDrawerID"] {
         let mut sent = base.clone();
@@ -30,7 +30,7 @@ fn a_kg_facts_row_whose_id_or_source_is_not_text_is_refused_naming_the_column() 
 #[test]
 fn a_governed_column_sent_under_another_letter_case_is_refused_and_nothing_is_written() {
     let f = fixture();
-    f.estate.mutate(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Restricted), None).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Restricted), None, MUTATE_NOW).unwrap();
     let fact = record(&f.storage, "kg_facts", ACTIVE);
     let drawer = record(&f.storage, "drawers", &f.source.id);
     let seam = InboundSyncStorage::new(f.storage.clone());

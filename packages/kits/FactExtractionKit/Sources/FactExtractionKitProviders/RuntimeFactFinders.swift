@@ -84,15 +84,6 @@ public struct RuntimeFactFinders: FactTemplateSelector {
     /// One pass per seed member (`FactFinderPackage.members`).
     public var findPasses: Int { members.count }
 
-    /// Seed member `pass` over every span: its calibrated probability per
-    /// template of its finder.
-    ///
-    /// - Throws: `FactExtractionError.invalidRequest` when a span holds a
-    ///   reserved GLiClass marker (`[CLS]` or `[SEP]`; the `<<` rewrite
-    ///   removes the others); `FactExtractionError.inferenceFailed` when a
-    ///   member's output is incomplete or not a probability;
-    ///   `FactExtractionError.unavailable` for any other runtime failure, as
-    ///   Rust maps it.
     public func findPass(_ pass: Int, spans: [String]) async throws -> FactSelectorPass {
         guard members.indices.contains(pass) else { throw FactExtractionError.invalidRequest("selector pass contract mismatch") }
         let member = members[pass]
@@ -108,9 +99,6 @@ public struct RuntimeFactFinders: FactTemplateSelector {
         return .probabilities(values)
     }
 
-    /// One member's calibrated probability per template; `templates[i]` is
-    /// the template `labels[i]` scores (GLiClass ids are the template, Arctic
-    /// ids `categories/<template>`).
     private func probabilities(member: FactFinderPackage.Member, text: String,
                                labels: [RuntimeLabel], templates: [String]) async throws -> [String: Double] {
         let id = UUID()
@@ -119,6 +107,7 @@ public struct RuntimeFactFinders: FactTemplateSelector {
         let response: RuntimeClassification
         do { response = try await classify(member.seed.name, member.variant.kind, request) }
         catch RuntimeFailure.reservedMarker { throw FactExtractionError.invalidRequest("selector span holds a reserved GLiClass marker") }
+        catch RuntimeFailure.requestLimitExceeded { throw FactExtractionError.needsSubdivision("finder member input exceeds its largest sequence length") }
         catch let failure as RuntimeFailure { throw FactExtractionError.unavailable("finder member: \(failure)") }
         guard !response.truncated, response.coveredLabels == labels.count, response.requestID == id,
               response.scores.map(\.labelID) == labels.map(\.id) else { throw FactExtractionError.inferenceFailed("incomplete finder output") }

@@ -57,7 +57,7 @@ fn counts<S: DrawerStore>(store: &S) -> (usize, usize, usize, usize) {
 }
 
 fn flag<S: DrawerStore>(store: &S, id: &str) -> usize {
-    store.set_anomalous_flag(id, true).expect("set_anomalous_flag")
+    store.set_anomalous_flag(id, true, NOW).expect("set_anomalous_flag")
 }
 
 fn subject_debt<S: DrawerStore>(store: &S) -> usize {

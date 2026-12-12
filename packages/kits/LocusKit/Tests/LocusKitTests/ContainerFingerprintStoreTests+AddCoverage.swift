@@ -19,7 +19,8 @@ extension ContainerFingerprintStoreTests {
         let url = TestStorage.tempURL()
         let estate = try await Estate.create(
             storage: TestStorage.sqlite(url),
-            owner: OwnerCredentials(ownerIdentifier: "cov"))
+            owner: OwnerCredentials(ownerIdentifier: "cov"),
+            now: TestInstant.now)
 
         // Capture one drawer with non-trivial values in all three bitmap axes.
         // .voiced channel occupies bits 0–5 of operationalBitmap; .code kind
@@ -70,7 +71,8 @@ extension ContainerFingerprintStoreTests {
         let url = TestStorage.tempURL()
         let estate = try await Estate.create(
             storage: TestStorage.sqlite(url),
-            owner: OwnerCredentials(ownerIdentifier: "cov2"))
+            owner: OwnerCredentials(ownerIdentifier: "cov2"),
+            now: TestInstant.now)
 
         let f1 = CaptureFrame(content: "first", channel: .voiced, room: "r-cov2",
                               latticeAnchor: LatticeAnchor(udcCode: "004"),

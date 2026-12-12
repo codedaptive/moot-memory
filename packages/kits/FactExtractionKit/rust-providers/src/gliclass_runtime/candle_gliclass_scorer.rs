@@ -8,4 +8,5 @@ pub(super) struct CandleGliclassScorer {
     pub(super) model: GliclassModel,
     pub(super) device: Device,
     pub(super) shape: GliclassRuntimeShape,
+    pub(super) text_features: bool,
 }

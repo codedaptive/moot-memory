@@ -258,7 +258,7 @@ pub(crate) fn self_calls(body: &[String]) -> BTreeSet<String> {
 
 // How many defaulted and required methods `DrawerStore` declares today. A change to
 // the trait changes these: update them after checking the new method against EXEMPT.
-const TRAIT_DEFAULTS: usize = 158;
+const TRAIT_DEFAULTS: usize = 159;
 const TRAIT_REQUIRED: usize = 4;
 
 // Known facts of the real trait the scan must reproduce: eight named methods in

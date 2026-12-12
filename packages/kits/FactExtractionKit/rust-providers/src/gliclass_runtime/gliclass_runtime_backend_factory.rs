@@ -8,10 +8,13 @@ use model_runtime_kit::{
     ModelComputeUnit, ModelPackageDescriptor, ModelRuntimeBackend, ModelRuntimeBackendFactory, RuntimeFailure,
 };
 
+use tokenizers::Tokenizer;
+
 use super::gliclass_config::GliclassConfig;
+use super::load_prompt_tokenizer::load_prompt_tokenizer_and_tokens;
 use super::{
-    inference_failure, load_prompt_tokenizer, CandleGliclassScorer, GliclassModel, GliclassRuntimeBackend,
-    GliclassRuntimeShape,
+    inference_failure, CandleGliclassScorer, GliclassModel, GliclassRuntimeBackend, GliclassRuntimeShape,
+    PromptTokens,
 };
 
 /// Factory for the explicitly feature-gated `gliclass-candle` package: a
@@ -49,38 +52,46 @@ impl ModelRuntimeBackendFactory for GliclassRuntimeBackendFactory {
             return Err(RuntimeFailure::UnsupportedPackage);
         }
         descriptor.validate_assets()?;
-        let shape = GliclassRuntimeShape::for_package(descriptor, "gliclass-candle")?;
-        let config = GliclassConfig::admit(&find_asset(descriptor, "config.json")?, &shape)?;
-        if let Some(device) = &self.device { return load_gliclass(descriptor, shape, &config, device); }
+        let manifest = GliclassRuntimeShape::member_manifest(descriptor, "gliclass-candle")?;
+        let member = Member {
+            shape: manifest.shape(),
+            text_features: manifest.text_features,
+            prompt: load_prompt_tokenizer_and_tokens(&find_asset(descriptor, "tokenizer.json")?)?,
+        };
+        let config = GliclassConfig::admit(&find_asset(descriptor, "config.json")?, &member.shape, member.text_features, &member.prompt.1)?;
+        if let Some(device) = &self.device { return load_gliclass(descriptor, &member, &config, device); }
         let directory = find_asset(descriptor, ".safetensors")?.parent()
             .and_then(|parent| parent.file_name()).map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
-        // The name Swift's load logs (`CoreAIGliclassWindowScorer`), so a status reads the same in both ports.
         crate::candle_ladder::load(&format!("gliclass finder member {directory}"), ModelComputeUnit::NeuralEngine,
-            |_| RuntimeFailure::UnavailableBackend, |device| load_gliclass(descriptor, shape, &config, device))
+            |_| RuntimeFailure::UnavailableBackend, |device| load_gliclass(descriptor, &member, &config, device))
     }
 }
 
-/// One load of an admitted `gliclass-candle` member on `device`.
+struct Member {
+    shape: GliclassRuntimeShape,
+    text_features: bool,
+    prompt: (Tokenizer, PromptTokens),
+}
+
 fn load_gliclass(
     descriptor: &ModelPackageDescriptor,
-    shape: GliclassRuntimeShape,
+    member: &Member,
     config: &GliclassConfig,
     device: &Device,
 ) -> Result<Box<dyn ModelRuntimeBackend>, RuntimeFailure> {
     let weights = find_asset(descriptor, ".safetensors")?;
-    let tokenizer = load_prompt_tokenizer(&find_asset(descriptor, "tokenizer.json")?)?;
-    // The checkpoint is read-only and memory-mapped by Candle. The unsafe
-    // call is confined to the validated local asset path.
+    // SAFETY: the checkpoint is read-only and memory-mapped by Candle, from the validated local asset path.
     let vb = unsafe { VarBuilder::from_mmaped_safetensors(&[weights], DType::F32, device) }
         .map_err(inference_failure)?;
     let model = GliclassModel::load(vb, config).map_err(inference_failure)?;
-    let scorer = CandleGliclassScorer { model, device: device.clone(), shape };
+    let (shape, text_features) = (member.shape, member.text_features);
+    let scorer = CandleGliclassScorer { model, device: device.clone(), shape, text_features };
     Ok(Box::new(GliclassRuntimeBackend {
         scorer: Some(Box::new(scorer)),
-        tokenizer,
+        tokenizer: member.prompt.0.clone(),
         shape,
-        class_token_id: config.class_token_index,
-        text_token_id: config.text_token_index,
+        tokens: member.prompt.1.clone(),
+        text_features,
     }))
 }
 

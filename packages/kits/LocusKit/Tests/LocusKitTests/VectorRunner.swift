@@ -37,8 +37,8 @@ actor VectorRunner {
         let url = LocusKitVectorsTests_tempURL()
         let storage = try LocusKitVectorsTests_sqlite(url: url)
         let owner = OwnerCredentials(ownerIdentifier: "owner")
-        self.estate = try await Estate.create(storage: storage, owner: owner)
-        self.store = try await DrawerStore(storage: storage)
+        self.estate = try await Estate.create(storage: storage, owner: owner, now: TestInstant.now)
+        self.store = try await DrawerStore(storage: storage, now: TestInstant.now)
     }
 
     private func execute(op: Op,
@@ -63,7 +63,7 @@ actor VectorRunner {
             consumePeeked(&pendingObs, found: found, caseID: caseID)
         case .withdraw(let idx, let reason):
             let rowID = capturedDrawers[idx].id
-            try await estate.withdraw(rowID: rowID, reason: reason)
+            try await estate.withdraw(rowID: rowID, reason: reason, now: TestInstant.now)
             consumeWithdrew(&pendingObs, caseID: caseID)
         case .recallAll(let room):
             // `.unconfirmed` keeps the vector fixture focused on rows
@@ -75,7 +75,7 @@ actor VectorRunner {
             let frame = RecallFrame(
                 filterChain: [.inRoom(room), .currentlyBelieve, .unconfirmed],
                 hydrationLevel: .full)
-            let stream = await estate.recall(frame)
+            let stream = await estate.recall(frame, now: TestInstant.now)
             var rows: [Drawer] = []
             for await page in stream { rows.append(contentsOf: page.rows) }
             consumeRecalled(&pendingObs, rows: rows, caseID: caseID)
@@ -86,7 +86,7 @@ actor VectorRunner {
                 filterChain: [.inRoom(room), .currentlyBelieve, .unconfirmed],
                 hydrationLevel: .full,
                 limit: pageSize)
-            let stream = await estate.recall(frame)
+            let stream = await estate.recall(frame, now: TestInstant.now)
             var rows: [Drawer] = []
             for await page in stream { rows.append(contentsOf: page.rows) }
             consumeRecallPaged(&pendingObs, rows: rows, caseID: caseID)

@@ -13,7 +13,8 @@ struct EstateVerbTests {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let path = dir.appendingPathComponent("estate.sqlite3")
         let estate = try await Estate.create(storage: TestStorage.sqlite(path),
-            owner: OwnerCredentials(ownerIdentifier: "test-owner")
+            owner: OwnerCredentials(ownerIdentifier: "test-owner"),
+            now: TestInstant.now
         )
         return (estate, path)
     }
@@ -136,7 +137,7 @@ struct EstateVerbTests {
             embeddingModelID: "minilm-v6"
         )
         let drawer = try await estate.capture(frame, now: Date(timeIntervalSince1970: 1_700_000_000))
-        try await estate.withdraw(rowID: drawer.id, reason: "test")
+        try await estate.withdraw(rowID: drawer.id, reason: "test", now: TestInstant.now)
 
         let refetched = try await estate._peekDrawer(id: drawer.id)
         guard let refetched else {
@@ -152,7 +153,8 @@ struct EstateVerbTests {
         // The explicit state and provenance filters keep this page-shape test on an
         // empty unconfirmed inbox. Ordinary recall would also return zero rows here.
         let stream = await estate.recall(
-            RecallFrame(filterChain: [.currentlyBelieve, .unconfirmed])
+            RecallFrame(filterChain: [.currentlyBelieve, .unconfirmed]),
+            now: TestInstant.now
         )
         var pageCount = 0
         for await page in stream {
@@ -177,7 +179,7 @@ struct EstateVerbTests {
         let drawer = try await estate.capture(frame, now: Date(timeIntervalSince1970: 1_700_000_000))
         #expect(drawer.confirmation == .unconfirmed)
 
-        try await estate.mutate(rowID: drawer.id, kind: .confirm)
+        try await estate.mutate(rowID: drawer.id, kind: .confirm, now: TestInstant.now)
 
         // Re-read: confirmation is now userConfirmed and the state stays active.
         let after = try #require(try await estate.store.getDrawer(id: drawer.id))
@@ -189,7 +191,7 @@ struct EstateVerbTests {
     func mutate_confirm_missingRow_throwsNotFound() async throws {
         let (estate, _) = try await makeEstate()
         await #expect(throws: LocusKitError.self) {
-            try await estate.mutate(rowID: "no-such-id", kind: .confirm, payload: String?.none)
+            try await estate.mutate(rowID: "no-such-id", kind: .confirm, payload: String?.none, now: TestInstant.now)
         }
     }
 
@@ -208,7 +210,7 @@ struct EstateVerbTests {
         // reject is implemented but the automaton only permits it from .pending.
         // Active rows raise a gate discipline violation.
         await #expect(throws: LocusKitError.self) {
-            try await estate.mutate(rowID: drawer.id, kind: .reject, payload: String?.none)
+            try await estate.mutate(rowID: drawer.id, kind: .reject, payload: String?.none, now: TestInstant.now)
         }
     }
 

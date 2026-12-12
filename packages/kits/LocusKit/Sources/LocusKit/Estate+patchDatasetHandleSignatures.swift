@@ -73,7 +73,8 @@ public extension Estate {
         // update (concurrent expunge); treat as DrawerNotFound.
         let updatedCount = try await store.updateDatasetContent(
             drawerId: rowID,
-            content: newJSON
+            content: newJSON,
+            now: now
         )
         guard updatedCount > 0 else {
             throw LocusKitError.drawerNotFound(id: rowID)

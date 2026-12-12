@@ -119,7 +119,7 @@ fn accept_admits_only_trust_raws_3_4_5_and_refuses_the_rest_with_one_message() {
         write_adjective_bitmap(&f, &id, raw << 18);
         assert_eq!(stored_adjective_bitmap(&f, &id), raw << 18, "fixture stores trust raw {raw}");
         let before = stored_row(&f, &id);
-        let outcome = f.estate.mutate(&id, MutationKind::Accept, None);
+        let outcome = f.estate.mutate_at(&id, MutationKind::Accept, None, NOW);
         if (3..=5).contains(&raw) {
             match outcome {
                 Ok(()) => {

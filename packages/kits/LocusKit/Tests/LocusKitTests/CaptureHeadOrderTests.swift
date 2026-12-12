@@ -33,7 +33,8 @@ struct CaptureHeadOrderTests {
     /// Accepted A permits B to be captured beside it without an implicit flip.
     private func siblings(_ backend: String, state: State, lineage: UUID = UUID()) async throws -> (any Storage, Estate, Drawer, Drawer) {
         let base = storage(backend)
-        let estate = try await Estate.create(storage: base, owner: OwnerCredentials(ownerIdentifier: "head-order-owner"))
+        let estate = try await Estate.create(storage: base, owner: OwnerCredentials(ownerIdentifier: "head-order-owner"),
+                                             now: t0)
         let a = try await estate.capture(frame("accepted named predecessor", lineage: lineage), now: Date(timeIntervalSince1970: 2_000_000_000))
         try await setState(.accepted, drawer: a, storage: base)
         let b = try await estate.capture(frame("lineage sibling", lineage: a.lineageID), now: a.filedAt.addingTimeInterval(1))
@@ -45,7 +46,7 @@ struct CaptureHeadOrderTests {
     private func checkImplicitOrder(_ backend: String, tied: Bool) async throws {
         let base = storage(backend)
         let store = try await DrawerStore(storage: base,
-            hlc: HLCGenerator(nodeID: 7, lastPhysical: EpochMillis.from(t0)))
+            hlc: HLCGenerator(nodeID: 7, lastPhysical: EpochMillis.from(t0)), now: t0)
         let lineage = UUID()
         // Oppose id order to time order unless time is tied: each key is independently observable.
         let lowID = "11111111-1111-1111-1111-111111111111"
@@ -118,7 +119,7 @@ struct CaptureHeadOrderTests {
     func namedCapturePendingSiblingRefuses(_ backend: String, _ batch: Bool) async throws {
         let (base, estate, a, olderPending) = try await siblings(backend, state: .accepted)
         let store = try await DrawerStore(storage: base,
-            hlc: HLCGenerator(nodeID: 7, lastPhysical: EpochMillis.from(olderPending.filedAt)))
+            hlc: HLCGenerator(nodeID: 7, lastPhysical: EpochMillis.from(olderPending.filedAt)), now: t0)
         // Accepted rows avoid an implicit cascade; explicit time makes pending order independent of clock resolution.
         let pending = Drawer(id: "33333333-3333-3333-3333-333333333333", content: "newest pending sibling",
                              parentNodeId: olderPending.parentNodeId, addedBy: "capture-actor",
@@ -190,7 +191,8 @@ struct CaptureHeadOrderTests {
         try await checkSupersedesRecord(backend, batch: true)
 
         let base = storage(backend)
-        let estate = try await Estate.create(storage: base, owner: OwnerCredentials(ownerIdentifier: "head-order-owner"))
+        let estate = try await Estate.create(storage: base, owner: OwnerCredentials(ownerIdentifier: "head-order-owner"),
+                                             now: t0)
         let a = try await estate.capture(frame("accepted batch prior"), now: t0)
         try await setState(.accepted, drawer: a, storage: base)
         // The named capture must also see an active sibling created earlier in this batch.

@@ -9,7 +9,7 @@ extension ConsolidationTransactionTests {
     func constituentIDs_emptyForNonVague() async throws {
         let (store, url) = try await makeStore()
         let d = episodicDrawer(id: "nv-1")
-        try await store.addDrawer(d)
+        try await store.addDrawer(d, now: TestInstant.now)
         let ids = try await store.constituentIDsForVagueItem(vagueDrawerID: d.id)
         #expect(ids.isEmpty)
     }
@@ -21,10 +21,10 @@ extension ConsolidationTransactionTests {
         let d2 = episodicDrawer(id: "rt-c2")
         let d3 = episodicDrawer(id: "rt-c3")
         let d4 = episodicDrawer(id: "rt-c4")
-        try await store.addDrawer(d1)
-        try await store.addDrawer(d2)
-        try await store.addDrawer(d3)
-        try await store.addDrawer(d4)
+        try await store.addDrawer(d1, now: TestInstant.now)
+        try await store.addDrawer(d2, now: TestInstant.now)
+        try await store.addDrawer(d3, now: TestInstant.now)
+        try await store.addDrawer(d4, now: TestInstant.now)
         let vague = vagueDrawer(id: "rt-v1")
         try await store.consolidateTransactionally(
             vagueDrawer: vague,

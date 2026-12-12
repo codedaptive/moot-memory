@@ -203,4 +203,24 @@ import ModelRuntimeKit
         registry.register(secondPackage, for: descriptor.packageID)
         #expect(registry.judgeTemplateSHA256(for: descriptor) == "u")
     }
+
+    // SPEC § Measured-peak receipts of finder members and judges: a model judge's charge is its pinned receipt.
+    @Test("a fp16 cross-encoder judge is charged its pinned receipt's peak, never without one or below its installed bytes")
+    func fp16JudgeReceiptRule() throws {
+        let rows: [(String, String?, Result<Int64, RuntimeFailure>)] = [
+            ("no receipt", nil, .failure(.assetMismatch)),
+            ("peak above installed", #"{"schema_version":1,"measured_peak_bytes":1000000000}"#, .success(1_000_000_000)),
+            ("peak below installed", #"{"schema_version":1,"measured_peak_bytes":1}"#, .failure(.unsupportedPackage))
+        ]
+        for (name, receipt, expected) in rows {
+            let extras = receipt.map { ["export-receipt.json": $0] } ?? [:]
+            let root = try CrossEncoderJudgeV2Tests.writePackage(CrossEncoderJudgeV2Tests.fp16Manifest(pinning: extras), extraFiles: extras)
+            defer { try? FileManager.default.removeItem(at: root) }
+            let package = try FactJudgePackage(directory: root, templateSHA256: CrossEncoderJudgeV2Tests.digest)
+            let got: Result<Int64, RuntimeFailure>
+            do { got = .success(try FactJudgeRuntime.descriptor(package: package).estimatedPeakBytes) }
+            catch let failure as RuntimeFailure { got = .failure(failure) }
+            #expect(got == expected, "\(name)")
+        }
+    }
 }

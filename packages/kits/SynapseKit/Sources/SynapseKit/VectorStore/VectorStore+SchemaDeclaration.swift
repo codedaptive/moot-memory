@@ -63,8 +63,9 @@ extension VectorStore {
             // accelerator, not source-of-truth data). Primary key is
             // (model_id, node_idx, layer): one row per node-per-layer
             // neighbour list. `neighbours` is a packed little-endian Int32
-            // array of node_idx values. Written by THETA rebuild, BETA
-            // compaction, and incremental encode-path inserts.
+            // array of node_idx values. Written by a rebuild (a retrain's
+            // post-publish rebuild, a shadow swap), BETA compaction, and
+            // incremental encode-path inserts.
             // The `generation` column lets VectorStore load only the
             // serving-generation graph and reclaim retired generations.
             TableDeclaration(
@@ -174,9 +175,10 @@ extension VectorStore {
             // Idempotent: the .createTable operation emits CREATE TABLE IF NOT
             // EXISTS, so it is safe to replay on fresh databases (which also
             // apply this migration from the initial open). Rows are written by
-            // THETA rebuild, BETA compaction, and incremental encode-path inserts
-            // (flushed in flush()). The table starts empty on new estates until
-            // the first THETA cadence fires or flush() is called after the corpus
+            // a rebuild (retrain post-publish, shadow swap), BETA compaction, and
+            // incremental encode-path inserts (flushed in flush()). The table
+            // starts empty on new estates until the first rebuild runs or
+            // flush() is called after the corpus
             // exceeds hnswThreshold.
             Migration(
                 fromVersion: 4,

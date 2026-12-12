@@ -1,7 +1,8 @@
 // CoreAIEntrypointActor+Run.swift
 //
 // One prediction of the Core AI encoder model: the shape's entrypoint, looked
-// up on first use, and its inputs filled through their storage.
+// up on first use, its inputs built by `makeInput`
+// (CoreAIEntrypointActor+Input.swift), and its output read back as `Float`s.
 
 import Foundation
 import CorpusKit
@@ -9,8 +10,9 @@ import CorpusKit
 import CoreAI
 
 extension CoreAIEntrypointActor where Model == AIModel, Function == InferenceFunction {
-    /// Run the entrypoint for `shape` on `inputs` and return its
-    /// `outputName` array converted to `Float`, row-major, with its shape.
+    /// Run the entrypoint for `shape` (the ladder's function name for it,
+    /// prefix included) on `inputs` and return its `outputName` array
+    /// converted to `Float`, row-major, with its shape.
     ///
     /// - Throws: `EncoderError.modelDead` at once when the model is dead;
     ///   `EncoderError.deadlineExceeded` when the entrypoint lookup or the
@@ -22,14 +24,13 @@ extension CoreAIEntrypointActor where Model == AIModel, Function == InferenceFun
     ///   cancelled.
     func run(shape: InferenceShape, inputs: [String: InputValues]) async throws -> (values: [Float], shape: [Int]) {
         if let dead = gate.deadReason { throw EncoderError.modelDead(dead) }
-        let function = try await function(named: shape.entrypointName)
+        let function = try await function(named: ladder.entrypointName(for: shape))
         var arrays: [String: NDArray] = [:]
         for name in inputNames {
             guard let values = inputs[name] else {
                 throw EncoderError.inferenceFailed("\(modelID): no values for input '\(name)'")
             }
-            arrays[name] = try Self.makeInput(
-                function, named: name, rows: shape.rows, length: shape.length, values: values, modelID: modelID)
+            arrays[name] = try Self.makeInput(function, named: name, shape: shape, values: values, modelID: modelID)
         }
         let output: NDArray?
         do {
@@ -84,45 +85,6 @@ extension CoreAIEntrypointActor where Model == AIModel, Function == InferenceFun
             guard lookedUpFor == generation else { continue }
             functions[name] = function
             return function
-        }
-    }
-
-    /// A static `[rows, length]` input in the type its descriptor declares,
-    /// filled through its storage, stride-aware.
-    private static func makeInput(_ function: InferenceFunction, named name: String, rows: Int, length: Int,
-                                  values: InputValues, modelID: String) throws -> NDArray {
-        guard case .ndArray(let descriptor) = function.descriptor.inputDescriptor(of: name) else {
-            throw EncoderError.inferenceFailed("\(modelID): input '\(name)' is not an array")
-        }
-        guard descriptor.shape == [rows, length] else {
-            throw EncoderError.inferenceFailed(
-                "\(modelID): input '\(name)' is \(descriptor.shape), the entrypoint for [\(rows), \(length)] was expected")
-        }
-        var array = NDArray(descriptor: descriptor)
-        switch values {
-        case .int16(let scalars):
-            guard descriptor.scalarType == .int16 else {
-                throw EncoderError.inferenceFailed("\(modelID): input '\(name)' is \(descriptor.scalarType), expected int16")
-            }
-            fill(&array, with: scalars, rows: rows, length: length)
-        case .float16(let scalars):
-            guard descriptor.scalarType == .float16 else {
-                throw EncoderError.inferenceFailed("\(modelID): input '\(name)' is \(descriptor.scalarType), expected float16")
-            }
-            fill(&array, with: scalars, rows: rows, length: length)
-        }
-        return array
-    }
-
-    /// Write row-major `values` into `array` through its strides.
-    private static func fill<Scalar: BitwiseCopyable>(_ array: inout NDArray, with values: [Scalar], rows: Int, length: Int) {
-        let view = array.mutableView(as: Scalar.self)
-        view.withUnsafeMutablePointer { ptr, _, strides in
-            for r in 0..<rows {
-                for c in 0..<length {
-                    ptr[r * strides[0] + c * strides[1]] = values[r * length + c]
-                }
-            }
         }
     }
 }

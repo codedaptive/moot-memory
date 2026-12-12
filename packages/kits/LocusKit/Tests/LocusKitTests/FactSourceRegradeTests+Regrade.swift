@@ -12,7 +12,7 @@ extension FactSourceRegradeTests {
         var before: [String: StorageRow] = [:]
         for id in Self.regraded + Self.untouched { before[id] = try await row(f.storage, "kg_facts", id) }
 
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.restricted))
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.restricted), now: filedAt)
         let raised = try await row(f.storage, "drawers", f.source.id)
         for id in Self.regraded {
             let fact = try await row(f.storage, "kg_facts", id)
@@ -37,7 +37,7 @@ extension FactSourceRegradeTests {
         for id in Self.regraded { stamps += try await regradeEvents(f.estate, id).map(\.hlc) }
         #expect(Set(stamps.map { "\($0.physicalTime).\($0.logicalCount).\($0.nodeID)" }).count == stamps.count)
 
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.normal))
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.normal), now: filedAt)
         for id in Self.regraded {
             let fact = try await row(f.storage, "kg_facts", id)
             #expect(bits(fact, "adjectiveBitmap") == bits(before[id]!, "adjectiveBitmap"), "\(id): lowered back")
@@ -51,7 +51,7 @@ extension FactSourceRegradeTests {
     @Test("a trust re-grade reaches the facts the same way")
     func trustRegrade() async throws {
         let f = try await fixture()
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.derived))
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.derived), now: filedAt)
         let source = try await row(f.storage, "drawers", f.source.id)
         for id in Self.regraded {
             let fact = try await row(f.storage, "kg_facts", id)
@@ -65,7 +65,7 @@ extension FactSourceRegradeTests {
     func regradeEventIsAdmittedThroughTheGateOnMutate() async throws {
         let f = try await fixture()
         let priorRow = try await row(f.storage, "kg_facts", Self.active)
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.restricted))
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.restricted), now: filedAt)
         let storedRow = try await row(f.storage, "kg_facts", Self.active)
         let source = try await row(f.storage, "drawers", f.source.id)
         #expect(bits(storedRow, "adjectiveBitmap") != bits(priorRow, "adjectiveBitmap"), "the fact was re-graded")

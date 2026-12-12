@@ -9,10 +9,10 @@ extension FactSourceRegradeTests {
     @Test("receivers agree after a relaxation, fact or drawer first, sent a floor or not, sent the insert-time row; the stale-source case stays stricter, fail-safe")
     func receiversConvergeAfterARelaxation() async throws {
         let a = try await fixture()
-        try await a.estate.mutate(rowID: a.source.id, kind: .correctSensitivity(.elevated))
+        try await a.estate.mutate(rowID: a.source.id, kind: .correctSensitivity(.elevated), now: filedAt)
         let fact = try await record(a.storage, "kg_facts", Self.active)
         let tightened = try await record(a.storage, "drawers", a.source.id)
-        try await a.estate.mutate(rowID: a.source.id, kind: .correctSensitivity(.normal))
+        try await a.estate.mutate(rowID: a.source.id, kind: .correctSensitivity(.normal), now: filedAt)
         let relaxed = try await record(a.storage, "drawers", a.source.id)
         let origin = bits(try await row(a.storage, "kg_facts", Self.active), "adjectiveBitmap")
         #expect((origin >> 6) & 63 == 0, "the filing device relaxes back to the filed access")
@@ -26,7 +26,8 @@ extension FactSourceRegradeTests {
                                            ("no sender floor", unfloored, false), ("insert-time row", insertTime, false)] {
             let url = TestStorage.tempURL()
             let storageB = TestStorage.sqlite(url)
-            _ = try await Estate.create(storage: storageB, owner: OwnerCredentials(ownerIdentifier: "test-owner"))
+            _ = try await Estate.create(storage: storageB, owner: OwnerCredentials(ownerIdentifier: "test-owner"),
+                now: filedAt)
             let seam = SensitivityFilteredStorage(wrapping: storageB, ceiling: .secret)
             if drawerFirst { _ = try await seam.rowStore.upsertSync(table: "drawers", values: tightened, conflictColumns: ["id"]) }
             _ = try await seam.rowStore.insertSync(table: "kg_facts", values: sent)
@@ -43,7 +44,8 @@ extension FactSourceRegradeTests {
         // tightened field and stays stricter after the relaxation.
         let url = TestStorage.tempURL()
         let storageC = TestStorage.sqlite(url)
-        _ = try await Estate.create(storage: storageC, owner: OwnerCredentials(ownerIdentifier: "test-owner"))
+        _ = try await Estate.create(storage: storageC, owner: OwnerCredentials(ownerIdentifier: "test-owner"),
+            now: filedAt)
         let seam = SensitivityFilteredStorage(wrapping: storageC, ceiling: .secret)
         _ = try await seam.rowStore.upsertSync(table: "drawers", values: relaxed, conflictColumns: ["id"])
         _ = try await seam.rowStore.insertSync(table: "kg_facts", values: unfloored)
@@ -64,9 +66,9 @@ extension FactSourceRegradeTests {
         _ = try await SensitivityFilteredStorage(wrapping: f.storage, ceiling: .secret).rowStore.insertSync(table: "kg_facts", values: sent)
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         _ = try await LaxFactRegrade.backfill(storage: f.storage, now: now)
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.secret))
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.secret), now: filedAt)
         _ = try await LaxFactRegrade.backfill(storage: f.storage, now: now)
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.normal))
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.normal), now: filedAt)
         let fact = try await row(f.storage, "kg_facts", Self.secretID)
         #expect((bits(fact, "adjectiveBitmap") >> 6) & 63 == 48, "still secret: its arrival floor survived the upgrade")
         #expect(KGFact.accessFloor(operational: bits(fact, "operationalBitmap")) == with(0, sensitivity: 48, exportability: 0, trust: 0))
@@ -86,7 +88,8 @@ extension FactSourceRegradeTests {
         for drawerFirst in [false, true] {
             let url = TestStorage.tempURL()
             let storageB = TestStorage.sqlite(url)
-            _ = try await Estate.create(storage: storageB, owner: OwnerCredentials(ownerIdentifier: "test-owner"))
+            _ = try await Estate.create(storage: storageB, owner: OwnerCredentials(ownerIdentifier: "test-owner"),
+                now: filedAt)
             let seam = SensitivityFilteredStorage(wrapping: storageB, ceiling: .secret)
             if drawerFirst { _ = try await seam.rowStore.upsertSync(table: "drawers", values: drawer, conflictColumns: ["id"]) }
             _ = try await seam.rowStore.insertSync(table: "kg_facts", values: fact)

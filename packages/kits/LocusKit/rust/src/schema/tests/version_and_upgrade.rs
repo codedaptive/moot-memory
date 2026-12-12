@@ -6,13 +6,38 @@ fn kit_id_matches_swift() {
     assert_eq!(KIT_ID, "LocusKit");
 }
 
-/// v24: the v10 → v23 ladder followed by the obsolete debt-index drop hop.
+/// The v24 hop drops the three obsolete debt indices.
 #[test]
 fn schema_version_is_twenty_four_with_debt_index_drop_hop() {
-    assert_eq!(SCHEMA_VERSION, 24);
+    let m = schema();
+    let drop_hop = m.migrations.iter().find(|hop| hop.to_version == 24).unwrap();
+    assert_eq!((drop_hop.from_version, drop_hop.to_version), (23, 24));
+    assert_eq!(drop_hop.operations.len(), 3);
+    for (operation, expected) in drop_hop.operations.iter().zip([
+        "idx_drawers_span_debt",
+        "idx_kg_facts_vector_debt",
+        "idx_kg_facts_vector_holders",
+    ]) {
+        assert!(matches!(operation, SchemaOperation::DropIndex { name } if name == expected));
+    }
+}
+
+/// The v25 ladder adds snapshot HLC columns.
+#[test]
+fn schema_version_is_twenty_five_with_snapshot_hlc_hop() {
+    assert_eq!(SCHEMA_VERSION, 25);
     assert_eq!(SUPPORTED_UPGRADE_FLOOR, 10);
     let m = schema();
-    assert_eq!(m.migrations.len(), 6);
+    assert_eq!(m.migrations.len(), 7);
+    let snapshot_hop = m.migrations.last().unwrap();
+    assert_eq!((snapshot_hop.from_version, snapshot_hop.to_version), (24, 25));
+    assert_eq!(snapshot_hop.operations.len(), 3);
+    for (operation, name) in snapshot_hop.operations.iter().zip(["physical_time", "logical_count", "node_id"]) {
+        assert!(matches!(operation, SchemaOperation::AddColumn { table, column }
+            if table == "snapshot_registry" && column.name == name
+                && column.column_type == ColumnType::Int && !column.nullable
+                && column.default_value == Some(TypedValue::Int(0))), "{operation:?}");
+    }
     let marker = &m.migrations[2];
     assert_eq!((marker.from_version, marker.to_version), (20, 21));
     assert!(matches!(&marker.operations[0], SchemaOperation::AddColumn { table, column }
@@ -27,16 +52,6 @@ fn schema_version_is_twenty_four_with_debt_index_drop_hop() {
     assert!(matches!(&event_time_hop.operations[0], SchemaOperation::Custom { sqlite: Some(sql), .. } if sql == EVENT_TIME_REPAIR_SQL));
     assert!(matches!(&event_time_hop.operations[1], SchemaOperation::RebuildTable { name } if name == "drawers"));
     assert!(matches!(&event_time_hop.operations[2], SchemaOperation::AddIndex(index) if index.name == "idx_drawers_eventTime"));
-    let drop_hop = &m.migrations[5];
-    assert_eq!((drop_hop.from_version, drop_hop.to_version), (23, 24));
-    assert_eq!(drop_hop.operations.len(), 3);
-    for (operation, expected) in drop_hop.operations.iter().zip([
-        "idx_drawers_span_debt",
-        "idx_kg_facts_vector_debt",
-        "idx_kg_facts_vector_holders",
-    ]) {
-        assert!(matches!(operation, SchemaOperation::DropIndex { name } if name == expected));
-    }
     let drawers = drawers_table();
     let event_time = drawers.columns.iter().find(|c| c.name == "eventTime").expect("eventTime column");
     assert!(!event_time.nullable, "eventTime is NOT NULL since v23");
@@ -75,7 +90,7 @@ fn schema_version_is_twenty_four_with_debt_index_drop_hop() {
 }
 
 /// `upgrade_path` is the refusal gate `mootx01 upgrade` applies before
-/// opening the schema: 0 fresh, 10/19/20/21/22/23 upgrade, 24 current,
+/// opening the schema: 0 fresh, 10/19/20/21/22/23/24 upgrade, 25 current,
 /// and all other versions refused.
 #[test]
 fn upgrade_path_accepts_only_fresh_floor_and_current() {
@@ -86,8 +101,9 @@ fn upgrade_path_accepts_only_fresh_floor_and_current() {
     assert_eq!(upgrade_path(21), SchemaUpgradePath::Upgrade { from: 21 });
     assert_eq!(upgrade_path(22), SchemaUpgradePath::Upgrade { from: 22 });
     assert_eq!(upgrade_path(23), SchemaUpgradePath::Upgrade { from: 23 });
-    assert_eq!(upgrade_path(24), SchemaUpgradePath::Current);
-    for found in [1, 9, 11, 12, 13, 14, 15, 16, 17, 18, 25] {
+    assert_eq!(upgrade_path(24), SchemaUpgradePath::Upgrade { from: 24 });
+    assert_eq!(upgrade_path(25), SchemaUpgradePath::Current);
+    for found in [1, 9, 11, 12, 13, 14, 15, 16, 17, 18, 26] {
         assert_eq!(upgrade_path(found), SchemaUpgradePath::Unsupported { found });
     }
 }

@@ -19,7 +19,7 @@ extension ReadUpReaderAxisTests {
     @Test("repair stored tier: a tunnel stored at raw 0...63 keeps its tier read up when repaired with a normal caller bitmap")
     func repairKeepsStoredTierReadUp() async throws {
         let storage = TestStorage.sqlite(TestStorage.tempURL())
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: now)
         var mismatches: [String] = []
         for raw in Int64(0)...63 {
             let id = "repair-stored-\(raw)"
@@ -46,7 +46,7 @@ extension ReadUpReaderAxisTests {
     @Test("repair caller bitmap: a caller sensitivity raw 0...63 is refused unless declared, and a refused repair leaves the stored tunnel byte-identical")
     func repairRefusesUndeclaredCallerTier() async throws {
         let storage = TestStorage.sqlite(TestStorage.tempURL())
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: now)
         var mismatches: [String] = []
         for raw in Int64(0)...63 {
             let id = "repair-caller-\(raw)"

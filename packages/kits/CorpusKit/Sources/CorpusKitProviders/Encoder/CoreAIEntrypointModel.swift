@@ -1,9 +1,10 @@
 // CoreAIEntrypointModel.swift
 //
-// The Core AI asset both encoder seams run (the Arctic span encoder and the
-// MiniLM cross encoder), loaded under the load policy on the compute unit
+// A Core AI encoder asset, loaded under the load policy on the compute unit
 // the caller requests, with one static entrypoint per `InferenceShape` the
-// asset carries (its `ShapeLadder`).
+// asset carries (its `ShapeLadder`). The span encoder (Arctic) runs one
+// asset; the cross encoder (MiniLM) runs two, embed and encode, each its own
+// model.
 //
 // The policy (the Neural Engine rule: every Core AI encoder runs on the
 // engine unless an operator chooses another unit through the estate's
@@ -63,10 +64,12 @@
 // the proof of engine placement.
 //
 // Core AI specialises every entrypoint of the asset when the model loads.
-// The load reads the shape ladder from the asset's function names (one per
-// `r<rows>_l<length>` entrypoint; the product ships six) and checks the
-// smallest shape's inputs and output; an entrypoint's function is looked up
-// on first use and kept, its inputs and output checked again then.
+// The load reads the shape ladder from the asset's function names of the
+// form `[prefix]r<rows>_l<length>` (the prefix empty for the span asset,
+// `embed_` or `encode_` for the cross encoder's two; the product ships six
+// shapes per asset) and checks the smallest shape's inputs and output; an
+// entrypoint's function is looked up on first use and kept, its inputs and
+// output checked again then.
 
 import Foundation
 import ModelRuntimeKit

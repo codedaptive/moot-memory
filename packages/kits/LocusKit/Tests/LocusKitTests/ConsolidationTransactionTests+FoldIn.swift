@@ -12,10 +12,10 @@ extension ConsolidationTransactionTests {
         let d2 = episodicDrawer(id: "fi-c2")
         let d3 = episodicDrawer(id: "fi-c3")
         let d4 = episodicDrawer(id: "fi-c4")
-        try await store.addDrawer(d1)
-        try await store.addDrawer(d2)
-        try await store.addDrawer(d3)
-        try await store.addDrawer(d4)
+        try await store.addDrawer(d1, now: TestInstant.now)
+        try await store.addDrawer(d2, now: TestInstant.now)
+        try await store.addDrawer(d3, now: TestInstant.now)
+        try await store.addDrawer(d4, now: TestInstant.now)
         let vague = vagueDrawer(id: "fi-v1")
         try await store.consolidateTransactionally(
             vagueDrawer: vague,
@@ -51,7 +51,7 @@ extension ConsolidationTransactionTests {
         let (store, _) = try await makeStore()
         let prior = episodicDrawer(id: "fir-prior")
         let constituents = (1...3).map { episodicDrawer(id: "fir-c\($0)") }
-        for drawer in [prior] + constituents { try await store.addDrawer(drawer) }
+        for drawer in [prior] + constituents { try await store.addDrawer(drawer, now: TestInstant.now) }
         let vagueV2 = Drawer(
             id: TestStorage.tid("fir-v2"), content: "enlarged vague summary",
             parentNodeId: prior.parentNodeId, addedBy: "newton",

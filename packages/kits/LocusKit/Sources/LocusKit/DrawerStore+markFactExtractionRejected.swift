@@ -19,12 +19,13 @@ extension DrawerStore {
     /// inference snapshot, and `recipeID` is the active recipe. Returns nil when
     /// the source or recipe changed, 0 when already settled, 1 when written.
     /// The rejected row stays in the estate as the analysis corpus; the reason
-    /// lives in the duty's checkpoint row.
+    /// lives in the duty's checkpoint row. The caller's `now` stamps the
+    /// source transaction's derived rows.
     public func markFactExtractionRejected(
-        sourceID: String, expectedContent: String, recipeID: String
+        sourceID: String, expectedContent: String, recipeID: String, now: Date
     ) async throws -> Int? {
         try Self.validateNonEmpty(sourceID, label: "sourceID")
-        return try await sourceTransaction(isolation: .serializable) { txn in
+        return try await sourceTransaction(isolation: .serializable, now: now) { txn in
             guard let selected = try await LocusID.preferredRow(table: "drawers", id: sourceID,
                 rows: txn.rowStore, columns: ["id"]) else { return nil }
             let predicate: StoragePredicate = .and([

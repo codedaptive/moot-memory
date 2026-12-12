@@ -12,7 +12,7 @@ use locus_kit::kg_fact::KGFact;
 use persistence_kit::*;
 
 use super::support::{
-    ACCEPTED, ACCESS, CONTESTED_RAW, SECRET, add_accepted, bits, file, fixture, record,
+    ACCEPTED, ACCESS, CONTESTED_RAW, MUTATE_NOW, SECRET, add_accepted, bits, file, fixture, record,
     regrade_source, row, with,
 };
 
@@ -33,7 +33,7 @@ fn a_live_regrade_marks_a_stored_whole_floor() {
     // A live re-grade that writes the fact: the trust tightened to ambient. The
     // write records the stored whole floor as it records any floor: marked
     // (S-289).
-    f.estate.mutate(&f.source.id, MutationKind::CorrectTrust(Trust::Ambient), None).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectTrust(Trust::Ambient), None, MUTATE_NOW).unwrap();
     let regraded = row(&f.storage, "kg_facts", SECRET);
     assert_eq!((bits(&regraded, "adjectiveBitmap") >> 18) & 63, 6, "the re-grade wrote the fact");
     assert_eq!(KGFact::access_floor_of(bits(&regraded, "operationalBitmap")), KGFact::access_floor_of(planted),
@@ -57,8 +57,8 @@ fn a_sync_demoted_accepted_whole_floor_is_marked_by_the_live_regrade() {
     let f = fixture();
     // An accepted fact needs a canonical source (S-1); elevated, so the floor
     // holds a field stricter than the laxest.
-    f.estate.mutate(&f.source.id, MutationKind::CorrectTrust(Trust::Canonical), None).unwrap();
-    f.estate.mutate(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Elevated), None).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectTrust(Trust::Canonical), None, MUTATE_NOW).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Elevated), None, MUTATE_NOW).unwrap();
     let accepted = add_accepted(&f, ACCEPTED);
     // An old whole floor (bit 17 set, bit 36 clear) at the accepted access.
     let filed_operational = bits(&row(&f.storage, "kg_facts", ACCEPTED), "operationalBitmap");
@@ -84,7 +84,7 @@ fn a_sync_demoted_accepted_whole_floor_is_marked_by_the_live_regrade() {
     assert_eq!(held_operational & KGFact::ACCESS_FLOOR_PER_FIELD_FLAG, 0, "still unmarked");
     assert_eq!(KGFact::access_floor_of(held_operational), planted_floor, "the floor payload unchanged");
     // A live re-grade that writes it: the trust tightened to ambient.
-    f.estate.mutate(&f.source.id, MutationKind::CorrectTrust(Trust::Ambient), None).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectTrust(Trust::Ambient), None, MUTATE_NOW).unwrap();
     let written = row(&f.storage, "kg_facts", ACCEPTED);
     let adjective = bits(&written, "adjectiveBitmap");
     assert_ne!(adjective, bits(&contested, "adjectiveBitmap"), "the re-grade wrote the fact");
@@ -99,8 +99,8 @@ fn a_sync_demoted_accepted_whole_floor_is_marked_by_the_live_regrade() {
     assert_eq!(bits(&written, "operationalBitmap"), held_operational | KGFact::ACCESS_FLOOR_PER_FIELD_FLAG,
         "the stored whole floor is marked, every other operational bit kept");
     // Relaxed back to a normal, canonical source: every floored field holds.
-    f.estate.mutate(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Normal), None).unwrap();
-    f.estate.mutate(&f.source.id, MutationKind::CorrectTrust(Trust::Canonical), None).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Normal), None, MUTATE_NOW).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectTrust(Trust::Canonical), None, MUTATE_NOW).unwrap();
     let relaxed = bits(&row(&f.storage, "kg_facts", ACCEPTED), "adjectiveBitmap");
     at_least_as_strict_as_the_floor(relaxed, "after the relaxation");
     assert_eq!((relaxed >> 6) & 63, 16, "still elevated, its floored sensitivity");

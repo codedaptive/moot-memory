@@ -1,5 +1,6 @@
 //! `GliclassRuntimeShape`: the static limits a GLiClass finder member runs under.
 use super::ClassTokenPooling;
+use crate::gliclass_member::GliclassMemberManifest;
 use model_runtime_kit::{ModelPackageDescriptor, RuntimeFailure};
 use std::path::Path;
 
@@ -18,17 +19,15 @@ pub struct GliclassRuntimeShape {
 }
 
 impl GliclassRuntimeShape {
-    /// The finder member manifest's shape, from the `member_manifest.json`
-    /// asset the descriptor lists (fully validated for `runtime`). A
-    /// descriptor that lists none, or an invalid manifest, is
-    /// `UnsupportedPackage`. Swift: `GliclassRuntimeShape.forPackage`.
     pub fn for_package(descriptor: &ModelPackageDescriptor, runtime: &str) -> Result<Self, RuntimeFailure> {
+        Self::member_manifest(descriptor, runtime).map(|manifest| manifest.shape())
+    }
+
+    pub fn member_manifest(descriptor: &ModelPackageDescriptor, runtime: &str) -> Result<GliclassMemberManifest, RuntimeFailure> {
         let Some(asset) = descriptor.assets.iter().find(|a| a.name == crate::gliclass_member::MEMBER_MANIFEST) else {
             return Err(RuntimeFailure::UnsupportedPackage);
         };
         let directory = Path::new(&asset.path).parent().ok_or(RuntimeFailure::AssetMismatch)?;
-        crate::gliclass_member::GliclassMemberManifest::load(directory, runtime)
-            .map(|manifest| manifest.shape())
-            .map_err(|_| RuntimeFailure::UnsupportedPackage)
+        GliclassMemberManifest::load(directory, runtime).map_err(|_| RuntimeFailure::UnsupportedPackage)
     }
 }

@@ -41,7 +41,7 @@ struct TunnelExpungeFollowupsTests {
     func captureReturnsTheStampedTunnel() async throws {
         let url = TestStorage.tempURL()
         let estate = try await Estate.create(storage: TestStorage.sqlite(url),
-                                             owner: OwnerCredentials(ownerIdentifier: "tunnel-owner"))
+                                             owner: OwnerCredentials(ownerIdentifier: "tunnel-owner"), now: now)
         let secret = try await estate.capture(CaptureFrame(content: "a secret drawer", channel: .typed,
             room: "tiers", latticeAnchor: LatticeAnchor(udcCode: "004"), addedBy: "test-agent",
             embeddingModelID: "minilm-v6", sensitivity: .secret), now: now).id

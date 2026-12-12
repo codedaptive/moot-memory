@@ -33,14 +33,14 @@ struct RecallInternalReadFailureTests {
     private func seededEstate(url: URL) async throws -> Estate {
         let storage = TestStorage.sqlite(url)
         _ = try await Estate.create(storage: storage,
-                                    owner: OwnerCredentials(ownerIdentifier: "o"))
+                                    owner: OwnerCredentials(ownerIdentifier: "o"), now: TestInstant.now)
         // Seed node tree: root → wing "w" → room "r1"
         let nodeStore = NodeStore(storage: storage)
         let root = try await nodeStore.createRoot(displayName: "Estate", now: Date())
         let wing = try await nodeStore.createNode(displayName: "w", parentId: root.id, now: Date())
         let room = try await nodeStore.createNode(displayName: "r1", parentId: wing.id, now: Date())
-        let drawerStore = try await DrawerStore(storage: storage)
-        try await drawerStore.addDrawer(voiceDrawer(id: "d1", parentNodeId: room.id.uuidString))
+        let drawerStore = try await DrawerStore(storage: storage, now: TestInstant.now)
+        try await drawerStore.addDrawer(voiceDrawer(id: "d1", parentNodeId: room.id.uuidString), now: TestInstant.now)
         return try await Estate.open(
             storage: storage,
             owner: OwnerCredentials(ownerIdentifier: "o"),
@@ -48,7 +48,7 @@ struct RecallInternalReadFailureTests {
             // would mint into the real login keychain — keep test identities
             // in memory. (These tests assert recall-failure surfacing, not
             // signing, so a fresh store per open is fine.)
-            identityKeyStore: InMemoryEstateIdentityKeyStore())
+            identityKeyStore: InMemoryEstateIdentityKeyStore(), now: TestInstant.now)
     }
 
     private func drain(_ stream: RecallStream) async -> [String] {
@@ -64,7 +64,7 @@ struct RecallInternalReadFailureTests {
         let url = TestStorage.tempURL()
         let storage = TestStorage.sqlite(url)
         _ = try await Estate.create(storage: storage,
-                                    owner: OwnerCredentials(ownerIdentifier: "o"))
+                                    owner: OwnerCredentials(ownerIdentifier: "o"), now: TestInstant.now)
         let estate = try await Estate.open(
             storage: storage,
             owner: OwnerCredentials(ownerIdentifier: "o"),
@@ -72,10 +72,10 @@ struct RecallInternalReadFailureTests {
             // mint into the login keychain. Keep test identities in memory. These
             // tests assert recall-failure surfacing, not signing, so a fresh store per
             // open is fine.
-            identityKeyStore: InMemoryEstateIdentityKeyStore())
+            identityKeyStore: InMemoryEstateIdentityKeyStore(), now: TestInstant.now)
 
         // No fault armed. An empty estate must return [] with no stages.
-        let stream = await estate.recall(RecallFrame(filterChain: []))
+        let stream = await estate.recall(RecallFrame(filterChain: []), now: TestInstant.now)
         let ids = await drain(stream)
         #expect(ids.isEmpty)
         #expect(stream.degradedStages.isEmpty,
@@ -86,7 +86,7 @@ struct RecallInternalReadFailureTests {
     func successfulRecallHasNoDegradedStage() async throws {
         let url = TestStorage.tempURL()
         let estate = try await seededEstate(url: url)
-        let stream = await estate.recall(RecallFrame(filterChain: [.hasFeatureFlag(.hasVoice)]))
+        let stream = await estate.recall(RecallFrame(filterChain: [.hasFeatureFlag(.hasVoice)]), now: TestInstant.now)
         let ids = await drain(stream)
         #expect(ids == [TestStorage.tid("d1")])
         #expect(stream.degradedStages.isEmpty)
@@ -100,7 +100,7 @@ struct RecallInternalReadFailureTests {
         let estate = try await seededEstate(url: url)
         await estate._setTestForceInternalReadError(.liveRows)
         // Empty filter chain → non-pruning bounded scan path (liveRows).
-        let stream = await estate.recall(RecallFrame(filterChain: []))
+        let stream = await estate.recall(RecallFrame(filterChain: []), now: TestInstant.now)
         let ids = await drain(stream)
         #expect(ids.isEmpty, "failed scan yields no rows")
         #expect(stream.degradedStages == ["locus.liveRows.readFailed"],
@@ -113,7 +113,7 @@ struct RecallInternalReadFailureTests {
         let estate = try await seededEstate(url: url)
         await estate._setTestForceInternalReadError(.roomFingerprints)
         // Prunable filter → fingerprint-pruning path (roomLevelEntries).
-        let stream = await estate.recall(RecallFrame(filterChain: [.hasFeatureFlag(.hasVoice)]))
+        let stream = await estate.recall(RecallFrame(filterChain: [.hasFeatureFlag(.hasVoice)]), now: TestInstant.now)
         let ids = await drain(stream)
         #expect(ids.isEmpty)
         #expect(stream.degradedStages == ["locus.roomFingerprints.readFailed"])
@@ -124,7 +124,7 @@ struct RecallInternalReadFailureTests {
         let url = TestStorage.tempURL()
         let estate = try await seededEstate(url: url)
         await estate._setTestForceInternalReadError(.roomDrawerRead)
-        let stream = await estate.recall(RecallFrame(filterChain: [.hasFeatureFlag(.hasVoice)]))
+        let stream = await estate.recall(RecallFrame(filterChain: [.hasFeatureFlag(.hasVoice)]), now: TestInstant.now)
         let ids = await drain(stream)
         #expect(ids.isEmpty, "a failed surviving-room read yields no rows for that room")
         #expect(stream.degradedStages == ["locus.roomDrawerRead.readFailed"])
@@ -135,7 +135,7 @@ struct RecallInternalReadFailureTests {
         let url = TestStorage.tempURL()
         let estate = try await seededEstate(url: url)
         await estate._setTestForceInternalReadError(.bitmapEval)
-        let stream = await estate.recall(RecallFrame(filterChain: []))
+        let stream = await estate.recall(RecallFrame(filterChain: []), now: TestInstant.now)
         let ids = await drain(stream)
         #expect(ids.isEmpty)
         #expect(stream.degradedStages == ["locus.bitmapEval.failed"])
@@ -157,7 +157,7 @@ struct RecallInternalReadFailureTests {
         // traceLimit opts the caller into the reward cycle so the write path runs.
         var frame = RecallFrame(filterChain: [.hasFeatureFlag(.hasVoice)])
         frame.traceLimit = 5
-        let stream = await estate.recall(frame)
+        let stream = await estate.recall(frame, now: TestInstant.now)
         let ids = await drain(stream)
         // Non-throwing: the caller STILL receives its rows despite the lost trace.
         #expect(ids == [TestStorage.tid("d1")],
@@ -174,7 +174,7 @@ struct RecallInternalReadFailureTests {
         // No fault armed — a genuine successful trace write records nothing.
         var frame = RecallFrame(filterChain: [.hasFeatureFlag(.hasVoice)])
         frame.traceLimit = 5
-        let stream = await estate.recall(frame)
+        let stream = await estate.recall(frame, now: TestInstant.now)
         let ids = await drain(stream)
         #expect(ids == [TestStorage.tid("d1")])
         #expect(stream.degradedStages.isEmpty,
@@ -189,12 +189,12 @@ struct RecallInternalReadFailureTests {
         let estate = try await seededEstate(url: url)
         await estate._setTestForceInternalReadError(.liveRows)
 
-        let firstStream = await estate.recall(RecallFrame(filterChain: []))
+        let firstStream = await estate.recall(RecallFrame(filterChain: []), now: TestInstant.now)
         _ = await drain(firstStream)
         #expect(firstStream.degradedStages == ["locus.liveRows.readFailed"])
 
         // Seam consumed — the next recall is a normal, successful read.
-        let secondStream = await estate.recall(RecallFrame(filterChain: [.hasFeatureFlag(.hasVoice)]))
+        let secondStream = await estate.recall(RecallFrame(filterChain: [.hasFeatureFlag(.hasVoice)]), now: TestInstant.now)
         let ids = await drain(secondStream)
         #expect(ids == [TestStorage.tid("d1")])
         #expect(secondStream.degradedStages.isEmpty)

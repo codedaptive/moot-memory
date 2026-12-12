@@ -41,7 +41,7 @@ extension HCDDiscriminatingTests {
             )
         }
 
-        // THETA rebuild: persists all nodes to the hnsw_graph table.
+        // Rebuild: persists all nodes to the hnsw_graph table.
         try await store.rebuildHNSWIndex(for: Self.hnswModel)
 
         // Poison: insert one bad hnsw_graph row directly into storage.

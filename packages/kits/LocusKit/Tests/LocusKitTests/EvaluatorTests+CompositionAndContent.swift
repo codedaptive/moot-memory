@@ -24,7 +24,8 @@ extension EvaluatorTests {
             RecallFrame(filterChain: [
                 .all([.currentlyBelieve, .not(.trustworthy)]),
                 .userConfirmed
-            ])
+            ]),
+            now: TestInstant.now
         )
         let rows = await drain(stream)
         #expect(rows.count == 1)
@@ -40,7 +41,8 @@ extension EvaluatorTests {
         _ = try await captureAndConfirm(frame(content: "hello world"), into: estate)
         _ = try await captureAndConfirm(frame(content: "goodbye moon"), into: estate)
         let stream = await estate.recall(
-            RecallFrame(filterChain: [.contentMatches("hello")])
+            RecallFrame(filterChain: [.contentMatches("hello")]),
+            now: TestInstant.now
         )
         let rows = await drain(stream)
         #expect(rows.count == 1)

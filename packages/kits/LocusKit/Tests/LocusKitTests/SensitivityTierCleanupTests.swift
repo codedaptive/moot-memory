@@ -37,7 +37,8 @@ struct SensitivityTierCleanupTests {
     func fixture() async throws -> Fixture {
         let url = TestStorage.tempURL()
         let storage = TestStorage.sqlite(url)
-        let estate = try await Estate.create(storage: storage, owner: OwnerCredentials(ownerIdentifier: "tier-owner"))
+        let estate = try await Estate.create(storage: storage, owner: OwnerCredentials(ownerIdentifier: "tier-owner"),
+            now: TestInstant.now)
         let source = try await estate.capture(CaptureFrame(content: "Jacke works at Kohler.", channel: .typed,
             room: "tiers", latticeAnchor: LatticeAnchor(udcCode: "004"), addedBy: "test-agent",
             embeddingModelID: "minilm-v6"), now: Date(timeIntervalSince1970: 1_700_000_000))

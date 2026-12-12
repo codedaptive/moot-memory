@@ -23,9 +23,9 @@ let package = Package(
         .trait(name: "StandalonePassages", description: "Compile optional standalone token-window passage indexing. GeniusLocusKit/MOOTx01 intentionally leaves this trait disabled.")
     ],
     dependencies: [
-        .package(url: "https://github.com/codedaptive/moot-core.git", exact: "1.1.8"),
-        .package(url: "https://github.com/codedaptive/moot-semantics.git", exact: "1.1.8"),
-        .package(url: "https://github.com/codedaptive/moot-system.git", exact: "1.1.8"),
+        .package(url: "https://github.com/codedaptive/moot-core.git", exact: "1.1.9"),
+        .package(url: "https://github.com/codedaptive/moot-semantics.git", exact: "1.1.9"),
+        .package(url: "https://github.com/codedaptive/moot-system.git", exact: "1.1.9"),
         .package(url: "https://github.com/apple/swift-crypto.git", from: "4.0.0")
     ],
     targets: [
@@ -89,7 +89,7 @@ let package = Package(
         ),
         .testTarget(
             name: "FactExtractionKitIntegrationTests",
-            dependencies: ["FactExtractionKit", "FactExtractionKitProviders", "FactExtractionKitTestSupport", .product(name: "ModelRuntimeKit", package: "moot-system")],
+            dependencies: ["FactExtractionKit", "FactExtractionKitProviders", "FactExtractionKitTestSupport", .product(name: "ModelRuntimeKit", package: "moot-system"), .product(name: "ModelRuntimeKitProviders", package: "moot-system")],
             path: "packages/kits/FactExtractionKit/Tests/Integration/FactExtractionKitIntegrationTests"
         ),
         .target(

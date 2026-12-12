@@ -53,7 +53,7 @@ struct EstateTests {
     func createAndClose() async throws {
         let url = makeTempURL()
 
-        let estate = try await Estate.create(storage: TestStorage.sqlite(url), owner: testOwner)
+        let estate = try await Estate.create(storage: TestStorage.sqlite(url), owner: testOwner, now: TestInstant.now)
         #expect(FileManager.default.fileExists(atPath: url.path))
         try await estate.close()
     }
@@ -72,7 +72,7 @@ struct EstateTests {
         // storage. If a backend defers its open, the refusal comes from Estate.open.
         await #expect(throws: (any Error).self) {
             let storage = try TestStorage.sqliteThrowing(bogus)
-            _ = try await Estate.open(storage: storage, owner: testOwner)
+            _ = try await Estate.open(storage: storage, owner: testOwner, now: TestInstant.now)
         }
     }
 
@@ -83,19 +83,19 @@ struct EstateTests {
     func reopenStability() async throws {
         let url = makeTempURL()
 
-        let first = try await Estate.create(storage: TestStorage.sqlite(url), owner: testOwner)
+        let first = try await Estate.create(storage: TestStorage.sqlite(url), owner: testOwner, now: TestInstant.now)
         try await first.close()
 
         let second = try await Estate.open(
             storage: TestStorage.sqlite(url), owner: testOwner,
             // In-memory identity keys, not the login keychain.
-            identityKeyStore: InMemoryEstateIdentityKeyStore())
+            identityKeyStore: InMemoryEstateIdentityKeyStore(), now: TestInstant.now)
         try await second.close()
 
         let third = try await Estate.open(
             storage: TestStorage.sqlite(url), owner: testOwner,
             // In-memory identity keys, not the login keychain.
-            identityKeyStore: InMemoryEstateIdentityKeyStore())
+            identityKeyStore: InMemoryEstateIdentityKeyStore(), now: TestInstant.now)
         try await third.close()
     }
 
@@ -108,7 +108,7 @@ struct EstateTests {
     func manifestVersionAfterCreate() async throws {
         let url = makeTempURL()
 
-        let estate = try await Estate.create(storage: TestStorage.sqlite(url), owner: testOwner)
+        let estate = try await Estate.create(storage: TestStorage.sqlite(url), owner: testOwner, now: TestInstant.now)
         defer { Task { try? await estate.close() } }
         let manifest = try await estate.manifest
         #expect(manifest.manifestVersion == "1.0")
@@ -120,7 +120,7 @@ struct EstateTests {
     func manifestBitmapLayoutVersionAfterCreate() async throws {
         let url = makeTempURL()
 
-        let estate = try await Estate.create(storage: TestStorage.sqlite(url), owner: testOwner)
+        let estate = try await Estate.create(storage: TestStorage.sqlite(url), owner: testOwner, now: TestInstant.now)
         defer { Task { try? await estate.close() } }
         let manifest = try await estate.manifest
         #expect(manifest.bitmapLayoutVersion == "v1.0")
@@ -138,7 +138,8 @@ struct EstateTests {
         let value = #"{"minConfidence":0.7}"#
 
         do {
-            let estate = try await Estate.create(storage: TestStorage.sqlite(url), owner: testOwner)
+            let estate = try await Estate.create(storage: TestStorage.sqlite(url), owner: testOwner,
+                now: TestInstant.now)
             // Absent before first write.
             let before = try await estate.meta(key: key)
             #expect(before == nil)
@@ -151,7 +152,7 @@ struct EstateTests {
         let reopened = try await Estate.open(
             storage: TestStorage.sqlite(url), owner: testOwner,
             // In-memory identity keys, not the login keychain.
-            identityKeyStore: InMemoryEstateIdentityKeyStore())
+            identityKeyStore: InMemoryEstateIdentityKeyStore(), now: TestInstant.now)
         defer { Task { try? await reopened.close() } }
         let restored = try await reopened.meta(key: key)
         #expect(restored == value, "Consumer manifest value must survive a restart")
@@ -167,7 +168,7 @@ struct EstateTests {
 
         // First, create the estate normally so the schema and
         // manifest table exist.
-        let created = try await Estate.create(storage: TestStorage.sqlite(url), owner: testOwner)
+        let created = try await Estate.create(storage: TestStorage.sqlite(url), owner: testOwner, now: TestInstant.now)
         try await created.close()
 
         // Then overwrite the bitmap_layout_version row via raw SQL.
@@ -185,7 +186,7 @@ struct EstateTests {
             _ = try await Estate.open(
             storage: TestStorage.sqlite(url), owner: testOwner,
             // In-memory identity keys, not the login keychain.
-            identityKeyStore: InMemoryEstateIdentityKeyStore())
+            identityKeyStore: InMemoryEstateIdentityKeyStore(), now: TestInstant.now)
             Issue.record("Expected manifestMismatch but open succeeded")
         } catch let EstateError.manifestMismatch(key, found, expected) {
             #expect(key == "bitmap_layout_version")
@@ -227,7 +228,8 @@ struct EstateTests {
             tinyModelTrainingCorpusSize: nil,
             operationalBitmapLayouts: nil
         )
-        let created = try await Estate.create(storage: TestStorage.sqlite(url), owner: testOwner, manifest: seed)
+        let created = try await Estate.create(storage: TestStorage.sqlite(url), owner: testOwner, manifest: seed,
+            now: TestInstant.now)
         try await created.close()
 
         let opened = try await Estate.open(
@@ -236,7 +238,7 @@ struct EstateTests {
             // would mint into the real login keychain — keep test identities
             // in memory. (These tests assert manifest/meta behavior, not
             // signing, so a fresh store per open is fine.)
-            identityKeyStore: InMemoryEstateIdentityKeyStore())
+            identityKeyStore: InMemoryEstateIdentityKeyStore(), now: TestInstant.now)
         defer { Task { try? await opened.close() } }
         let manifest = try await opened.manifest
         #expect(manifest.estateName == "Test Estate")
@@ -252,7 +254,7 @@ struct EstateTests {
     func estateUUIDIsNonZero() async throws {
         let url = makeTempURL()
 
-        let estate = try await Estate.create(storage: TestStorage.sqlite(url), owner: testOwner)
+        let estate = try await Estate.create(storage: TestStorage.sqlite(url), owner: testOwner, now: TestInstant.now)
         defer { Task { try? await estate.close() } }
         let uuid = await estate.estateUUID
         // A UUID with all zero bytes signals an uninitialised manifest.
@@ -266,14 +268,14 @@ struct EstateTests {
     func estateUUIDStableAcrossReopens() async throws {
         let url = makeTempURL()
 
-        let first = try await Estate.create(storage: TestStorage.sqlite(url), owner: testOwner)
+        let first = try await Estate.create(storage: TestStorage.sqlite(url), owner: testOwner, now: TestInstant.now)
         let firstUUID = await first.estateUUID
         try await first.close()
 
         let second = try await Estate.open(
             storage: TestStorage.sqlite(url), owner: testOwner,
             // In-memory identity keys, not the login keychain.
-            identityKeyStore: InMemoryEstateIdentityKeyStore())
+            identityKeyStore: InMemoryEstateIdentityKeyStore(), now: TestInstant.now)
         let secondUUID = await second.estateUUID
         try await second.close()
 

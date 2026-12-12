@@ -1,7 +1,5 @@
 //! Misaligned and oversized blobs are rejected.
 
-use super::*;
-
 // ── misaligned blob rejects whole graph ───────────────────────────────
 
 /// a row whose `neighbours_blob` length is not divisible by 4 must reject the

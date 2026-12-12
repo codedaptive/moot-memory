@@ -6,7 +6,7 @@ import Foundation
 import ModelRuntimeKit
 import Testing
 
-@Suite struct CrossEncoderJudgeV2IntegrationTests {
+@Suite(.serialized) struct CrossEncoderJudgeV2IntegrationTests {
     typealias Previous = CrossEncoderJudgeIntegrationTests
     struct Vectors: Decodable {
         struct Chunk: Decodable {
@@ -104,9 +104,21 @@ import Testing
         ("MOOT_CROSS_ENCODER_JUDGE_V23_COREAI", "cross_encoder_judge_j_v23_int4_coreai.json", "a4c2502205a178bed7ba6d97c4f6e69ea7ad55baa2d550f1266f8d2fe61f0faf"),
         ("MOOT_CROSS_ENCODER_JUDGE_V30_COREAI", "cross_encoder_judge_j_v30_int4_coreai.json", "9a45b79c361e3353908f6d1136224563df73db04873d846d543f6c9c89a75b68")
     ]) func realPackage(env: String, fixture: String, pin: String) async throws {
+        try await Self.checkPackage(env: env, fixture: fixture, pin: pin, expectedUnit: .gpu)
+    }
+
+    @Test(.serialized, arguments: [
+        ("MOOT_CROSS_ENCODER_JUDGE_V23_FP16_COREAI", "2cea33937a8ede69ec9f1435a39c9908d82ab408a534e3c1e7b7a97828b16c5c"),
+        ("MOOT_CROSS_ENCODER_JUDGE_V24_FP16_COREAI", "9fb70e44dbe083d706140c67bdbbc2da11a674099bf9c0ab8976f4fde9ac3320")
+    ]) func fp16Package(env: String, pin: String) async throws {
+        try await Self.checkPackage(env: env, fixture: "", pin: pin, expectedUnit: .neuralEngine)
+    }
+
+    static func checkPackage(env: String, fixture: String, pin: String, expectedUnit: ModelComputeUnit) async throws {
         guard let path = ProcessInfo.processInfo.environment[env], !path.isEmpty else { return }
         let root = URL(fileURLWithPath: path)
-        #expect(try Self.hash(Data(contentsOf: root.appendingPathComponent("reference_vectors.json"))) == pin)
+        let referenceData = try Data(contentsOf: root.appendingPathComponent("reference_vectors.json"))
+        #expect(Self.hash(referenceData) == pin)
         let package = try FactJudgePackage(directory: root, templateSHA256: "951be323c25a741a36792f487226e214dc23903cba122a5a70a3f78c5757673a")
         let tokenizer = try CrossEncoderTokenizer(url: root.appendingPathComponent("tokenizer.json"))
         if env == "MOOT_CROSS_ENCODER_JUDGE_V30_COREAI" {
@@ -117,7 +129,8 @@ import Testing
                 print("J-v30-int4-onnx \(row.rowID) checked \(row.chunks.count) chunks with J-v30 coreai tokenizer")
             }
         }
-        for row in try Self.vectors(fixture).rows {
+        let vectors = try fixture.isEmpty ? JSONDecoder().decode(Vectors.self, from: referenceData) : Self.vectors(fixture)
+        for row in vectors.rows {
             let candidate = try JudgeClaim.candidate(row.claim)
             if row.overLimit {
                 do {
@@ -133,7 +146,13 @@ import Testing
                 continue
             }
             Self.checkIDs(row, tokenizer: tokenizer)
-            let first = try await package.judge.judge(candidate, spanText: row.text, source: .localOnly)
+            let first: FactJudgment
+            do {
+                first = try await package.judge.judge(candidate, spanText: row.text, source: .localOnly)
+            } catch {
+                Issue.record("\(row.rowID): first score failed: \(error)")
+                return
+            }
             let second = try await package.judge.judge(candidate, spanText: row.text, source: .localOnly)
             guard case .local(let a) = first, case .local(let b) = second else { Issue.record("non-local judgment for \(row.rowID)"); continue }
             #expect(a == b, "\(row.rowID): first \(a), second \(b)")
@@ -142,11 +161,12 @@ import Testing
             #expect(abs(a - expected) <= 0.01, "\(row.rowID): \(a) vs \(expected)")
             #expect(abs(b - expected) <= 0.01, "\(row.rowID): \(b) vs \(expected)")
         }
-        // The requested unit is the manifest's start_chip: gpuFirstModels is empty in tests,
-        // and the shipped packages ask for gpu. Serialization keeps this folder's load newest.
+        // gpuFirstModels is empty in tests. The placement read is the newest judge placement, which is this
+        // package's only when this test runs alone under the filter: serialization keeps it newest within this
+        // suite, but other suites may load a judge in between.
         let placement = try #require(ModelPlacements.shared.all().first { $0.model == "cross-encoder judge" })
         print("cross-encoder judge requested=\(placement.requestedUnit.rawValue) loaded_on=\(placement.unit.rawValue)")
-        #expect(placement.requestedUnit == .gpu, "\(env): requested unit")
-        #expect(placement.unit == .gpu, "\(env): loaded unit")
+        #expect(placement.requestedUnit == expectedUnit, "\(env): requested unit")
+        #expect(placement.unit == expectedUnit, "\(env): loaded unit")
     }
 }

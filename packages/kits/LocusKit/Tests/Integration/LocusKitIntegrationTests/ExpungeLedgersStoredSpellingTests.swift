@@ -21,18 +21,18 @@ struct ExpungeLedgersStoredSpellingTests {
         let base: any Storage = backend == "InMemory"
             ? InMemoryStorage(configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
             : TestStorage.sqlite(url)
-        let store = try await DrawerStore(storage: base)
         let filedAt = Date(timeIntervalSince1970: 1_700_000_000)
+        let store = try await DrawerStore(storage: base, now: filedAt)
         let lineage = UUID()
         let siblingID = "22222222-2222-4222-8222-222222222222"
         try await store.addDrawer(Drawer(
             id: lower, content: "a note the owner later erased", parentNodeId: "test-parent", addedBy: "test",
             filedAt: filedAt, embeddingModelID: "minilm-v6", adjectiveBitmap: 3 << 18,
-            operationalBitmap: 0, lineageID: lineage))
+            operationalBitmap: 0, lineageID: lineage), now: filedAt)
         try await store.addDrawer(Drawer(
             id: siblingID, content: "a sibling note", parentNodeId: "test-parent", addedBy: "test",
             filedAt: filedAt, embeddingModelID: "minilm-v6", adjectiveBitmap: 3 << 18,
-            operationalBitmap: 0, lineageID: lineage))
+            operationalBitmap: 0, lineageID: lineage), now: filedAt)
         let drawerKey = StoragePredicate.eq(Column(table: "drawers", name: "id"), .text(lower))
         let preErase = try #require(try await base.rowStore.query(
             table: "drawers", where: drawerKey, orderBy: [], limit: 1, offset: nil).first)

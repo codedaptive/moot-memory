@@ -142,7 +142,7 @@ func exportedGliclassFinderMemberForwardParity() async throws {
         let ids = encoder.ids(labels: labelTexts, text: RuntimeFactFinders.rewrite(span.text))
         let windows = try GliclassPrompt.windows(ids: ids,
             specialMask: [true] + Array(repeating: false, count: ids.count - 2) + [true],
-            limit: manifest.sequenceLength).count
+            limit: manifest.sequenceLength, separator: encoder.tokens.separator).count
         longest = max(longest, ids.count)
         if ids != span.inputIDs {
             let first = (0..<min(ids.count, span.inputIDs.count)).first { ids[$0] != span.inputIDs[$0] }

@@ -23,7 +23,8 @@ struct EpochMillisRoundTripTests {
             .appendingPathComponent("locuskit-epoch-millis-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return try await Estate.create(storage: TestStorage.sqlite(dir.appendingPathComponent("estate.sqlite3")),
-                                       owner: OwnerCredentials(ownerIdentifier: "test-owner"))
+                                       owner: OwnerCredentials(ownerIdentifier: "test-owner"),
+                                       now: TestInstant.now)
     }
 
     @Test("a fractional eventTime reads back to its millisecond; a sub-ms now stamps the rounded millisecond")

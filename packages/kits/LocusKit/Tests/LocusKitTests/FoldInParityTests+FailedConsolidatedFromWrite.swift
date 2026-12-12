@@ -23,7 +23,7 @@ extension FoldInParityTests {
     @Test("consolidateTransactionally rolls back when a consolidated-from write fails", arguments: ["InMemory", "SQLite"])
     func consolidationFailedConsolidatedFromWriteRollsBack(_ backend: String) async throws {
         let base = storage(backend)
-        let estate = try await Estate.create(storage: base, owner: owner)
+        let estate = try await Estate.create(storage: base, owner: owner, now: now)
         let constituents = try await captureConstituents(estate)
         let vague = makeVague(parentNodeId: constituents[0].parentNodeId)
         // Fail the last consolidated-from insert, after the vague capture and the earlier tunnel writes.

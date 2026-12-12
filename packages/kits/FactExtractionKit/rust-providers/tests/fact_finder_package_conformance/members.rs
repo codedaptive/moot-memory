@@ -6,20 +6,26 @@ use model_runtime_kit::{
 };
 use std::sync::Arc;
 
-use super::support::package;
+use super::support::{package, package_vector};
 
 #[test]
 fn a_members_incomplete_output_or_reserved_marker_is_refused() {
     let dir = package(&[], "gliclass-candle");
-    let marker = FactFinderSelector::new(
-        FactFinderPackage::load(dir.path(), "gliclass-candle", None).unwrap(),
-        Arc::new(|_: &str, _: FactFinderMember, _: &ClassificationRequest| Err(RuntimeFailure::ReservedMarker)),
-    )
-    .unwrap();
-    assert_eq!(
-        marker.find(&["a [SEP] b".to_string()]).unwrap_err(),
-        FactExtractionError::InvalidRequest("selector span holds a reserved GLiClass marker".into())
-    );
+    for (failure, expected) in [
+        (RuntimeFailure::ReservedMarker, FactExtractionError::InvalidRequest("selector span holds a reserved GLiClass marker".into())),
+        (RuntimeFailure::AssetMismatch, FactExtractionError::Unavailable("finder member: assetMismatch".into())),
+        (
+            RuntimeFailure::RequestLimitExceeded,
+            FactExtractionError::NeedsSubdivision("finder member input exceeds its largest sequence length".into()),
+        ),
+    ] {
+        let failing = FactFinderSelector::new(
+            FactFinderPackage::load(dir.path(), "gliclass-candle", None).unwrap(),
+            Arc::new(move |_: &str, _: FactFinderMember, _: &ClassificationRequest| Err(failure.clone())),
+        )
+        .unwrap();
+        assert_eq!(failing.find(&["age".to_string()]).unwrap_err(), expected);
+    }
     let short = FactFinderSelector::new(
         FactFinderPackage::load(dir.path(), "gliclass-candle", None).unwrap(),
         Arc::new(|_: &str, _: FactFinderMember, request: &ClassificationRequest| {
@@ -30,15 +36,6 @@ fn a_members_incomplete_output_or_reserved_marker_is_refused() {
     assert_eq!(
         short.find(&["age".to_string()]).unwrap_err(),
         FactExtractionError::InferenceFailed("incomplete finder output".into())
-    );
-    // Any other runtime failure is `Unavailable`, as Swift maps it.
-    let failing = FactFinderSelector::new(
-        FactFinderPackage::load(dir.path(), "gliclass-candle", None).unwrap(),
-        Arc::new(|_: &str, _: FactFinderMember, _: &ClassificationRequest| Err(RuntimeFailure::AssetMismatch)),
-    )
-    .unwrap();
-    assert!(
-        matches!(failing.find(&["age".to_string()]).unwrap_err(), FactExtractionError::Unavailable(r) if r == "finder member: assetMismatch")
     );
 }
 
@@ -74,4 +71,21 @@ fn a_gliclass_member_manifest_sets_the_runtime_shape() {
         GliclassRuntimeShape::for_package(&descriptor, "gliclass-coreai").unwrap_err(),
         RuntimeFailure::UnsupportedPackage
     );
+}
+
+#[test]
+fn a_gliclass_members_tokenizer_and_boundary_tokens_gate_the_package() {
+    let cases = package_vector()["cases"].as_array().unwrap().clone();
+    for (name, refusal) in [
+        ("gliclass_tokenizer_absent", "invalid GLiClass finder member"),
+        ("gliclass_tokenizer_without_template", "invalid GLiClass finder member"),
+        ("label_text_holds_open_boundary_token", "invalid finder labels"),
+        ("label_text_holds_close_boundary_token", "invalid finder labels"),
+    ] {
+        let edits = cases.iter().find(|c| c["name"] == name).unwrap()["edits"].as_array().unwrap().clone();
+        let dir = package(&edits, "gliclass-candle");
+        assert_eq!(FactFinderPackage::load(dir.path(), "gliclass-candle", None).unwrap_err(), refusal, "{name}");
+    }
+    let clean = package(&[], "gliclass-candle");
+    assert!(FactFinderPackage::load(clean.path(), "gliclass-candle", None).is_ok());
 }

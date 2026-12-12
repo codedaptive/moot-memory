@@ -17,7 +17,7 @@ extension KGFactIdentityBackfillTests {
     func everyClassLandsInItsOwnColumnAndSecondRunIsIdempotent() async throws {
         let url = makeTempURL()
         let storage = TestStorage.sqlite(url)
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: TestInstant.now)
 
         // A real local anchor drawer with nonzero bitmaps, the inheritance
         // source for migrated facts.
@@ -30,13 +30,13 @@ extension KGFactIdentityBackfillTests {
             id: anchorID, content: "anchor", parentNodeId: "test-parent",
             addedBy: "bilby", filedAt: t(1_000),
             embeddingModelID: "test-v1",
-            provenance: 5, adjectiveBitmap: anchorAdjective))
+            provenance: 5, adjectiveBitmap: anchorAdjective), now: TestInstant.now)
         // The imported drawer a palace key resolves to (rule B evidence).
         try await store.addDrawer(Drawer(
             id: TestStorage.tid("imported-drawer"), content: "imported",
             parentNodeId: "test-parent", addedBy: "bilby", filedAt: t(1_001),
             embeddingModelID: "test-v1",
-            lineageID: Self.palaceLineage))
+            lineageID: Self.palaceLineage), now: TestInstant.now)
 
         func fact(_ id: String, subject: String = "s", predicate: String = "p",
                   object: String = "o", source: String) -> KGFact {
@@ -64,7 +64,7 @@ extension KGFactIdentityBackfillTests {
         try await store.addKGFact(fact("f-mystery", source: "mystery-999"))
 
         let report = try await KGFactIdentityBackfill.run(
-            storage: storage, resolveForeignKey: Self.palaceResolver)
+            storage: storage, resolveForeignKey: Self.palaceResolver, now: TestInstant.now)
 
         #expect(report.scanned == 9)
         #expect(report.hostIdentities == 4)
@@ -101,7 +101,7 @@ extension KGFactIdentityBackfillTests {
         // so it does not fire again) and the mystery row. Nothing changes.
         let before = try await store.allKGFactsIncludingRetired()
         let second = try await KGFactIdentityBackfill.run(
-            storage: storage, resolveForeignKey: Self.palaceResolver)
+            storage: storage, resolveForeignKey: Self.palaceResolver, now: TestInstant.now)
         #expect(second.scanned == 2)
         #expect(second.localDrawerIDs == 1)
         #expect(second.unclassified == 1)

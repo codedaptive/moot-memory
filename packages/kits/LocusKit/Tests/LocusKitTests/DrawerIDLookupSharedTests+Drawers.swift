@@ -88,13 +88,13 @@ extension DrawerIDLookupSharedTests {
         try await plantLookupDrawer(h, id: vectorLower, content: "lower body")
         let upperBefore = try await lookupRows(h.base, "drawers", "id", [vectorUpper])
         let lowerBefore = try await lookupRows(h.base, "drawers", "id", [vectorLower])
-        #expect(try await h.store.setSpanIndexed(drawerId: vectorLower) == 1,
+        #expect(try await h.store.setSpanIndexed(drawerId: vectorLower, now: lookupEpoch) == 1,
                 "\(backend): the lowercase request changes one row")
         let upperAfter = try await lookupRows(h.base, "drawers", "id", [vectorUpper])
         let lowerAfter = try await lookupRows(h.base, "drawers", "id", [vectorLower])
         #expect(upperAfter == upperBefore, "\(backend): the uppercase copy is untouched by the lowercase write")
         #expect(lowerAfter != lowerBefore, "\(backend): the lowercase copy is the one written")
-        #expect(try await h.store.setSSCFacts("upper facts", for: vectorUpper) == 1,
+        #expect(try await h.store.setSSCFacts("upper facts", for: vectorUpper, now: lookupEpoch) == 1,
                 "\(backend): the uppercase request changes one row")
         #expect(try await lookupRows(h.base, "drawers", "id", [vectorLower]) == lowerAfter,
                 "\(backend): the lowercase copy is untouched by the uppercase write")

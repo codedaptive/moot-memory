@@ -21,7 +21,7 @@ struct OutlineProofTests {
         let name = "locuskit-outline-test-\(UUID().uuidString).sqlite"
         let url = TestScratch.directory
             .appendingPathComponent(name)
-        return try await DrawerStore(storage: TestStorage.sqlite(url))
+        return try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
     }
 
     /// Create a drawer with deterministic content.

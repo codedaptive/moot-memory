@@ -15,7 +15,7 @@ fn estate_reanchor_empty_wing_returns_invalid_content() {
     let estate = make_estate();
     let d = basic_capture(&estate, "empty wing guard", "room-a", "000");
     let err = estate
-        .reanchor(&d.id, None, Some(""), None)
+        .reanchor_at(&d.id, None, Some(""), None, 1_700_000_500)
         .unwrap_err();
     assert!(
         matches!(err, LocusKitError::InvalidContent(_)),
@@ -30,7 +30,7 @@ fn estate_reanchor_empty_room_returns_invalid_content() {
     // is hidden from pruned recall. Reject it, mirroring the capture guard.
     let estate = make_estate();
     let d = basic_capture(&estate, "empty room guard", "room-a", "000");
-    let err = estate.reanchor(&d.id, Some(""), None, None).unwrap_err();
+    let err = estate.reanchor_at(&d.id, Some(""), None, None, 1_700_000_500).unwrap_err();
     assert!(
         matches!(err, LocusKitError::InvalidContent(_)),
         "expected InvalidContent for empty to_room, got {err:?}"
@@ -48,7 +48,7 @@ fn estate_reanchor_empty_udc_returns_invalid_content() {
         wikidata_qid: None,
         wikidata_qids_secondary: None,
     };
-    let err = estate.reanchor(&d.id, None, None, Some(anchor)).unwrap_err();
+    let err = estate.reanchor_at(&d.id, None, None, Some(anchor), 1_700_000_500).unwrap_err();
     assert!(
         matches!(err, LocusKitError::InvalidContent(_)),
         "expected InvalidContent for empty udc_code, got {err:?}"
@@ -61,7 +61,7 @@ fn estate_reanchor_whitespace_wing_returns_invalid_content() {
     let estate = make_estate();
     let d = basic_capture(&estate, "whitespace wing guard", "room-a", "000");
     let err = estate
-        .reanchor(&d.id, None, Some("   "), None)
+        .reanchor_at(&d.id, None, Some("   "), None, 1_700_000_500)
         .unwrap_err();
     assert!(
         matches!(err, LocusKitError::InvalidContent(_)),
@@ -75,6 +75,6 @@ fn estate_reanchor_valid_nonempty_wing_is_accepted() {
     let estate = make_estate();
     let d = basic_capture(&estate, "valid wing move", "room-a", "000");
     estate
-        .reanchor(&d.id, None, Some("Personal"), None)
+        .reanchor_at(&d.id, None, Some("Personal"), None, 1_700_000_500)
         .expect("non-empty to_wing must succeed");
 }

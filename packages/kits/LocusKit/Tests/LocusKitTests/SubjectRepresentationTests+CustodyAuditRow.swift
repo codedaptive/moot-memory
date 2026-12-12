@@ -18,7 +18,7 @@ extension SubjectRepresentationTests {
     func setSubjectSealsCustodyEventWithNote() async throws {
         let (store, url) = try await makeStore()
         let d = sampleDrawer(id: "scustody1")
-        try await store.addDrawer(d)
+        try await store.addDrawer(d, now: TestInstant.now)
         let rowID = try #require(UUID(uuidString: d.id))
 
         let before = try await store.auditEventsForRow(rowID).count
@@ -47,7 +47,7 @@ extension SubjectRepresentationTests {
     func setSubjectWithoutNoteSealsRowWithAbsentReason() async throws {
         let (store, url) = try await makeStore()
         let d = sampleDrawer(id: "scustody2")
-        try await store.addDrawer(d)
+        try await store.addDrawer(d, now: TestInstant.now)
         let rowID = try #require(UUID(uuidString: d.id))
 
         let before = try await store.auditEventsForRow(rowID).count
@@ -87,9 +87,9 @@ extension SubjectRepresentationTests {
         // must roll back with it. Genesis "capture" events still seal, so
         // the fixture drawer can be added normally.
         let failing = SetSubjectAuditFailingStorage(inner: TestStorage.sqlite(url))
-        let store = try await DrawerStore(storage: failing)
+        let store = try await DrawerStore(storage: failing, now: TestInstant.now)
         let d = sampleDrawer(id: "satomic1")
-        try await store.addDrawer(d)
+        try await store.addDrawer(d, now: TestInstant.now)
 
         await #expect(throws: (any Error).self, "injected audit failure must surface") {
             _ = try await store.setSubjectRepresentation(

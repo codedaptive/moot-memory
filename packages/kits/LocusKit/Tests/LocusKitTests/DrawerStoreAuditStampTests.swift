@@ -9,7 +9,8 @@ import SubstrateTypes
         try await DrawerStore(
             storage: AuditStampStorage(estateText: UUID().uuidString),
             hlc: HLCGenerator(nodeID: 42),
-            frozen: true
+            frozen: true,
+            now: TestInstant.now
         )
     }
 

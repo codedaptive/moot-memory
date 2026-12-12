@@ -5,7 +5,7 @@ use locus_kit::inbound_sync::{InboundSyncStorage, DRAWER_MASK};
 use persistence_kit::Storage;
 use persistence_kit::types::TypedValue;
 
-use super::support::{VECTOR_LOWER, VECTOR_UPPER, each_backend, lookup, plant, rows, record, bits};
+use super::support::{NOW, VECTOR_LOWER, VECTOR_UPPER, each_backend, lookup, plant, rows, record, bits};
 
 // MARK: - 10. Inbound lookups
 
@@ -17,7 +17,7 @@ fn inbound_lookups_match_other_spelling() {
     each_backend("inbound_lookups_match_other_spelling", |backend| {
         let h = lookup(backend);
         plant(&h, VECTOR_UPPER);
-        h.store.set_span_indexed(VECTOR_UPPER).expect("span the held drawer");
+        h.store.set_span_indexed_at(VECTOR_UPPER, NOW).expect("span the held drawer");
         // The arrival is the held row's record under the other spelling, carrying every device-local bit.
         let mut arrival = record(&h, "drawers", VECTOR_UPPER);
         arrival.insert("id".to_string(), TypedValue::Text(VECTOR_LOWER.to_string()));

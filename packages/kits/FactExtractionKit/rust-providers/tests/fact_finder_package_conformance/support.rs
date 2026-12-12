@@ -1,5 +1,8 @@
 use serde_json::{json, Value};
-use std::{collections::BTreeSet, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+};
 
 pub(super) fn conformance() -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../Tests/Conformance")
@@ -29,7 +32,6 @@ fn edit(object: &mut Value, path: &[Value], value: Option<Value>) {
     edit(&mut object[key], &path[1..], value);
 }
 
-/// Writes the vector's package, with `edits` applied, for `runtime`.
 pub(super) fn package(edits: &[Value], runtime: &str) -> tempfile::TempDir {
     let vector = package_vector();
     let mut templates = vector["templates"].as_object().unwrap().clone();
@@ -38,6 +40,7 @@ pub(super) fn package(edits: &[Value], runtime: &str) -> tempfile::TempDir {
     let mut router = Some(vector["router"].as_str().unwrap().to_string());
     let mut manifest_text: Option<String> = None;
     let mut level_map: Option<String> = None;
+    let mut member_files: BTreeMap<String, Option<String>> = BTreeMap::new();
     for member in members.values_mut() {
         if member.get("runtime").is_some() {
             member["runtime"] = json!(runtime);
@@ -62,6 +65,8 @@ pub(super) fn package(edits: &[Value], runtime: &str) -> tempfile::TempDir {
             manifest_text = value.map(|v| v.as_str().unwrap().to_string());
         } else if target == "level_map" {
             level_map = value.map(|v| v.as_str().unwrap().to_string());
+        } else if let Some(file) = target.strip_prefix("gliclass_member_file:") {
+            member_files.insert(file.into(), value.map(|v| v.as_str().unwrap().to_string()));
         }
     }
     let root = tempfile::tempdir().unwrap();
@@ -84,6 +89,15 @@ pub(super) fn package(edits: &[Value], runtime: &str) -> tempfile::TempDir {
         }
         std::fs::create_dir(root.path().join(name)).unwrap();
         std::fs::write(root.path().join(name).join("member_manifest.json"), serde_json::to_vec(member).unwrap()).unwrap();
+        if vector["members"][name]["architecture"] != "gliclass-finder-member-v1" {
+            continue;
+        }
+        for (file, text) in vector["gliclass_member_files"].as_object().unwrap() {
+            let text = member_files.get(&format!("{name}/{file}")).cloned().unwrap_or_else(|| Some(text.as_str().unwrap().into()));
+            if let Some(text) = text {
+                std::fs::write(root.path().join(name).join(file), text).unwrap();
+            }
+        }
     }
     root
 }

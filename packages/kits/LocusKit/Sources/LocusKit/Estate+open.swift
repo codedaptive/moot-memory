@@ -1,4 +1,4 @@
-// One function of 135 lines (`Estate.open`, 198 with its doc comment): it stays
+// One function of 143 lines (`Estate.open`, 212 with its doc comment): it stays
 // whole under the small-files conversion's no-logic-change rule.
 
 import Foundation
@@ -62,6 +62,12 @@ extension Estate {
     ///   - frozen: opens a read-only snapshot. Even when `federate` is true,
     ///     the identity key store is never touched and `signingKey()` throws
     ///     `.notFederating`.
+    ///   - now: the instant this open runs at, passed to
+    ///     `DrawerStore(storage:frozen:now:)`: a non-frozen open stamps the
+    ///     manifest `created_at` / `last_modified` from it when the storage
+    ///     is fresh (an existing estate keeps its dates), and every open seeds
+    ///     the estate clock from it. The caller supplies it. Rust takes no `now`
+    ///     here: its caller passes it to the store constructor.
     /// - Throws:
     ///   - `EstateError.emptyOwnerIdentifier` if the owner identifier
     ///     is empty (raised before any storage call).
@@ -78,7 +84,8 @@ extension Estate {
         identityKeyStore: (any EstateIdentityKeyStore)? = nil,
         federate: Bool = false,
         frozen: Bool = false,
-        fingerprintStorage: (any Storage)? = nil
+        fingerprintStorage: (any Storage)? = nil,
+        now: Date
     ) async throws -> Estate {
         guard !owner.ownerIdentifier.isEmpty else {
             throw EstateError.emptyOwnerIdentifier
@@ -86,7 +93,7 @@ extension Estate {
         let identityKeyStore = identityKeyStore ?? Self.defaultIdentityKeyStore(for: storage)
         let store: DrawerStore
         do {
-            store = try await DrawerStore(storage: storage, frozen: frozen)
+            store = try await DrawerStore(storage: storage, frozen: frozen, now: now)
         } catch {
             throw EstateError.substrateUnavailable("\(error)")
         }
@@ -183,8 +190,9 @@ extension Estate {
         let nodeStore = NodeStore(storage: storage)
         // ensure root node exists. createRoot is idempotent —
         // returns existing root if already seeded. A frozen open never seeds:
-        // the snapshot must already carry its root. `now` is the manifest's
-        // own lastModified so the open reads no clock (the engine
+        // the snapshot must already carry its root. createRoot and the
+        // fingerprint rebuild below stamp the manifest's own lastModified,
+        // not the `now` parameter, so neither reads a clock (the engine
         // determinism rule).
         if frozen {
             guard try await nodeStore.rootNode() != nil else {
@@ -194,11 +202,17 @@ extension Estate {
             _ = try await nodeStore.createRoot(displayName: "Estate", now: manifest.lastModified)
         }
         // Backfill so the aggregate covers every active row and is
-        // therefore sound to prune against. One full scan at open.
+        // therefore sound to prune against. One full scan at open. The
+        // rebuild stamps every row it writes with manifest.lastModified, and
+        // nothing in LocusKit writes last_modified after first open, so a rebuilt row's
+        // updatedAt is the estate's manifest stamp, not the time of the
+        // rebuild; later captures stamp their own `now`. Frozen opens run
+        // this too: the rebuild writes only to the private in-memory
+        // fingerprintStorage.
         let active = (try await store.allDrawers()).filter { $0.tombstonedAt == nil }
         let nodeNames = try await store.resolveNodeNames(
             parentNodeIds: active.map(\.parentNodeId))
-        try await containerFP.rebuildAll(activeDrawers: active, nodeNames: nodeNames)
+        try await containerFP.rebuildAll(activeDrawers: active, nodeNames: nodeNames, now: manifest.lastModified)
         return try Estate(
             store: store,
             containerFP: containerFP,

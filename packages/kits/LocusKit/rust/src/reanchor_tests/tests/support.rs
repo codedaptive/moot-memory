@@ -12,6 +12,10 @@ use std::sync::Arc;
 // Fixture helpers
 // -----------------------------------------------------------------------
 
+/// The instant (epoch ms, 2027-01-15) the fixtures pass to `mutate_at`: later than every
+/// fixed store, capture, seed and reanchor instant these tests use.
+const MUTATE_NOW: i64 = 1_800_000_000_000;
+
 pub(super) fn make_store() -> Arc<InMemoryDrawerStore> {
     // InMemoryDrawerStore::new allocates InMemoryStorage internally —
     // backend identity is visible at the type, not the argument.
@@ -73,7 +77,7 @@ pub(super) fn pending_drawer(estate: &Estate) -> String {
 /// A Contested drawer, reached through the Contest verb from Active.
 pub(super) fn contested_drawer(estate: &Estate) -> String {
     let d = basic_capture(estate, "contested target", "study", "000");
-    estate.mutate(&d.id, MutationKind::Contest, None).unwrap();
+    estate.mutate_at(&d.id, MutationKind::Contest, None, MUTATE_NOW).unwrap();
     d.id
 }
 
@@ -81,8 +85,8 @@ pub(super) fn contested_drawer(estate: &Estate) -> String {
 /// Canonical, then Accept.
 pub(super) fn accepted_drawer(estate: &Estate) -> String {
     let d = basic_capture(estate, "accepted target", "study", "000");
-    estate.mutate(&d.id, MutationKind::CorrectTrust(Trust::Canonical), None).unwrap();
-    estate.mutate(&d.id, MutationKind::Accept, None).unwrap();
+    estate.mutate_at(&d.id, MutationKind::CorrectTrust(Trust::Canonical), None, MUTATE_NOW).unwrap();
+    estate.mutate_at(&d.id, MutationKind::Accept, None, MUTATE_NOW).unwrap();
     d.id
 }
 

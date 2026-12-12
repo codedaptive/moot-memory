@@ -22,7 +22,8 @@ extension EvaluatorTests {
         let d2Raw = try await estate.capture(f2, now: d1.filedAt.addingTimeInterval(1))
         try await estate._setProvenance(rowID: d2Raw.id, newProvenance: 0x40000)
         let stream = await estate.recall(
-            RecallFrame(filterChain: [.currentlyBelieve, .userConfirmed])
+            RecallFrame(filterChain: [.currentlyBelieve, .userConfirmed]),
+            now: TestInstant.now
         )
         let rows = await drain(stream)
         #expect(rows.count == 1)
@@ -39,7 +40,8 @@ extension EvaluatorTests {
         // stay at their defaults (zero).
         try await estate._setAdjective(rowID: d.id, newAdjective: 0x100000)
         let stream = await estate.recall(
-            RecallFrame(filterChain: [.currentlyBelieve, .trustworthy, .userConfirmed])
+            RecallFrame(filterChain: [.currentlyBelieve, .trustworthy, .userConfirmed]),
+            now: TestInstant.now
         )
         let rows = await drain(stream)
         #expect(rows.isEmpty)
@@ -53,7 +55,8 @@ extension EvaluatorTests {
         let stream = await estate.recall(
             RecallFrame(filterChain: [
                 .currentlyBelieve, .requiresConfirmation, .userConfirmed
-            ])
+            ]),
+            now: TestInstant.now
         )
         let rows = await drain(stream)
         #expect(rows.count == 1)
@@ -72,7 +75,7 @@ extension EvaluatorTests {
             frame(content: "restricted-row", sensitivity: .restricted), into: estate
         )
         // Unconstrained recall — default ceiling is `.elevated`.
-        let stream = await estate.recall(RecallFrame(filterChain: []))
+        let stream = await estate.recall(RecallFrame(filterChain: []), now: TestInstant.now)
         let rows = await drain(stream)
         #expect(rows.contains(where: { $0.id == dElevated.id }),
             "elevated drawer must appear in default (no-claims) recall after tier alignment")
@@ -85,8 +88,8 @@ extension EvaluatorTests {
         let path = TestScratch.directory
             .appendingPathComponent("locuskit-withheld-\(UUID().uuidString).sqlite3")
         defer { try? FileManager.default.removeItem(at: path) }
-        let store = try await DrawerStore(storage: TestStorage.sqlite(path))
         let filedAt = Date(timeIntervalSince1970: 1_700_000_000)
+        let store = try await DrawerStore(storage: TestStorage.sqlite(path), now: filedAt)
         let drawers = [
             Drawer(id: "normal", content: "normal", parentNodeId: "test-parent",
                    addedBy: "test-agent", filedAt: filedAt, embeddingModelID: "test-v1",
@@ -131,7 +134,8 @@ extension EvaluatorTests {
         )
         let stream = await estate.recall(
             RecallFrame(filterChain: [.sensitivityAtMost(.elevated),
-                                      .currentlyBelieve, .userConfirmed])
+                                      .currentlyBelieve, .userConfirmed]),
+            now: TestInstant.now
         )
         let rows = await drain(stream)
         #expect(rows.count == 1)

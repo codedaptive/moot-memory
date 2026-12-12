@@ -69,7 +69,11 @@ import ModelRuntimeKit
         var router: String? = try #require(vector["router"] as? String)
         var manifestText: String?, levelMap: String?
         for (name, _) in members { members[name]!["runtime"] = members[name]!["runtime"].map { _ in runtime } }
-        var removed = Set<String>()
+        var removed = Set<String>(), memberFiles: [String: String] = [:]
+        let gliclassFiles = try #require(vector["gliclass_member_files"] as? [String: String])
+        for (name, member) in members where member["architecture"] as? String == "gliclass-finder-member-v1" {
+            for (file, text) in gliclassFiles { memberFiles["\(name)/\(file)"] = text }
+        }
         for edit in edits {
             let target = try #require(edit["target"] as? String)
             let path = ArraySlice(edit["path"] as? [String] ?? [])
@@ -77,6 +81,7 @@ import ModelRuntimeKit
             if target == "manifest" { Self.edit(&manifest, path: path, value: value) }
             else if target.hasPrefix("member:") { Self.edit(&members[String(target.dropFirst(7))]!, path: path, value: value) }
             else if target.hasPrefix("member_dir:") { removed.insert(String(target.dropFirst(11))) }
+            else if target.hasPrefix("gliclass_member_file:") { memberFiles[String(target.dropFirst(21))] = value as? String }
             else if target.hasPrefix("template:") { templates[String(target.dropFirst(9))] = value as? String }
             else if target == "router" { router = value as? String }
             else if target == "manifest_text" { manifestText = value as? String }
@@ -92,6 +97,9 @@ import ModelRuntimeKit
         for (name, member) in members where !removed.contains(name) {
             try FileManager.default.createDirectory(at: root.appendingPathComponent(name), withIntermediateDirectories: true)
             try Self.json(member).write(to: root.appendingPathComponent("\(name)/member_manifest.json"))
+        }
+        for (path, text) in memberFiles where !removed.contains(String(path.prefix { $0 != "/" })) {
+            try Data(text.utf8).write(to: root.appendingPathComponent(path))
         }
         return root
     }

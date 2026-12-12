@@ -1,10 +1,16 @@
 // CaptureNowTests.swift
 //
-// Capture clocks come from the caller: drawer clocks, node creation,
-// coverage, telemetry and source-mutation observation. A batch frame's
-// captureDate overrides its row clocks and audit seed, not the call clock.
-// Audit HLCs remain monotonic even when a supplied seed is historical.
-// The test names are the Rust twins (R-14).
+// Caller clocks: capture clocks (drawer clocks, node creation, coverage,
+// telemetry and source-mutation observation) and the instant the five verbs
+// (reanchor, recall, withdraw, mutate, captureDatasetHandle) stamp
+// (CaptureNowTests+Verbs.swift). CaptureNowTests+Forwarding.swift covers the
+// store writes that forward the caller's instant to the source-mutation
+// observer. A batch frame's captureDate overrides its row clocks and audit
+// seed, not the call clock. Audit HLCs remain monotonic even when a supplied
+// seed is historical. The capture test names are the Rust twins (R-14). The verb
+// tests (+Verbs) have Rust proofs under other names: rust/src/estate_verbs/tests/verb_now.rs
+// for reanchor, mutate, withdraw and captureDatasetHandle, and recall_traces.rs
+// `prune_deletes_old_keeps_new` for recall.
 
 import Foundation
 import IntellectusLib
@@ -19,7 +25,7 @@ import Testing
 let captureNowCaller = Date(timeIntervalSince1970: 978_307_200)
 /// An instant after the wall clock, 2100-01-01T00:00:00Z, used by the single
 /// audit and batch capture-date tests for row clocks and audit physical time.
-/// `DrawerStore` seeds its HLC from the wall clock when it opens; the HLC
+/// `DrawerStore` seeds its HLC from the `now` it opens at (`TestInstant.now`); the HLC
 /// never moves backwards, so a historical seed cannot force its physical time
 /// below that opening value. SQLite packs an HLC to 40 physical bits, so
 /// these tests use InMemory, which keeps the HLC whole.
@@ -34,13 +40,15 @@ struct CaptureNowTests {
 
     func sqliteEstate() async throws -> Estate {
         try await Estate.create(storage: TestStorage.sqlite(TestStorage.tempURL()),
-                                owner: OwnerCredentials(ownerIdentifier: "capture-now-owner"))
+                                owner: OwnerCredentials(ownerIdentifier: "capture-now-owner"),
+                                now: TestInstant.now)
     }
 
     func inMemoryEstate() async throws -> Estate {
         let storage = InMemoryStorage(configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
         return try await Estate.create(storage: storage,
-                                       owner: OwnerCredentials(ownerIdentifier: "capture-now-owner"))
+                                       owner: OwnerCredentials(ownerIdentifier: "capture-now-owner"),
+                                       now: TestInstant.now)
     }
 
     func captureFrame(_ content: String, room: String = "capture-now-room",
@@ -99,7 +107,8 @@ struct CaptureNowTests {
     func observedSQLiteEstate(_ log: InstantLog) async throws -> Estate {
         let storage = TestStorage.sqlite(TestStorage.tempURL())
         let estate = try await Estate.create(storage: storage,
-                                             owner: OwnerCredentials(ownerIdentifier: "capture-now-owner"))
+                                             owner: OwnerCredentials(ownerIdentifier: "capture-now-owner"),
+                                             now: TestInstant.now)
         let installed = await estate.installSourceMutationObserver(backing: storage,
                                                                    observer: ClockObserver(log: log))
         #expect(installed)

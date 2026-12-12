@@ -1,7 +1,5 @@
 //! `FloatScanTopK`: the bounded top-k of the float table scan.
 
-use super::*;
-
 /// One retained candidate.
 struct ScanEntry {
     distance: f32,

@@ -43,7 +43,7 @@ struct BundleMaterializerTests {
                              roomNames: [String] = ["r1"]) async throws -> TestFixture {
         let url = TestStorage.tempURL()
         let storage = TestStorage.sqlite(url)
-        let drawers = try await DrawerStore(storage: storage)
+        let drawers = try await DrawerStore(storage: storage, now: TestInstant.now)
         let bundles = try await NodeBundleStore(storage: storage)
         let nodes = NodeStore(storage: storage)
         let root = try await nodes.createRoot(displayName: "Estate", now: t(0))
@@ -114,10 +114,10 @@ struct BundleMaterializerTests {
         let ds = [drawer(id: "01", parentNodeId: roomId, adjective: 0x01 << 26),
                   drawer(id: "02", parentNodeId: roomId, adjective: 0x02 << 26),
                   drawer(id: "03", parentNodeId: roomId, adjective: 0x04 << 26)]
-        for d in ds { try await fixture.drawers.addDrawer(d) }
+        for d in ds { try await fixture.drawers.addDrawer(d, now: TestInstant.now) }
 
         let mat = BundleMaterializer(drawers: fixture.drawers, bundles: fixture.bundles, families: families)
-        let cv = try await mat.materializeRoom(wing: "w", room: "r1")
+        let cv = try await mat.materializeRoom(wing: "w", room: "r1", now: TestInstant.now)
 
         // The stored bundle equals the freshly folded one, and equals
         // the direct fold of the three derived fingerprints.
@@ -149,20 +149,23 @@ struct BundleMaterializerTests {
             drawer(id: "b3", parentNodeId: roomId, adjective: 0),
         ]
         for d in clusterARows + willMoveOut {
-            try await fixture.drawers.addDrawer(d)
+            try await fixture.drawers.addDrawer(d, now: TestInstant.now)
         }
         try await fixture.drawers.mutateState(drawerId: willMoveOut[0].id,
                                       to: .withdrawn, via: .retract,
-                                      changedBy: "test")
+                                      changedBy: "test",
+                                      now: TestInstant.now)
         try await fixture.drawers.mutateState(drawerId: willMoveOut[1].id,
                                       to: .decayed,   via: .decay,
-                                      changedBy: "test")
+                                      changedBy: "test",
+                                      now: TestInstant.now)
         try await fixture.drawers.mutateState(drawerId: willMoveOut[2].id,
                                       to: .expired,   via: .expire,
-                                      changedBy: "test")
+                                      changedBy: "test",
+                                      now: TestInstant.now)
 
         let mat = BundleMaterializer(drawers: fixture.drawers, bundles: fixture.bundles, families: families)
-        let cv = try await mat.materializeRoom(wing: "w", room: "r1")
+        let cv = try await mat.materializeRoom(wing: "w", room: "r1", now: TestInstant.now)
 
         // Bundle A folds only the three cluster-A rows. Their
         // fingerprints depend on the post-mutation adjective bitmap,
@@ -210,12 +213,12 @@ struct BundleMaterializerTests {
         let r2 = [drawer(id: "21", parentNodeId: r2Id, adjective: 0x10 << 26),
                   drawer(id: "22", parentNodeId: r2Id, adjective: 0x20 << 26),
                   drawer(id: "23", parentNodeId: r2Id, adjective: 0x40 << 26)]
-        for d in r1 + r2 { try await fixture.drawers.addDrawer(d) }
+        for d in r1 + r2 { try await fixture.drawers.addDrawer(d, now: TestInstant.now) }
 
         let mat = BundleMaterializer(drawers: fixture.drawers, bundles: fixture.bundles, families: families)
-        try await mat.materializeRoom(wing: "w", room: "r1")
-        try await mat.materializeRoom(wing: "w", room: "r2")
-        let wingCV = try await mat.rollUpWing(wing: "w")
+        try await mat.materializeRoom(wing: "w", room: "r1", now: TestInstant.now)
+        try await mat.materializeRoom(wing: "w", room: "r2", now: TestInstant.now)
+        let wingCV = try await mat.rollUpWing(wing: "w", now: TestInstant.now)
 
         // Direct fold of every active drawer in the wing.
         let allActive = try await fixture.drawers.drawersIn(wing: "w")

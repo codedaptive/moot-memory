@@ -1,7 +1,5 @@
 //! Tombstone sequences and upserts never suppress recall.
 
-use super::*;
-
 // ── entry-point repair — tombstone sequence never suppresses recall ────
 
 /// tombstoning each node in sequence must never suppress recall of remaining

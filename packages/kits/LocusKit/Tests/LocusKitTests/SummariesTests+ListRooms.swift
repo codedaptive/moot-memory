@@ -18,9 +18,9 @@ extension SummariesTests {
         let r2a   = try await fixture.nodeStore.createNode(displayName: "r2", parentId: wingA.id, now: t(4))
         let r1b   = try await fixture.nodeStore.createNode(displayName: "r1", parentId: wingB.id, now: t(5))
 
-        try await fixture.drawerStore.addDrawer(d(id: "1", parentNodeId: r1a.id.uuidString))
-        try await fixture.drawerStore.addDrawer(d(id: "2", parentNodeId: r2a.id.uuidString))
-        try await fixture.drawerStore.addDrawer(d(id: "3", parentNodeId: r1b.id.uuidString))
+        try await fixture.drawerStore.addDrawer(d(id: "1", parentNodeId: r1a.id.uuidString), now: TestInstant.now)
+        try await fixture.drawerStore.addDrawer(d(id: "2", parentNodeId: r2a.id.uuidString), now: TestInstant.now)
+        try await fixture.drawerStore.addDrawer(d(id: "3", parentNodeId: r1b.id.uuidString), now: TestInstant.now)
 
         let rooms = try await fixture.drawerStore.listRooms(in: nil)
         #expect(rooms.count == 3)
@@ -39,9 +39,9 @@ extension SummariesTests {
         let r2a   = try await fixture.nodeStore.createNode(displayName: "r2", parentId: wingA.id, now: t(4))
         let r1b   = try await fixture.nodeStore.createNode(displayName: "r1", parentId: wingB.id, now: t(5))
 
-        try await fixture.drawerStore.addDrawer(d(id: "1", parentNodeId: r1a.id.uuidString))
-        try await fixture.drawerStore.addDrawer(d(id: "2", parentNodeId: r2a.id.uuidString))
-        try await fixture.drawerStore.addDrawer(d(id: "3", parentNodeId: r1b.id.uuidString))
+        try await fixture.drawerStore.addDrawer(d(id: "1", parentNodeId: r1a.id.uuidString), now: TestInstant.now)
+        try await fixture.drawerStore.addDrawer(d(id: "2", parentNodeId: r2a.id.uuidString), now: TestInstant.now)
+        try await fixture.drawerStore.addDrawer(d(id: "3", parentNodeId: r1b.id.uuidString), now: TestInstant.now)
 
         let rooms = try await fixture.drawerStore.listRooms(in: "wing-a")
         #expect(rooms.count == 2)

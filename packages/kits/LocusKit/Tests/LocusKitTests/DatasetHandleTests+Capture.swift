@@ -44,7 +44,8 @@ extension DatasetHandleTests {
             room:              "test-room",
             addedBy:           "test-agent",
             sensitivity:       .restricted,
-            latticeAnchor:     LatticeAnchor(udcCode: "004")
+            latticeAnchor:     LatticeAnchor(udcCode: "004"),
+            now:               TestInstant.now
         )
         // Drawer.adjectiveSensitivity reads bits 6–11 of adjectiveBitmap (cookbook §2.3).
         // (Named 'adjectiveSensitivity' to avoid collision with provenance sensitivity.)
@@ -84,7 +85,8 @@ extension DatasetHandleTests {
                 sourceDescription: "",
                 room:              "",         // <-- invalid
                 addedBy:           "agent",
-                latticeAnchor:     LatticeAnchor(udcCode: "004")
+                latticeAnchor:     LatticeAnchor(udcCode: "004"),
+                now:               TestInstant.now
             )
         }
     }
@@ -100,7 +102,8 @@ extension DatasetHandleTests {
                 sourceDescription: "",
                 room:              "room",
                 addedBy:           "",         // <-- invalid
-                latticeAnchor:     LatticeAnchor(udcCode: "004")
+                latticeAnchor:     LatticeAnchor(udcCode: "004"),
+                now:               TestInstant.now
             )
         }
     }
@@ -116,7 +119,8 @@ extension DatasetHandleTests {
                 sourceDescription: "",
                 room:              "room",
                 addedBy:           "agent",
-                latticeAnchor:     LatticeAnchor(udcCode: "") // <-- invalid
+                latticeAnchor:     LatticeAnchor(udcCode: ""), // <-- invalid
+                now:               TestInstant.now
             )
         }
     }

@@ -10,13 +10,14 @@
 //! - `architecture` names a supported judge: `stub-judge-v1` (the test-only
 //!   table judge), `bonsai-heads-v1` or `bonsai-lora-v1` (`bonsai_judge`),
 //!   `cross-encoder-judge-v1` (`cross_encoder_judge`) or
-//!   `cross-encoder-judge-v2` (Swift's Core AI judge, known here so a package for
-//!   `coreai` or `candle` is refused by runtime; this port has no
-//!   `prompt_format` for it on `onnx`);
+//!   `cross-encoder-judge-v2` (Swift's Core AI judge, known here so a package
+//!   for it on any known runtime is refused by architecture: this port does
+//!   not run it);
 //! - `runtime` names the runtime the package's model files are for: `coreai`
 //!   (Swift), `candle` or `onnx`. This port runs the Bonsai judges on
-//!   `candle` and the cross-encoder on `onnx`; any other known runtime is
-//!   refused by name (`judge_runtime_rule`), before the `prompt_format`. The
+//!   `candle` and the cross-encoder v1 on `onnx`; any other known runtime is
+//!   refused by name, and the cross-encoder v2 on any known runtime by
+//!   architecture (`judge_runtime_rule`), before the `prompt_format`. The
 //!   stub has no model files, so its manifest carries no `runtime` (and no
 //!   `files` or `max_tokens`);
 //! - `prompt_format` is a non-empty format id; for a model judge it must be

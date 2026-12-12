@@ -1,7 +1,5 @@
 //! HCF-2: an empty reload clears state; two loads then tombstoning all does not crash.
 
-use super::*;
-
 // ── empty reload clears state ─────────────────────────────────────────
 
 /// an empty reload of a populated graph leaves `has_graph()=false`, so the

@@ -83,20 +83,20 @@ struct IsPinnedFilterActivationTests {
         // non-pinned drawer. After recall with filter:pinned, only the pinned
         // drawer is returned and room2's container is pruned.
         _ = try await Estate.create(storage: storage,
-                                    owner: OwnerCredentials(ownerIdentifier: "o"))
+                                    owner: OwnerCredentials(ownerIdentifier: "o"), now: TestInstant.now)
         let nodeStore = NodeStore(storage: storage)
         let root  = try await nodeStore.createRoot(displayName: "Estate", now: Date())
         let wing  = try await nodeStore.createNode(displayName: "w", parentId: root.id, now: Date())
         let room1 = try await nodeStore.createNode(displayName: "r1", parentId: wing.id, now: Date())
         let room2 = try await nodeStore.createNode(displayName: "r2", parentId: wing.id, now: Date())
-        let drawerStore = try await DrawerStore(storage: storage)
+        let drawerStore = try await DrawerStore(storage: storage, now: TestInstant.now)
         // d1 in room1: isPinned (bit 16)
         try await drawerStore.addDrawer(
             makeDrawer(id: "d1", parentNodeId: room1.id.uuidString,
-                       op: DrawerFeatureFlags.isPinned.rawValue))
+                       op: DrawerFeatureFlags.isPinned.rawValue), now: TestInstant.now)
         // d2 in room2: not pinned
         try await drawerStore.addDrawer(
-            makeDrawer(id: "d2", parentNodeId: room2.id.uuidString, op: 0))
+            makeDrawer(id: "d2", parentNodeId: room2.id.uuidString, op: 0), now: TestInstant.now)
 
         // Reopen so the container-fingerprint rollup covers both rooms.
         let estate = try await Estate.open(
@@ -106,10 +106,10 @@ struct IsPinnedFilterActivationTests {
             // would mint into the real login keychain — keep test identities
             // in memory. (These tests assert filter-activation behavior, not
             // signing, so a fresh store per open is fine.)
-            identityKeyStore: InMemoryEstateIdentityKeyStore())
+            identityKeyStore: InMemoryEstateIdentityKeyStore(), now: TestInstant.now)
 
         let frame = RecallFrame(filterChain: [.hasFeatureFlag(.isPinned)])
-        let stream = await estate.recall(frame)
+        let stream = await estate.recall(frame, now: TestInstant.now)
         var ids: [String] = []
         for await page in stream { ids.append(contentsOf: page.rows.map(\.id)) }
 
@@ -140,20 +140,20 @@ struct IsPinnedFilterActivationTests {
         let storage = TestStorage.sqlite(url)
 
         _ = try await Estate.create(storage: storage,
-                                    owner: OwnerCredentials(ownerIdentifier: "o"))
+                                    owner: OwnerCredentials(ownerIdentifier: "o"), now: TestInstant.now)
         let nodeStore = NodeStore(storage: storage)
         let root  = try await nodeStore.createRoot(displayName: "Estate", now: Date())
         let wing  = try await nodeStore.createNode(displayName: "w", parentId: root.id, now: Date())
         let room  = try await nodeStore.createNode(displayName: "r", parentId: wing.id, now: Date())
-        let drawerStore = try await DrawerStore(storage: storage)
+        let drawerStore = try await DrawerStore(storage: storage, now: TestInstant.now)
         // d1: pinned (the one that should appear)
         try await drawerStore.addDrawer(
             makeDrawer(id: "d1", parentNodeId: room.id.uuidString,
-                       op: DrawerFeatureFlags.isPinned.rawValue))
+                       op: DrawerFeatureFlags.isPinned.rawValue), now: TestInstant.now)
         // d2: in the same room but NOT pinned. The room's OR fingerprint has bit 16
         // because d1 is there; d2 itself fails row evaluation.
         try await drawerStore.addDrawer(
-            makeDrawer(id: "d2", parentNodeId: room.id.uuidString, op: 0))
+            makeDrawer(id: "d2", parentNodeId: room.id.uuidString, op: 0), now: TestInstant.now)
 
         let estate = try await Estate.open(
             storage: storage,
@@ -162,9 +162,9 @@ struct IsPinnedFilterActivationTests {
             // would mint into the real login keychain — keep test identities
             // in memory. (These tests assert filter-activation behavior, not
             // signing, so a fresh store per open is fine.)
-            identityKeyStore: InMemoryEstateIdentityKeyStore())
+            identityKeyStore: InMemoryEstateIdentityKeyStore(), now: TestInstant.now)
         let frame = RecallFrame(filterChain: [.hasFeatureFlag(.isPinned)])
-        let stream = await estate.recall(frame)
+        let stream = await estate.recall(frame, now: TestInstant.now)
         var ids: [String] = []
         for await page in stream { ids.append(contentsOf: page.rows.map(\.id)) }
 

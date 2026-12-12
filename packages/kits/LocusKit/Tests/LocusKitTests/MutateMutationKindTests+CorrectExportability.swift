@@ -24,7 +24,7 @@ extension MutateMutationKindTests {
         // Default exportability is .private_ (raw 0).
         #expect(drawer.exportability == .private_, "captured drawers default to .private_")
 
-        try await estate.mutate(rowID: drawer.id, kind: .correctExportability(.public_))
+        try await estate.mutate(rowID: drawer.id, kind: .correctExportability(.public_), now: TestInstant.now)
 
         let after = try await peek(estate, id: drawer.id)
         #expect(after.exportability == .public_,
@@ -38,11 +38,11 @@ extension MutateMutationKindTests {
         let drawer = try await captureActive(in: estate, content: "re-lower test")
 
         // Raise to public first.
-        try await estate.mutate(rowID: drawer.id, kind: .correctExportability(.public_))
+        try await estate.mutate(rowID: drawer.id, kind: .correctExportability(.public_), now: TestInstant.now)
         #expect(try await peek(estate, id: drawer.id).exportability == .public_)
 
         // Lower back to private.
-        try await estate.mutate(rowID: drawer.id, kind: .correctExportability(.private_))
+        try await estate.mutate(rowID: drawer.id, kind: .correctExportability(.private_), now: TestInstant.now)
 
         let after = try await peek(estate, id: drawer.id)
         #expect(after.exportability == .private_,
@@ -55,14 +55,14 @@ extension MutateMutationKindTests {
         let drawer = try await captureActive(in: estate)
 
         // Stage non-default values on the other two adjective axes.
-        try await estate.mutate(rowID: drawer.id, kind: .correctSensitivity(.restricted))
-        try await estate.mutate(rowID: drawer.id, kind: .correctTrust(.canonical))
+        try await estate.mutate(rowID: drawer.id, kind: .correctSensitivity(.restricted), now: TestInstant.now)
+        try await estate.mutate(rowID: drawer.id, kind: .correctTrust(.canonical), now: TestInstant.now)
         let staged = try await peek(estate, id: drawer.id)
         #expect(staged.adjectiveSensitivity == .restricted)
         #expect(staged.trust == .canonical)
 
         // Now mutate exportability — the other axes must survive unchanged.
-        try await estate.mutate(rowID: drawer.id, kind: .correctExportability(.public_))
+        try await estate.mutate(rowID: drawer.id, kind: .correctExportability(.public_), now: TestInstant.now)
 
         let after = try await peek(estate, id: drawer.id)
         #expect(after.exportability == .public_, "exportability must be .public_")
@@ -77,7 +77,7 @@ extension MutateMutationKindTests {
         let drawer = try await captureActive(in: estate)
         let before = try await estate._auditEventCount(rowID: drawer.id)
 
-        try await estate.mutate(rowID: drawer.id, kind: .correctExportability(.public_))
+        try await estate.mutate(rowID: drawer.id, kind: .correctExportability(.public_), now: TestInstant.now)
 
         let after = try await estate._auditEventCount(rowID: drawer.id)
         #expect(after == before + 1, "correctExportability must append exactly one audit row")
@@ -108,7 +108,7 @@ extension MutateMutationKindTests {
         // includes the confirmation axis.
         let privateDrawer = try await captureActive(in: estate, content: "private content")
         #expect(privateDrawer.exportability == .private_)
-        try await estate.mutate(rowID: privateDrawer.id, kind: .confirm)
+        try await estate.mutate(rowID: privateDrawer.id, kind: .confirm, now: TestInstant.now)
 
         // Capture a born-public drawer and confirm it.
         let publicDrawer = try await estate.capture(CaptureFrame(
@@ -121,7 +121,7 @@ extension MutateMutationKindTests {
             exportability: .public_
         ), now: Date(timeIntervalSince1970: 1_700_000_000))
         #expect(publicDrawer.exportability == .public_)
-        try await estate.mutate(rowID: publicDrawer.id, kind: .confirm)
+        try await estate.mutate(rowID: publicDrawer.id, kind: .confirm, now: TestInstant.now)
 
         // Use an explicit filter chain that includes the required confirmation
         // and state axes so the BitmapEvaluator default-insertion does not
@@ -130,7 +130,7 @@ extension MutateMutationKindTests {
             .currentlyBelieve, .userConfirmed, .trustworthy,
             .sensitivityAtMost(.elevated), .exportable
         ]
-        let rows = await drainStream(estate.recall(RecallFrame(filterChain: chain)))
+        let rows = await drainStream(estate.recall(RecallFrame(filterChain: chain), now: TestInstant.now))
         let ids = rows.map(\.id)
         #expect(ids.contains(publicDrawer.id),
                 "filter:exportable must include the public drawer")
@@ -146,7 +146,7 @@ extension MutateMutationKindTests {
         // the confirmation axis doesn't suppress it from recall.
         let drawer = try await captureActive(in: estate, content: "mutation roundtrip")
         #expect(drawer.exportability == .private_)
-        try await estate.mutate(rowID: drawer.id, kind: .confirm)
+        try await estate.mutate(rowID: drawer.id, kind: .confirm, now: TestInstant.now)
 
         // Explicit filter chain to avoid default provenance filter suppressing results.
         let exportableChain: [Filter] = [
@@ -155,22 +155,22 @@ extension MutateMutationKindTests {
         ]
 
         // Before mutation: filter:exportable must return empty (drawer is private).
-        let emptyRows = await drainStream(estate.recall(RecallFrame(filterChain: exportableChain)))
+        let emptyRows = await drainStream(estate.recall(RecallFrame(filterChain: exportableChain), now: TestInstant.now))
         #expect(emptyRows.isEmpty, "before mutation, filter:exportable must return empty")
 
         // Mutate to public.
-        try await estate.mutate(rowID: drawer.id, kind: .correctExportability(.public_))
+        try await estate.mutate(rowID: drawer.id, kind: .correctExportability(.public_), now: TestInstant.now)
 
         // After mutation: filter:exportable must return the drawer.
-        let publicRows = await drainStream(estate.recall(RecallFrame(filterChain: exportableChain)))
+        let publicRows = await drainStream(estate.recall(RecallFrame(filterChain: exportableChain), now: TestInstant.now))
         #expect(publicRows.map(\.id).contains(drawer.id),
                 "after correctExportability(.public_), filter:exportable must return the drawer")
 
         // Mutate back to private.
-        try await estate.mutate(rowID: drawer.id, kind: .correctExportability(.private_))
+        try await estate.mutate(rowID: drawer.id, kind: .correctExportability(.private_), now: TestInstant.now)
 
         // After lowering: filter:exportable must return empty again.
-        let privateRows = await drainStream(estate.recall(RecallFrame(filterChain: exportableChain)))
+        let privateRows = await drainStream(estate.recall(RecallFrame(filterChain: exportableChain), now: TestInstant.now))
         #expect(privateRows.isEmpty,
                 "after re-lowering to private, filter:exportable must return empty")
     }

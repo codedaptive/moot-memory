@@ -76,7 +76,7 @@ struct R122ReaderAgreementTests {
     /// A fresh estate on a fresh database, owned by one test owner.
     func makeEstate() async throws -> Estate {
         try await Estate.create(storage: TestStorage.sqlite(TestStorage.tempURL()),
-                                owner: OwnerCredentials(ownerIdentifier: "r122-owner"))
+                                owner: OwnerCredentials(ownerIdentifier: "r122-owner"), now: filedAt)
     }
 
     /// One active drawer with non-empty content and the default axes.

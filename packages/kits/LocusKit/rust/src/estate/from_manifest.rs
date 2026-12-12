@@ -9,7 +9,8 @@ use crate::estate_types::{EstateError, IdentityKeyUnavailableReason};
 use crate::manifest::{ManifestKey, ManifestValues};
 use crate::node_store::NodeStore;
 use ed25519_dalek::SigningKey;
-use rand_core::OsRng;
+use getrandom::SysRng;
+use rand_core::UnwrapErr;
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -81,13 +82,10 @@ impl Estate {
                 let key = match loaded {
                     Some(key) => key,
                     None => {
-                        let candidate = SigningKey::generate(&mut OsRng);
+                        let candidate = SigningKey::generate(&mut UnwrapErr(SysRng));
                         match key_store.store_private_key(&candidate, uuid) {
                             Ok(()) => candidate,
                             Err(EstateError::IdentityKeyExists { .. }) => {
-                                // Another opener stored a key first; the store refused
-                                // with IdentityKeyExists. Adopt its key, not our candidate;
-                                // a failed reload fails the open.
                                 key_store.load_private_key(uuid)?.ok_or(
                                     EstateError::IdentityKeyUnavailable {
                                         estate_id: uuid,

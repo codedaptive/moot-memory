@@ -14,7 +14,9 @@
 // batch a new shape.
 //
 // So an asset carries one static entrypoint per shape, named
-// `r<rows>_l<length>`, over one shared copy of the fp16 weights, and a chunk
+// `r<rows>_l<length>` (with the export's prefix in front, `embed_` or
+// `encode_`, for the two assets of a two-asset export; `ShapeLadder.prefix`),
+// over one shared copy of the fp16 weights, and a chunk
 // runs on the smallest shape that holds it (shortest length first, then
 // fewest rows). The shape set is the export's
 // (`tools/encoder-models/export-coreai.py`, recorded in the model manifest
@@ -39,7 +41,8 @@ struct InferenceShape: Hashable, Sendable, CustomStringConvertible {
     let rows: Int
     let length: Int
 
-    /// The asset entrypoint for this shape, the name the export gives it.
+    /// This shape's `r<rows>_l<length>` name, without the asset's function prefix
+    /// (`ShapeLadder.entrypointName(for:)` adds it).
     var entrypointName: String { "r\(rows)_l\(length)" }
 
     /// The positions an inference on this shape computes: its buffer size.

@@ -84,7 +84,8 @@ extension SchemaUpgradeTests {
         let report = try await KGFactSearchProjectionBackfill.run(
             storage: storage,
             buildProjection: testBuild,
-            projectionVersion: testVersion
+            projectionVersion: testVersion,
+            now: TestInstant.now
         )
         #expect(report.scanned == facts.count)
         #expect(report.updated == facts.count)
@@ -124,7 +125,8 @@ extension SchemaUpgradeTests {
         let second = try await KGFactSearchProjectionBackfill.run(
             storage: storage,
             buildProjection: testBuild,
-            projectionVersion: testVersion
+            projectionVersion: testVersion,
+            now: TestInstant.now
         )
         #expect(second.scanned == 0, "second run must scan nothing")
         #expect(second.updated == 0, "second run must update nothing")

@@ -30,7 +30,7 @@ struct EncoderModelStoreTests {
     func upsertActivateReadBack() async throws {
         let url = TestStorage.tempURL()
         let storage = TestStorage.sqlite(url)
-        _ = try await DrawerStore(storage: storage)
+        _ = try await DrawerStore(storage: storage, now: TestInstant.now)
         let registry = EncoderModelStore(storage: storage)
         #expect(try await registry.active() == nil, "fresh estate: no active encoder")
 
@@ -68,7 +68,7 @@ struct EncoderModelStoreTests {
     func activationClearsSpanIndex() async throws {
         let url = TestStorage.tempURL()
         let storage = TestStorage.sqlite(url)
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: TestInstant.now)
         let registry = EncoderModelStore(storage: storage)
         try await registry.upsert(spec("minilm-l6-v2-w60", window: 60))
         try await registry.upsert(spec("bge-small-en-v15-w60", window: 60))
@@ -76,9 +76,9 @@ struct EncoderModelStoreTests {
 
         let ids = [TestStorage.tid("span-a"), TestStorage.tid("span-b")]
         for id in ids {
-            try await store.addDrawer(sampleDrawer(id: id))
+            try await store.addDrawer(sampleDrawer(id: id), now: TestInstant.now)
         }
-        _ = try await store.setSpanIndexed(drawerId: ids[0])
+        _ = try await store.setSpanIndexed(drawerId: ids[0], now: TestInstant.now)
         #expect(try await store.countSpanIndexDebt() == 1, "one indexed, one still owed")
 
         let cleared = try await registry.activate(modelID: "bge-small-en-v15-w60")

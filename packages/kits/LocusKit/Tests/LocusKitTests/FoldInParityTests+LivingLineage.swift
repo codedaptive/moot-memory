@@ -38,7 +38,7 @@ extension FoldInParityTests {
     /// the living drawer, no audit row.
     private func consolidationIntoLivingLineageRefused(_ backend: String, state: State) async throws {
         let base = storage(backend)
-        let estate = try await Estate.create(storage: base, owner: owner)
+        let estate = try await Estate.create(storage: base, owner: owner, now: now)
         let constituents = try await captureConstituents(estate)
         let lineage = UUID()
         let living = try await seedDrawer(in: lineage, state: state, estate: estate, base: base)
@@ -101,7 +101,7 @@ extension FoldInParityTests {
           arguments: ["InMemory", "SQLite"])
     func consolidationIntoLivingLineageWithMissingConstituentIsRefused(_ backend: String) async throws {
         let base = storage(backend)
-        let estate = try await Estate.create(storage: base, owner: owner)
+        let estate = try await Estate.create(storage: base, owner: owner, now: now)
         let constituents = try await captureConstituents(estate)
         let lineage = UUID()
         let living = try await seedDrawer(in: lineage, state: .active, estate: estate, base: base)
@@ -140,7 +140,7 @@ extension FoldInParityTests {
           arguments: ["InMemory", "SQLite"])
     func consolidationIntoCleanLineageWithMissingConstituentThrowsDrawerNotFound(_ backend: String) async throws {
         let base = storage(backend)
-        let estate = try await Estate.create(storage: base, owner: owner)
+        let estate = try await Estate.create(storage: base, owner: owner, now: now)
         let constituents = try await captureConstituents(estate)
         let lineage = UUID()
         let vague = makeVague(parentNodeId: constituents[0].parentNodeId, lineageID: lineage)
@@ -179,7 +179,7 @@ extension FoldInParityTests {
     func consolidationIntoHistoricalOnlyLineageCapturesWithNoPredecessor(_ backend: String) async throws {
         for historical in [State.superseded, .decayed, .withdrawn, .expired, .rejected] {
             let base = storage(backend)
-            let estate = try await Estate.create(storage: base, owner: owner)
+            let estate = try await Estate.create(storage: base, owner: owner, now: now)
             let constituents = try await captureConstituents(estate)
             let lineage = UUID()
             let seeded = try await seedDrawer(in: lineage, state: historical, estate: estate, base: base)

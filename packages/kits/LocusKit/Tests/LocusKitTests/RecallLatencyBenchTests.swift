@@ -15,7 +15,7 @@ import PersistenceKit
 /// Structured results carry no content; tied bodies are read as ordering keys.
 ///
 /// None of the scenarios set `traceLimit`, so no recall-trace rows are
-/// written. Uses the public `estate.recall(_:)` → drain-all path so the
+/// written. Uses the public `estate.recall(_:now:)` → drain-all path so the
 /// Returned-row counts bound these drawer reads independently of machine load;
 /// wall-clock gates can fail under contention. Printed timings are informational only.
 @Suite("Recall lane latency bench — 1,040-drawer estate", .scratchDirectory)
@@ -32,7 +32,8 @@ struct RecallLatencyBenchTests {
         let storage = RecallCountingStorage(TestStorage.sqlite(path))
         let estate = try await Estate.create(
             storage: storage,
-            owner: OwnerCredentials(ownerIdentifier: "bench-owner")
+            owner: OwnerCredentials(ownerIdentifier: "bench-owner"),
+            now: TestInstant.now
         )
         let frames = (0..<Self.drawerCount).map { i in
             CaptureFrame(
@@ -68,7 +69,7 @@ struct RecallLatencyBenchTests {
         let clock = ContinuousClock()
         let start = clock.now
         let (rows, reads) = try await storage.reads.measure {
-            let stream = await estate.recall(frame)
+            let stream = await estate.recall(frame, now: TestInstant.now)
             return await drain(stream)
         }
         let elapsed = clock.now - start
@@ -104,7 +105,7 @@ struct RecallLatencyBenchTests {
         let clock = ContinuousClock()
         let start = clock.now
         let (rows, reads) = try await storage.reads.measure {
-            let stream = await estate.recall(frame)
+            let stream = await estate.recall(frame, now: TestInstant.now)
             return await drain(stream)
         }
         let elapsed = clock.now - start
@@ -138,7 +139,7 @@ struct RecallLatencyBenchTests {
         let clock = ContinuousClock()
         let start = clock.now
         let (rows, reads) = try await storage.reads.measure {
-            let stream = await estate.recall(frame)
+            let stream = await estate.recall(frame, now: TestInstant.now)
             return await drain(stream)
         }
         let elapsed = clock.now - start

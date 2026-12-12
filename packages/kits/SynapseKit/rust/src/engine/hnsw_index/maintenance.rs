@@ -107,7 +107,7 @@ impl HNSWIndex {
         self.build_bulk(items, default_build_threads());
     }
 
-    /// Clear the entire graph (ALPHA extreme-drift duty; THETA pre-rebuild step).
+    /// Clear the entire graph (the first step of `build_bulk`; no cadence calls it).
     ///
     /// Drops all nodes, connections, vectors and norms. After `clear()`, the next
     /// `insert` or rebuild starts a

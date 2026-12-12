@@ -47,7 +47,8 @@ extension TunnelAuditTests {
     @Test("forwarding", arguments: ["InMemory", "SQLite"])
     func forwarding(_ backend: String) async throws {
         let estate = try await Estate.create(
-            storage: makeBase(backend), owner: OwnerCredentials(ownerIdentifier: "forwarding-owner"))
+            storage: makeBase(backend), owner: OwnerCredentials(ownerIdentifier: "forwarding-owner"),
+            now: TestInstant.now)
         let added = TestStorage.tid("forward-insert")
 
         let stored = try await estate.addTunnelAudited(tunnel(added), changedBy: "estate-actor", now: at(100))

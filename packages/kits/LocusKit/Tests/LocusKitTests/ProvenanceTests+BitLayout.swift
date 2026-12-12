@@ -14,7 +14,7 @@ extension ProvenanceTests {
     @Test("bit-layout round-trip preserves source_type, confirmation, channel (cookbook §2.5)")
     func bitLayoutRoundTrip() async throws {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
 
         // Cookbook §2.5 v0.6 layout:
         //   source_type=.observed       (raw 1, bits 0–5)
@@ -22,7 +22,7 @@ extension ProvenanceTests {
         //   confirmation=.userConfirmed (raw 1, bits 18–23)
         // expected = 1 | (2 << 6) | (1 << 18) = 1 + 128 + 262144 = 262273 (0x40081)
         let expected: Int64 = (1) | (2 << 6) | (1 << 18)
-        try await store.addDrawer(sampleDrawer(id: "d1", provenance: expected))
+        try await store.addDrawer(sampleDrawer(id: "d1", provenance: expected), now: TestInstant.now)
 
         let loaded = try await store.getDrawer(id: TestStorage.tid("d1"))
         #expect(loaded != nil)
@@ -42,8 +42,8 @@ extension ProvenanceTests {
     @Test("default provenance=0 maps to v0.6 zero-case defaults (cookbook §2.5)")
     func defaultZeroAxes() async throws {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
-        try await store.addDrawer(sampleDrawer())          // provenance defaults to 0
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
+        try await store.addDrawer(sampleDrawer(), now: TestInstant.now)          // provenance defaults to 0
 
         let loaded = try await store.getDrawer(id: TestStorage.tid("d1"))
         #expect(loaded?.provenance == 0)

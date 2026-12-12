@@ -15,7 +15,7 @@ extension R122ReaderAgreementTests {
     func boundFactFollowsTheSourceReading(_ raw: Int64) async throws {
         let storage = TestStorage.sqlite(TestStorage.tempURL())
         let estate = try await Estate.create(storage: storage,
-                                             owner: OwnerCredentials(ownerIdentifier: "r122-l6-owner"))
+                                             owner: OwnerCredentials(ownerIdentifier: "r122-l6-owner"), now: filedAt)
         try await storage.open(schema: FactDerivationBindingStore.schemaDeclaration)
         // The acceptance table is owned by GeniusLocusKit; this fixture declares
         // only the columns the binding read consults.

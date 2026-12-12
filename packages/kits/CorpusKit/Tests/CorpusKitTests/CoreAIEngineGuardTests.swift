@@ -189,7 +189,7 @@ func anEncoderRefusalIsTyped() async throws {
     let log = ScriptedLog(refusedCompile)
     do {
         _ = try await CoreAIEngineGuard.$logReader.withValue(log.reader) {
-            try await CoreAIEntrypointModel.open(fixture.asset, unit: .neuralEngine, inputNames: ["input_ids"], outputName: "embeddings")
+            try await CoreAIEntrypointModel.open(fixture.asset, unit: .neuralEngine, functionPrefix: "", inputNames: ["input_ids"], outputName: "embeddings")
         }
         Issue.record("a refused encoder compile loaded")
     } catch let error as EncoderError {
@@ -198,7 +198,7 @@ func anEncoderRefusalIsTyped() async throws {
     }
     do {
         _ = try await CoreAIEngineGuard.$logReader.withValue(log.reader) {
-            try await CoreAIEntrypointModel.open(fixture.asset, unit: .gpu, inputNames: ["input_ids"], outputName: "embeddings")
+            try await CoreAIEntrypointModel.open(fixture.asset, unit: .gpu, functionPrefix: "", inputNames: ["input_ids"], outputName: "embeddings")
         }
         Issue.record("a fixture that is not a model loaded")
     } catch let error as EncoderError {
@@ -219,7 +219,7 @@ func theEncoderPolicyGuardsOnlyTheEngine() async throws {
                                   sleep: { _ in }, now: { ContinuousClock.now })
     await #expect(throws: EncoderError.self) {
         _ = try await CoreAIEngineGuard.$logReader.withValue(log.reader) {
-            try await CoreAIEntrypointModel(assetURL: fixture.asset, modelID: "test", inputNames: ["input_ids"],
+            try await CoreAIEntrypointModel(assetURL: fixture.asset, modelID: "test", functionPrefix: "", inputNames: ["input_ids"],
                 outputName: "embeddings", computeUnit: .neuralEngine, policy: policy)
         }
     }

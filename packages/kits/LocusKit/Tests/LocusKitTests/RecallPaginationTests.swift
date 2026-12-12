@@ -14,7 +14,8 @@ struct RecallPaginationTests {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let path = dir.appendingPathComponent("estate.sqlite3")
         return try await Estate.create(storage: TestStorage.sqlite(path),
-            owner: OwnerCredentials(ownerIdentifier: "test-owner")
+            owner: OwnerCredentials(ownerIdentifier: "test-owner"),
+            now: TestInstant.now
         )
     }
 
@@ -40,7 +41,8 @@ struct RecallPaginationTests {
         let estate = try await makeEstate()
         try await captureMany(3, into: estate)
         let stream = await estate.recall(
-            RecallFrame(filterChain: [.currentlyBelieve, .unconfirmed], limit: 10)
+            RecallFrame(filterChain: [.currentlyBelieve, .unconfirmed], limit: 10),
+            now: TestInstant.now
         )
         var pages: [RecallStream.RecallPage] = []
         for await page in stream { pages.append(page) }
@@ -55,7 +57,8 @@ struct RecallPaginationTests {
         let estate = try await makeEstate()
         try await captureMany(5, into: estate)
         let stream = await estate.recall(
-            RecallFrame(filterChain: [.currentlyBelieve, .unconfirmed], limit: 2)
+            RecallFrame(filterChain: [.currentlyBelieve, .unconfirmed], limit: 2),
+            now: TestInstant.now
         )
         var pages: [RecallStream.RecallPage] = []
         for await page in stream { pages.append(page) }
@@ -73,7 +76,8 @@ struct RecallPaginationTests {
     func emptyEstate() async throws {
         let estate = try await makeEstate()
         let stream = await estate.recall(
-            RecallFrame(filterChain: [.currentlyBelieve, .unconfirmed], limit: 10)
+            RecallFrame(filterChain: [.currentlyBelieve, .unconfirmed], limit: 10),
+            now: TestInstant.now
         )
         var pages: [RecallStream.RecallPage] = []
         for await page in stream { pages.append(page) }
@@ -96,7 +100,8 @@ struct RecallPaginationTests {
         _ = try await estate.capture(frame, now: Date(timeIntervalSince1970: 1_700_000_000))
         let stream = await estate.recall(
             RecallFrame(filterChain: [.currentlyBelieve, .unconfirmed],
-                        hydrationLevel: .bitmapOnly)
+                        hydrationLevel: .bitmapOnly),
+            now: TestInstant.now
         )
         var rows: [Drawer] = []
         for await page in stream { rows.append(contentsOf: page.rows) }
@@ -120,7 +125,8 @@ struct RecallPaginationTests {
         let captured = try await estate.capture(frame, now: Date(timeIntervalSince1970: 1_700_000_000))
         let stream = await estate.recall(
             RecallFrame(filterChain: [.currentlyBelieve, .unconfirmed],
-                        hydrationLevel: .structured)
+                        hydrationLevel: .structured),
+            now: TestInstant.now
         )
         var rows: [Drawer] = []
         for await page in stream { rows.append(contentsOf: page.rows) }
@@ -144,7 +150,8 @@ struct RecallPaginationTests {
         _ = try await estate.capture(frame, now: Date(timeIntervalSince1970: 1_700_000_000))
         let stream = await estate.recall(
             RecallFrame(filterChain: [.currentlyBelieve, .unconfirmed],
-                        hydrationLevel: .full)
+                        hydrationLevel: .full),
+            now: TestInstant.now
         )
         var rows: [Drawer] = []
         for await page in stream { rows.append(contentsOf: page.rows) }
@@ -159,7 +166,8 @@ struct RecallPaginationTests {
         // shows the default applied, where an unbounded page would hold every row.
         try await captureMany(RecallStream.defaultPageSize + 1, into: estate)
         let stream = await estate.recall(
-            RecallFrame(filterChain: [.currentlyBelieve, .unconfirmed], limit: nil)
+            RecallFrame(filterChain: [.currentlyBelieve, .unconfirmed], limit: nil),
+            now: TestInstant.now
         )
         var firstPageCount: Int?
         for await page in stream {

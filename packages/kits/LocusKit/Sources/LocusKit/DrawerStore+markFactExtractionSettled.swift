@@ -20,12 +20,13 @@ extension DrawerStore {
     /// active recipe, all in one serializable source transaction (the guard
     /// `markFactExtractionRejected` uses, so a recipe activation landing first
     /// leaves the source owed). Returns nil when the source or recipe changed,
-    /// 0 when already settled, 1 when written.
+    /// 0 when already settled, 1 when written. The caller's `now` stamps the
+    /// source transaction's derived rows.
     public func markFactExtractionSettled(
-        sourceID: String, expectedContent: String, recipeID: String
+        sourceID: String, expectedContent: String, recipeID: String, now: Date
     ) async throws -> Int? {
         try Self.validateNonEmpty(sourceID, label: "sourceID")
-        return try await sourceTransaction(isolation: .serializable) { txn in
+        return try await sourceTransaction(isolation: .serializable, now: now) { txn in
             guard let selected = try await LocusID.preferredRow(table: "drawers", id: sourceID,
                 rows: txn.rowStore, columns: ["id"]) else { return nil }
             let predicate: StoragePredicate = .and([

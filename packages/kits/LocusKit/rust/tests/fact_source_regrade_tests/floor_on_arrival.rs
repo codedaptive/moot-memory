@@ -10,7 +10,7 @@ use locus_kit::kg_fact::KGFact;
 use persistence_kit::*;
 
 use super::support::{
-    ACCEPTED, ACCESS, ACTIVE, REVIEW_BITS, SECRET, bits, deliver_source, file, fixture, record, row,
+    ACCEPTED, ACCESS, ACTIVE, MUTATE_NOW, REVIEW_BITS, SECRET, bits, deliver_source, file, fixture, record, row,
     with,
 };
 
@@ -30,8 +30,8 @@ fn a_fact_that_arrived_secret_under_a_held_normal_source_keeps_that_floor_and_a_
     assert_eq!(KGFact::access_floor_of(bits(&fact, "operationalBitmap")), Some(with(0, Some(48), Some(0), Some(0))),
         "the floor is the field it arrived stricter than its held source");
     deliver_source(&f, with(source, None, Some(32), None));
-    f.estate.mutate(&f.source.id, MutationKind::CorrectTrust(Trust::Derived), None).unwrap();
-    f.estate.mutate(&f.source.id, MutationKind::CorrectTrust(Trust::from_raw((source >> 18) & 63)), None).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectTrust(Trust::Derived), None, MUTATE_NOW).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectTrust(Trust::from_raw((source >> 18) & 63)), None, MUTATE_NOW).unwrap();
     let fact = row(&f.storage, "kg_facts", SECRET);
     assert_eq!((bits(&fact, "adjectiveBitmap") >> 6) & 63, 48, "still secret");
     assert!(!locus_kit::fact_source_regrade::is_public(bits(&fact, "adjectiveBitmap")), "still private");
@@ -87,7 +87,7 @@ fn an_arrivals_floor_is_the_stricter_of_the_senders_and_its_own_and_a_bad_sender
 #[test]
 fn a_fact_sent_secret_and_public_is_refused_at_the_seam_and_the_public_sources_next_correction_commits() {
     let f = fixture();
-    f.estate.mutate(&f.source.id, MutationKind::CorrectExportability(AdjectiveExportability::Public), None).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectExportability(AdjectiveExportability::Public), None, MUTATE_NOW).unwrap();
     let source = bits(&row(&f.storage, "drawers", &f.source.id), "adjectiveBitmap");
     let mut sent = record(&f.storage, "kg_facts", ACTIVE);
     sent.insert("id".into(), TypedValue::Text(SECRET.into()));
@@ -97,7 +97,7 @@ fn a_fact_sent_secret_and_public_is_refused_at_the_seam_and_the_public_sources_n
     assert!(f.storage.row_store().query("kg_facts",
         Some(&StoragePredicate::Eq(Column::new("kg_facts", "id"), TypedValue::Text(SECRET.into()))), &[], Some(1), None)
         .unwrap().is_empty(), "nothing written");
-    f.estate.mutate(&f.source.id, MutationKind::CorrectTrust(Trust::Derived), None).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectTrust(Trust::Derived), None, MUTATE_NOW).unwrap();
     assert_eq!((bits(&row(&f.storage, "drawers", &f.source.id), "adjectiveBitmap") >> 18) & 63, 4, "the correction commits");
 }
 

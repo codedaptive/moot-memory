@@ -90,7 +90,7 @@ import ModelRuntimeKit
 
     @Test("windows keep labels and specials in every window, as Rust classification_windows_for")
     func windows() throws {
-        let vector = try Self.promptVector()
+        let vector = try Self.promptVector(), tokens = try Self.encoder().tokens
         let cases = Dictionary(uniqueKeysWithValues: vector.cases.map { ($0.name, $0) })
         for w in vector.windows.cases {
             let ids = cases[w.case]!.ids
@@ -98,15 +98,15 @@ import ModelRuntimeKit
             if let error = w.error {
                 #expect(error == "resourceDenied")
                 #expect(throws: RuntimeFailure.resourceDenied, "\(w.case)@\(w.limit)") {
-                    try GliclassPrompt.windows(ids: ids, specialMask: mask, limit: w.limit)
+                    try GliclassPrompt.windows(ids: ids, specialMask: mask, limit: w.limit, separator: tokens.separator)
                 }
                 continue
             }
-            let windows = try GliclassPrompt.windows(ids: ids, specialMask: mask, limit: w.limit)
+            let windows = try GliclassPrompt.windows(ids: ids, specialMask: mask, limit: w.limit, separator: tokens.separator)
             #expect(windows == w.windows!, "\(w.case)@\(w.limit)")
             for (window, spans) in zip(windows, w.label_spans!) {
                 let labelCount = cases[w.case]!.labels.count
-                let pooled = try GliclassPrompt.window(window, labelCount: labelCount)
+                let pooled = try GliclassPrompt.window(window, labelCount: labelCount, tokens: tokens, textFeatures: false)
                 #expect(pooled.labelSpans.map { [$0.lowerBound, $0.upperBound] } == spans, "\(w.case)@\(w.limit)")
             }
         }
@@ -117,7 +117,7 @@ import ModelRuntimeKit
         try await offPool {
             let vector = try Self.selectorVector(), encoder = try Self.encoder()
             for c in vector.runtime_markers.cases {
-                let backend = GliclassRuntimeBackend(encoder: encoder, shape: Self.fourteenLabels, scorer: StubScorer(logits: []))
+                let backend = GliclassRuntimeBackend(encoder: encoder, shape: Self.fourteenLabels, textFeatures: false, scorer: StubScorer(logits: []))
                 let request = Self.request(labels: c.labels, text: c.text)
                 if c.reject {
                     await #expect(throws: RuntimeFailure.reservedMarker, "\(c.text)") { try await backend.classify(request) }
@@ -125,6 +125,36 @@ import ModelRuntimeKit
                     let result = try await backend.classify(request)
                     #expect(result.scores.count == c.labels.count, "\(c.text)")
                 }
+            }
+        }
+    }
+
+    @Test("the last label's span ends at <<SEP>> for a text-features member and at the window end otherwise",
+          arguments: [(true, [1..<3, 3..<6]), (false, [1..<3, 3..<10])] as [(Bool, [Range<Int>])])
+    func lastLabelSpan(textFeatures: Bool, expected: [Range<Int>]) throws {
+        let ids: [Int32] = [50_281, 50_368, 7, 50_368, 8, 9, 50_369, 10, 11, 50_282]
+        let window = try GliclassPrompt.window(ids, labelCount: 2, tokens: try Self.encoder().tokens, textFeatures: textFeatures)
+        #expect(window.labelSpans == expected)
+        #expect(window.separator == 6)
+    }
+
+    @Test("the runtime refuses the member's own boundary tokens; another member's are ordinary text",
+          arguments: [
+              ("gliclass_metaspace_tokenizer_v1.json", "<bos> day", "x", true),
+              ("gliclass_metaspace_tokenizer_v1.json", "day", "x <eos>", true),
+              ("gliclass_metaspace_tokenizer_v1.json", "day", "x", false),
+              ("gliclass_tokenizer_v1.json", "<bos> day", "x <eos>", false),
+          ])
+    func memberBoundaryMarkers(tokenizer: String, label: String, text: String, reject: Bool) async throws {
+        try await offPool {
+            let encoder = try GliclassPromptEncoder(tokenizerURL: Self.conformance.appendingPathComponent(tokenizer))
+            let backend = GliclassRuntimeBackend(encoder: encoder, shape: Self.fourteenLabels, textFeatures: false,
+                                                 scorer: StubScorer(logits: []))
+            let request = Self.request(labels: [label], text: text)
+            if reject {
+                await #expect(throws: RuntimeFailure.reservedMarker) { try await backend.classify(request) }
+            } else {
+                #expect(try await backend.classify(request).scores.count == 1)
             }
         }
     }
@@ -146,7 +176,7 @@ import ModelRuntimeKit
                 let expected = prompts.windows.cases.first { $0.case == s.prompt_case && $0.limit == s.limit }?.windows
                 let scorer = StubScorer(logits: s.window_logits)
                 let backend = GliclassRuntimeBackend(encoder: encoder,
-                    shape: .init(labelCapacity: s.label_capacity, sequenceLength: s.limit, temperature: s.temperature, classTokenPooling: .average), scorer: scorer)
+                    shape: .init(labelCapacity: s.label_capacity, sequenceLength: s.limit, temperature: s.temperature, classTokenPooling: .average), textFeatures: false, scorer: scorer)
                 let result = try await backend.classify(Self.request(labels: prompt.labels, text: prompt.text))
                 let seen = await scorer.windows
                 #expect(seen.map(\.ids) == (expected ?? [prompt.ids]), "\(s.name)")
@@ -166,7 +196,7 @@ import ModelRuntimeKit
     @Test("the runtime refuses more labels than the shape's rows and text over 128 KiB as resourceDenied")
     func limits() async throws {
         try await offPool {
-            let backend = GliclassRuntimeBackend(encoder: try Self.encoder(), shape: Self.fourteenLabels, scorer: StubScorer(logits: []))
+            let backend = GliclassRuntimeBackend(encoder: try Self.encoder(), shape: Self.fourteenLabels, textFeatures: false, scorer: StubScorer(logits: []))
             await #expect(throws: RuntimeFailure.resourceDenied) {
                 try await backend.classify(Self.request(labels: (0..<15).map { "label \($0)" }, text: "x"))
             }

@@ -14,7 +14,7 @@ extension R122ReaderAgreementTests {
           arguments: R122ReaderAgreementTests.liveRaws)
     func factListingsAndCountsAdmitOnlyCurrentlyBelieved(_ raw: Int64) async throws {
         let storage = TestStorage.sqlite(TestStorage.tempURL())
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: filedAt)
         let id = "r122-listing-\(raw)"
         let source = "r122-source-\(raw)"
         try await fileFact(store, storage: storage, id: id, raw: raw, sourceDrawerID: source)

@@ -53,7 +53,7 @@ impl DrawerStoreCore {
         // carried out as the LocusKit error it is; the transaction itself sees
         // a storage error and rolls back.
         let mut refusal: Option<LocusKitError> = None;
-        let result = self.source_transaction(IsolationLevel::Serializable, &mut |txn| {
+        let result = self.source_transaction(IsolationLevel::Serializable, now, &mut |txn| {
             refusal = None;
             let rows = txn.row_store();
             let stored = rows.query(T_DRAWERS, Some(&id_predicate), &[], None, None)?;

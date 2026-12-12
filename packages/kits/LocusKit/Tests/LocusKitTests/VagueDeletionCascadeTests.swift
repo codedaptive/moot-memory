@@ -28,7 +28,7 @@ struct VagueDeletionCascadeTests {
 
     private func makeStore() async throws -> (DrawerStore, URL) {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
         return (store, url)
     }
 
@@ -66,9 +66,9 @@ struct VagueDeletionCascadeTests {
         let c1 = episodicDrawer(id: "uc-c1")
         let c2 = episodicDrawer(id: "uc-c2")
         let c3 = episodicDrawer(id: "uc-c3")
-        try await store.addDrawer(c1)
-        try await store.addDrawer(c2)
-        try await store.addDrawer(c3)
+        try await store.addDrawer(c1, now: TestInstant.now)
+        try await store.addDrawer(c2, now: TestInstant.now)
+        try await store.addDrawer(c3, now: TestInstant.now)
         let vague = vagueDrawer(id: "uc-v1")
         try await store.consolidateTransactionally(
             vagueDrawer: vague,
@@ -103,9 +103,9 @@ struct VagueDeletionCascadeTests {
         let c1 = episodicDrawer(id: "ue-c1")
         let c2 = episodicDrawer(id: "ue-c2")
         let c3 = episodicDrawer(id: "ue-c3")
-        try await store.addDrawer(c1)
-        try await store.addDrawer(c2)
-        try await store.addDrawer(c3)
+        try await store.addDrawer(c1, now: TestInstant.now)
+        try await store.addDrawer(c2, now: TestInstant.now)
+        try await store.addDrawer(c3, now: TestInstant.now)
         let vague = vagueDrawer(id: "ue-v1")
         try await store.consolidateTransactionally(
             vagueDrawer: vague,
@@ -142,8 +142,8 @@ struct VagueDeletionCascadeTests {
         let (store, url) = try await makeStore()
         let d1 = episodicDrawer(id: "nv-d1")
         let d2 = episodicDrawer(id: "nv-d2")
-        try await store.addDrawer(d1)
-        try await store.addDrawer(d2)
+        try await store.addDrawer(d1, now: TestInstant.now)
+        try await store.addDrawer(d2, now: TestInstant.now)
         let before = try await store.getDrawer(id: d2.id)
         let beforeOp = before?.operationalBitmap ?? -1
         try await store.expungeGated(
@@ -165,9 +165,9 @@ struct VagueDeletionCascadeTests {
         let c1 = episodicDrawer(id: "vt-c1")
         let c2 = episodicDrawer(id: "vt-c2")
         let c3 = episodicDrawer(id: "vt-c3")
-        try await store.addDrawer(c1)
-        try await store.addDrawer(c2)
-        try await store.addDrawer(c3)
+        try await store.addDrawer(c1, now: TestInstant.now)
+        try await store.addDrawer(c2, now: TestInstant.now)
+        try await store.addDrawer(c3, now: TestInstant.now)
         let vague = vagueDrawer(id: "vt-v1")
         try await store.consolidateTransactionally(
             vagueDrawer: vague,

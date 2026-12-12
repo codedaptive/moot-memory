@@ -18,13 +18,14 @@ extension EstateIdentityCustodyTests {
 
         // Non-federating open over in-memory storage.
         let storage = makeStorage()
-        let created = try await Estate.create(storage: storage, owner: testOwner)
+        let created = try await Estate.create(storage: storage, owner: testOwner, now: TestInstant.now)
         let estateID = await created.estateUUID
         let plain = try await Estate.open(
             storage: storage,
             owner: testOwner,
             identityKeyStore: failing,
-            federate: false
+            federate: false,
+            now: TestInstant.now
         )
         #expect(failing.callCount == 0, "a non-federating open must make no key store call")
 
@@ -43,7 +44,7 @@ extension EstateIdentityCustodyTests {
         // Frozen federating open over SQLite; the fingerprint store is in-memory.
         let url = TestStorage.tempURL()
         let sqlite = TestStorage.sqlite(url)
-        _ = try await Estate.create(storage: sqlite, owner: testOwner)
+        _ = try await Estate.create(storage: sqlite, owner: testOwner, now: TestInstant.now)
         let fingerprints = InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory)
         )
@@ -53,7 +54,8 @@ extension EstateIdentityCustodyTests {
             identityKeyStore: failing,
             federate: true,
             frozen: true,
-            fingerprintStorage: fingerprints
+            fingerprintStorage: fingerprints,
+            now: TestInstant.now
         )
         #expect(failing.callCount == 0, "a frozen open must make no key store call, even when federating")
     }

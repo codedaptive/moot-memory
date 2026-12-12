@@ -36,7 +36,8 @@ struct RecallPerfCorrectnessTests {
         let path = dir.appendingPathComponent("estate.sqlite3")
         let estate = try await Estate.create(
             storage: TestStorage.sqlite(path),
-            owner: OwnerCredentials(ownerIdentifier: owner)
+            owner: OwnerCredentials(ownerIdentifier: owner),
+            now: Date()
         )
         return (estate, path)
     }

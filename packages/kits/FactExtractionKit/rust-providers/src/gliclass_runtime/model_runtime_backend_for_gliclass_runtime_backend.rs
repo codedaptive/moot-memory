@@ -1,5 +1,5 @@
 //! `GliclassRuntimeBackend` as a `ModelRuntimeBackend`: classification, windowed and pooled.
-use super::{classification_windows_for, inference_failure, label_window, prompt_ids, reduce_window_scores, reserved_marker, GliclassRuntimeBackend};
+use super::{classification_windows, inference_failure, label_window, prompt_ids, reduce_window_scores, GliclassRuntimeBackend};
 use model_runtime_kit::{
     now_millis, ClassificationRequest, ModelRuntimeBackend, RuntimeClassification, RuntimeFailure, RuntimeGeneration,
     RuntimeMemorySample, RuntimeScore, StructuredGenerationRequest,
@@ -24,21 +24,19 @@ impl ModelRuntimeBackend for GliclassRuntimeBackend {
         {
             return Err(RuntimeFailure::ResourceDenied);
         }
-        if std::env::var_os("MOOT_NATIVE_FACT_DIAGNOSTICS").is_some(){eprintln!("GLiClass native classify begin bytes={} labels={} class_marker={} text_marker={}",request.text.len(),request.labels.len(),self.class_token_id,self.text_token_id);}
+        if std::env::var_os("MOOT_NATIVE_FACT_DIAGNOSTICS").is_some(){eprintln!("GLiClass native classify begin bytes={} labels={} class_marker={} text_marker={}",request.text.len(),request.labels.len(),self.tokens.label,self.tokens.separator);}
         if request.text.len()>MAX_TEXT_BYTES {return Err(RuntimeFailure::ResourceDenied);}
-        if reserved_marker(&request.text).is_some()
-            || request.labels.iter().any(|label| reserved_marker(&label.text).is_some())
-        {
+        if self.holds_reserved_marker(request) {
             return Err(RuntimeFailure::ReservedMarker);
         }
         let labels: Vec<&str> = request.labels.iter().map(|label| label.text.as_str()).collect();
         let (ids, special) = prompt_ids(&self.tokenizer, &labels, &request.text)?;
-        let windows=classification_windows_for(&ids,&special,self.shape.sequence_length,self.text_token_id)?;
+        let windows=classification_windows(&ids,&special,self.shape.sequence_length,self.tokens.separator)?;
         let scorer = self.scorer.as_mut().ok_or(RuntimeFailure::UnavailableBackend)?;
         let mut pooled=vec![0.0f64;request.labels.len()];
         for (index,ids) in windows.into_iter().enumerate() {
             check(request, cancelled)?;
-            let window = label_window(ids, request.labels.len(), self.class_token_id, self.text_token_id)?;
+            let window = label_window(ids, request.labels.len(), self.tokens.label, self.tokens.separator, self.text_features)?;
             let logits = scorer.logits(&window, cancelled)?;
             check(request, cancelled)?;
             if logits.len() != request.labels.len() || logits.iter().any(|v| !v.is_finite()) {
@@ -77,6 +75,15 @@ impl ModelRuntimeBackend for GliclassRuntimeBackend {
 
     fn unload(&mut self) {
         self.scorer = None;
+    }
+}
+
+impl GliclassRuntimeBackend {
+    fn holds_reserved_marker(&self, request: &ClassificationRequest) -> bool {
+        let markers = self.tokens.reserved_markers();
+        std::iter::once(&request.text)
+            .chain(request.labels.iter().map(|label| &label.text))
+            .any(|text| markers.iter().any(|marker| text.contains(marker.as_str())))
     }
 }
 

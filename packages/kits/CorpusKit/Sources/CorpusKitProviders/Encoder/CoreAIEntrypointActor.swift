@@ -26,13 +26,17 @@ actor CoreAIEntrypointActor<Model: Sendable, Function: Sendable> {
     /// One load: the model, its shape ladder, and the smallest shape's function.
     typealias Loaded = (model: Model, ladder: ShapeLadder, probe: Function)
 
-    /// One input's values, row-major `[rows, length]`, in the scalar type
-    /// the export fixes for it.
+    /// One input's values, in the scalar type the export fixes for it.
     enum InputValues: Sendable {
-        /// Token and segment ids.
+        /// Token and segment ids, row-major `[rows, length]`.
         case int16([Int16])
-        /// The attention mask (1 real, 0 pad).
+        /// An fp16 `[rows, length]` input, row-major: the attention mask (1
+        /// real, 0 pad), or one of the cross encoder's fp16 id inputs.
         case float16([Float16])
+        /// An fp16 array of any rank, row-major, in the shape the entrypoint
+        /// declares for it: one model's output passed to the next (the cross
+        /// encoder's `embeddings`, `[rows, 384, 1, length]`).
+        case float16Tensor([Float16], shape: [Int])
     }
 
     let modelID: String
@@ -41,7 +45,8 @@ actor CoreAIEntrypointActor<Model: Sendable, Function: Sendable> {
     private let policy: EngineLoadPolicy
     /// The unit the caller asked for.
     private let requestedUnit: ComputePlacement.Unit
-    /// The shapes the asset carries, read from its function names at load.
+    /// The shapes the asset carries, read at load from its function names
+    /// that carry its prefix; it names each shape's function.
     let ladder: ShapeLadder
     /// The loaded model; readable for tests (`private(set)` is the test seam).
     private(set) var model: Model
@@ -73,7 +78,7 @@ actor CoreAIEntrypointActor<Model: Sendable, Function: Sendable> {
         self.ladder = loaded.ladder
         self.model = loaded.model
         self.placement = placement
-        self.functions = [loaded.ladder.smallest.entrypointName: loaded.probe]
+        self.functions = [loaded.ladder.entrypointName(for: loaded.ladder.smallest): loaded.probe]
         self.open = open
         if placement.fallbackReason != nil {
             log.fault(
@@ -110,7 +115,7 @@ actor CoreAIEntrypointActor<Model: Sendable, Function: Sendable> {
         case .moved(let loaded, let moved):
             model = loaded.model
             generation += 1
-            functions = [loaded.ladder.smallest.entrypointName: loaded.probe]
+            functions = [loaded.ladder.entrypointName(for: loaded.ladder.smallest): loaded.probe]
             placement = moved
             log.notice("encoder: \(self.modelID, privacy: .public) back on the neural-engine")
         case .stayed(let stayed):

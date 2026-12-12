@@ -99,6 +99,24 @@ import ModelRuntimeKit
         }
     }
 
+    /// The tokenizer files a member folder holds: both are refused, and a tokenizer.json must be the
+    /// pinned XLM-R Unigram one, so a BERT WordPiece tokenizer.json is refused too. A folder with
+    /// neither file is refused by `File.present(in:)` before coverage is checked; `ArcticMemberTokenizerTests`
+    /// proves the neither case on it.
+    @Test(arguments: [["vocab.txt", "tokenizer.json"], ["tokenizer.json"]])
+    func arcticMemberTokenizerFileIsAssetMismatch(files: [String]) async throws {
+        let directory = try Self.memberPackage()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.removeItem(at: directory.appendingPathComponent("vocab.txt"))
+        let contents = ["vocab.txt": "[PAD]\n[UNK]\n[CLS]\n[SEP]\n",
+                        "tokenizer.json": #"{"version":"1.0","added_tokens":[],"normalizer":{"type":"BertNormalizer"},"pre_tokenizer":{"type":"BertPreTokenizer"},"model":{"type":"WordPiece","unk_token":"[UNK]","max_input_chars_per_word":100,"vocab":{"[PAD]":0,"[UNK]":1,"[CLS]":2,"[SEP]":3}}}"#]
+        for name in files { try Data(try #require(contents[name]).utf8).write(to: directory.appendingPathComponent(name)) }
+        let descriptor = try Self.descriptor(directory, member: true)
+        await #expect(throws: RuntimeFailure.assetMismatch) {
+            _ = try await CoreAIArcticSelectorFactory(directory: directory).load(descriptor: descriptor)
+        }
+    }
+
     private static func standalonePackage() throws -> URL {
         let directory = try ArcticSelectorPolicyConformanceTests.arcticPackage(extra: [:]).resolvingSymlinksInPath()
         try modelAndVocabulary(directory)
@@ -123,7 +141,10 @@ import ModelRuntimeKit
 
     #if os(macOS) && canImport(CoreAI)
     private static func descriptor(_ directory: URL, member: Bool) throws -> ModelPackageDescriptor {
-        let names = ["selector.aimodel", "vocab.txt"] + (member
+        let tokenizers = ["vocab.txt", "tokenizer.json"].filter {
+            FileManager.default.fileExists(atPath: directory.appendingPathComponent($0).path)
+        }
+        let names = ["selector.aimodel"] + tokenizers + (member
             ? ["member_manifest.json"] : ["selector_manifest.json", "templates/age.json"])
         // Match Foundation's directory enumeration spelling (/private/var on macOS).
         let templateFiles = FileManager.default.enumerator(at: directory.appendingPathComponent("templates"),
@@ -141,7 +162,7 @@ import ModelRuntimeKit
             precision: "fp16", backendABI: member ? "arctic-finder-member-v1" : "arctic-cls-multihead-v1",
             adapterVersion: "fixture", supportedTaskKinds: ["classification"], languages: ["en"],
             inputLimit: 1024, outputLimit: 0, installedBytes: assets.reduce(0) { $0 + $1.bytes }, estimatedPeakBytes: 1024)
-        var roots = ["selector.aimodel", "vocab.txt"]
+        var roots = ["selector.aimodel"] + tokenizers
         roots += member ? ["member_manifest.json"] : ["selector_manifest.json", "templates"]
         try descriptor.validateAssetCoverage(roots: roots.map { directory.appendingPathComponent($0) })
         return descriptor

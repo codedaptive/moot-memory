@@ -3,10 +3,10 @@
 
 This venue contains package source loaded by the public-library publisher.
 
-- Venue release: `v1.1.8`
+- Venue release: `v1.1.9`
 - Canonical source repository: `mootx01-ee`
-- Canonical source commit: `6dac17f03e3e033884300a31343af7db37e3df74`
-- Source snapshot date: `2026-12-09T18:35:35-06:00`
+- Canonical source commit: `8c2f79240631437d40050dd0a45a9443931aba5c`
+- Source snapshot date: `2026-12-12T07:58:13-06:00`
 - Publisher: `scripts/lib_publish/publish-libraries.py`
 - Venue license: Apache-2.0, subject to any exception recorded in
   [`LICENSES_THIRD_PARTY.md`](LICENSES_THIRD_PARTY.md)
@@ -76,11 +76,13 @@ This venue contains package source loaded by the public-library publisher.
 | [`packages/kits/FactExtractionKit/Tests/Conformance/fact_parser_v2.json`](../packages/kits/FactExtractionKit/Tests/Conformance/fact_parser_v2.json) | test/conformance vector | `8719fa90b6674e908b1516f1b33367ec9c01c2d18af2b6e9554e9b7a62089047` |
 | [`packages/kits/FactExtractionKit/Tests/Conformance/finder_loop_params_r5.json`](../packages/kits/FactExtractionKit/Tests/Conformance/finder_loop_params_r5.json) | test/conformance vector | `50c401e9af2f0470b14738507bd2b76cd224ec353584d591bc4355aa5c3d2c1b` |
 | [`packages/kits/FactExtractionKit/Tests/Conformance/finder_loop_vectors_smallest3.json`](../packages/kits/FactExtractionKit/Tests/Conformance/finder_loop_vectors_smallest3.json) | test/conformance vector | `006a2bff31daeed4c4124df89383371cda92270c86b65d3209e4f9113059ec8a` |
+| [`packages/kits/FactExtractionKit/Tests/Conformance/gliclass_metaspace_prompt_ids_v1.json`](../packages/kits/FactExtractionKit/Tests/Conformance/gliclass_metaspace_prompt_ids_v1.json) | test/conformance vector | `fc2902c1a46c745e0ac89af4539648758b51ee9641916cdc04f0bad0a577e921` |
+| [`packages/kits/FactExtractionKit/Tests/Conformance/gliclass_metaspace_tokenizer_v1.json`](../packages/kits/FactExtractionKit/Tests/Conformance/gliclass_metaspace_tokenizer_v1.json) | test/conformance vector | `3c109e2c84da9dd2aaed029ae82944e6393b9dd40d55c6441f22d8a0b40ad89a` |
 | [`packages/kits/FactExtractionKit/Tests/Conformance/gliclass_prompt_ids_v1.json`](../packages/kits/FactExtractionKit/Tests/Conformance/gliclass_prompt_ids_v1.json) | test/conformance vector | `6e90f186143d2df41cb469ef4adb6662e3ccdd685591e3b07609938b30f32cd2` |
 | [`packages/kits/FactExtractionKit/Tests/Conformance/gliclass_selector_v1.json`](../packages/kits/FactExtractionKit/Tests/Conformance/gliclass_selector_v1.json) | test/conformance vector | `e3154f0646e597f586011eccdc9e597a74b9d054fdc0612d7c23ebe52a86d72e` |
 | [`packages/kits/FactExtractionKit/Tests/Conformance/gliclass_tokenizer_v1.json`](../packages/kits/FactExtractionKit/Tests/Conformance/gliclass_tokenizer_v1.json) | test/conformance vector | `879c2bc610c79b03a3fb72e1e80b6d966615b957bdaedf137f1e87270c90935b` |
 | [`packages/kits/FactExtractionKit/Tests/Conformance/grounding_tokens_v1.json`](../packages/kits/FactExtractionKit/Tests/Conformance/grounding_tokens_v1.json) | test/conformance vector | `62c3c5b6ed24a3c602ab72651541ba00537da51d0bf64dc72aa0b77ac85fdc9a` |
-| [`packages/kits/FactExtractionKit/Tests/Conformance/kgf_finders_v2.json`](../packages/kits/FactExtractionKit/Tests/Conformance/kgf_finders_v2.json) | test/conformance vector | `2b981d594d69786523a9e6765f01810b32c3e24f2cfd0c70941f73ffc805125a` |
+| [`packages/kits/FactExtractionKit/Tests/Conformance/kgf_finders_v2.json`](../packages/kits/FactExtractionKit/Tests/Conformance/kgf_finders_v2.json) | test/conformance vector | `625df55f3734eee3f1b4ce08a5d520d9121cc20188c89e579d07173b8944ca21` |
 | [`packages/kits/FactExtractionKit/Tests/Conformance/kgf_level_map_placeholder.json`](../packages/kits/FactExtractionKit/Tests/Conformance/kgf_level_map_placeholder.json) | test/conformance vector | `ad954aa460ad1fe3187dd97ae8252a82dc250de334d75dd725ca9f0cc26adc9d` |
 | [`packages/kits/FactExtractionKit/Tests/Conformance/kgf_level_map_v1.json`](../packages/kits/FactExtractionKit/Tests/Conformance/kgf_level_map_v1.json) | test/conformance vector | `9f6f1ace9bef0e201eed9c6c690e1f577cc86f1cf0cdb70b2fce5e24493d7083` |
 | [`packages/kits/FactExtractionKit/Tests/Conformance/kgf_router_config_v2.json`](../packages/kits/FactExtractionKit/Tests/Conformance/kgf_router_config_v2.json) | test/conformance vector | `3ebc24da7b6e7cad4cf848e71986c99470d01208865272f919dd3d311174de77` |

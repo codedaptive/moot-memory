@@ -20,7 +20,8 @@ struct CaptureIntoWingTests {
         let storage = TestStorage.sqlite(url)
         let estate = try await Estate.create(
             storage: storage,
-            owner: OwnerCredentials(ownerIdentifier: "wing-test-owner")
+            owner: OwnerCredentials(ownerIdentifier: "wing-test-owner"),
+            now: TestInstant.now
         )
         return (estate, url)
     }
@@ -125,7 +126,7 @@ struct CaptureIntoWingTests {
 
         // Both drawers must be present in an unfiltered recall.
         // Empty filterChain = no restrictions applied; returns all drawers.
-        let stream = await estate.recall(RecallFrame(filterChain: []))
+        let stream = await estate.recall(RecallFrame(filterChain: []), now: TestInstant.now)
         var allDrawers: [Drawer] = []
         for await page in stream { allDrawers.append(contentsOf: page.rows) }
         let drawerIDs = allDrawers.map(\.id)

@@ -29,10 +29,12 @@ extension DrawerStore {
     /// - Parameters:
     ///   - drawerId: The drawer row id (`Drawer.id`) of the dataset handle.
     ///   - content: The new JSON-encoded `DatasetHandleContent` string.
+    ///   - now: The caller's instant for the source transaction's derived rows.
     /// - Returns: Count of rows updated (0 = drawer not found; 1 = success).
     internal func updateDatasetContent(
         drawerId: String,
-        content: String
+        content: String,
+        now: Date
     ) async throws -> Int {
         // Content changed in place → the content-derived columns
         // (ssc_facts, subject trio) describe the OLD content. NULL-on-edit
@@ -45,7 +47,7 @@ extension DrawerStore {
         // the four distillation columns (§4 invariant: bit and columns
         // travel together). Pre-read cost is acceptable — dataset-content
         // writes are rare (signature computation only).
-        return try await sourceTransaction(isolation: .serializable) { txn in
+        return try await sourceTransaction(isolation: .serializable, now: now) { txn in
             guard let row = try await LocusID.preferredRow(table: "drawers", id: drawerId,
                 rows: txn.rowStore, columns: ["operationalBitmap"]) else { return 0 }
             let currentOp = Self.int64(row["operationalBitmap"])

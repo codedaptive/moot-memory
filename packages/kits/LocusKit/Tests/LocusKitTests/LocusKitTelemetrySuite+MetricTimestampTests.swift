@@ -25,7 +25,7 @@ extension LocusKitTelemetrySuite {
                 let fixture = try await makeTreeFixture()
                 let estateTag = await fixture.store.estateUuid.uuidString
                 // The source drawer is filed before the sink is installed, so the sink sees only the fact add.
-                try await fixture.store.addDrawer(treeDrawer("d1", under: fixture.roomNodeID))
+                try await fixture.store.addDrawer(treeDrawer("d1", under: fixture.roomNodeID), now: TestInstant.now)
                 let fact = sampleKGFact(id: "ts-fact", drawerID: "d1",
                                         filedAt: Date(timeIntervalSince1970: 1_700_000_000.5))
 
@@ -51,8 +51,8 @@ extension LocusKitTelemetrySuite {
                 let fixture = try await makeTreeFixture()
                 let estateTag = await fixture.store.estateUuid.uuidString
                 // Both endpoints are filed before the sink is installed, so the sink sees only the tunnel add.
-                try await fixture.store.addDrawer(treeDrawer("t1", under: fixture.roomNodeID))
-                try await fixture.store.addDrawer(treeDrawer("t2", under: fixture.roomNodeID))
+                try await fixture.store.addDrawer(treeDrawer("t1", under: fixture.roomNodeID), now: TestInstant.now)
+                try await fixture.store.addDrawer(treeDrawer("t2", under: fixture.roomNodeID), now: TestInstant.now)
                 let tunnel = sampleTunnel(sourceId: "t1", targetId: "t2",
                                           filedAt: Date(timeIntervalSince1970: 1_700_000_000.5))
 
@@ -77,8 +77,8 @@ extension LocusKitTelemetrySuite {
             try await withIntellectusLock {
                 let fixture = try await makeTreeFixture()
                 let estateTag = await fixture.store.estateUuid.uuidString
-                try await fixture.store.addDrawer(treeDrawer("w1", under: fixture.roomNodeID))
-                try await fixture.store.addDrawer(treeDrawer("w2", under: fixture.roomNodeID))
+                try await fixture.store.addDrawer(treeDrawer("w1", under: fixture.roomNodeID), now: TestInstant.now)
+                try await fixture.store.addDrawer(treeDrawer("w2", under: fixture.roomNodeID), now: TestInstant.now)
                 defer { resetIntellectus() }
 
                 let names = ["locuskit.drawer.query_latency_ms", "locuskit.drawer.query_result_count"]
@@ -123,7 +123,7 @@ extension LocusKitTelemetrySuite {
             try await withIntellectusLock {
                 let fixture = try await makeTreeFixture()
                 let estateTag = await fixture.store.estateUuid.uuidString
-                try await fixture.store.addDrawer(treeDrawer("d1", under: fixture.roomNodeID))
+                try await fixture.store.addDrawer(treeDrawer("d1", under: fixture.roomNodeID), now: TestInstant.now)
                 try await fixture.store.addKGFact(sampleKGFact(id: "k1", drawerID: "d1"))
                 try await fixture.store.addKGFact(sampleKGFact(id: "k2", drawerID: "d1"))
                 defer { resetIntellectus() }
@@ -165,8 +165,8 @@ extension LocusKitTelemetrySuite {
         func disabled_queries_emit_no_timestamp_samples() async throws {
             try await withIntellectusLock {
                 let fixture = try await makeTreeFixture()
-                try await fixture.store.addDrawer(treeDrawer("d1", under: fixture.roomNodeID))
-                try await fixture.store.addDrawer(treeDrawer("d2", under: fixture.roomNodeID))
+                try await fixture.store.addDrawer(treeDrawer("d1", under: fixture.roomNodeID), now: TestInstant.now)
+                try await fixture.store.addDrawer(treeDrawer("d2", under: fixture.roomNodeID), now: TestInstant.now)
                 try await fixture.store.addKGFact(sampleKGFact(id: "k1", drawerID: "d1"))
 
                 let sink = CapturingSink()

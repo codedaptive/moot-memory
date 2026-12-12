@@ -111,7 +111,7 @@ struct DeclaredSideSchemasTests {
         let updatedAt = Date(timeIntervalSince1970: 1_700_000_000)
         do {
             let first = TestStorage.sqlite(url)
-            let store = try await DrawerStore(storage: first)
+            let store = try await DrawerStore(storage: first, now: updatedAt)
             try await store.upsertRecallRatings([
                 RecallRating(drawerID: "drawer-1", rating: 1.5, contests: 3, updatedAt: updatedAt)])
             try await first.open(schema: FactDerivationBindingStore.schemaDeclaration)
@@ -119,7 +119,7 @@ struct DeclaredSideSchemasTests {
             await first.close()
         }
         let recording = SideSchemaRecordingStorage(base: TestStorage.sqlite(url))
-        let store = try await DrawerStore(storage: recording)
+        let store = try await DrawerStore(storage: recording, now: updatedAt)
         for kit in sideKitIDs {
             #expect(recording.attached.contains(kit), "openExisting for \(kit); got \(recording.attached)")
         }
@@ -132,7 +132,7 @@ struct DeclaredSideSchemasTests {
     @Test("B2: a bare estate attaches no side declaration and opens")
     func aBareEstateAttachesNoSideDeclaration() async throws {
         let recording = SideSchemaRecordingStorage(base: TestStorage.sqlite(TestStorage.tempURL()))
-        _ = try await DrawerStore(storage: recording)
+        _ = try await DrawerStore(storage: recording, now: TestInstant.now)
         for kit in sideKitIDs {
             #expect(!recording.attached.contains(kit), "no openExisting for \(kit); got \(recording.attached)")
         }

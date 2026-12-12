@@ -1,6 +1,7 @@
 // Over 150 lines: `FactFinderPackage::load` is one ordered chain of checks (first failure wins) and splitting it
 // would be a logic change.
 //! `FactFinderPackage::load`: reads and validates a finder package.
+use super::gliclass_member_boundaries::check_gliclass_member_boundaries;
 use super::raw_manifest::RawManifest;
 use super::support::{level_map_refusal_text, sha256};
 use super::{FactFinder, FactFinderPackage, FactFinderSeed, FactFinderVariant, FACT_FINDERS_ARCHITECTURE, FINDER_NAMES};
@@ -127,6 +128,7 @@ impl FactFinderPackage {
                             if member.labels != raw.labels || member.max_labels != raw.labels.len() {
                                 return Err("invalid GLiClass finder member".into());
                             }
+                            check_gliclass_member_boundaries(&path, &raw.label_texts)?;
                             (Some(member), None)
                         }
                         FactFinderMember::Arctic => {

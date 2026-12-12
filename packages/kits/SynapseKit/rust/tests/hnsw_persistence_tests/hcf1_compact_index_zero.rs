@@ -1,7 +1,5 @@
 //! HCF-1: a tombstone at compact index zero does not suppress search.
 
-use super::*;
-
 // ── tombstone at compact index 0 does not suppress search ─────────────
 
 /// a graph whose compact index 0 is a tombstone placeholder still loads, and

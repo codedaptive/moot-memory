@@ -11,7 +11,7 @@ use locus_kit::kg_fact::KGFact;
 use persistence_kit::*;
 
 use super::support::{
-    ACCESS, NOW, OTHER_FACT, REGRADED, bits, events, file_at, fixture, regrade_events,
+    ACCESS, MUTATE_NOW, NOW, OTHER_FACT, REGRADED, bits, events, file_at, fixture, regrade_events,
     regrade_source, row, stage_source_change, trail_end, with,
 };
 
@@ -19,7 +19,7 @@ use super::support::{
 fn the_upgrade_repair_reads_each_floor_against_its_source_at_filing_time_and_counts_the_fallbacks_once() {
     use locus_kit::fact_source_regrade::{backfill_lax, is_public, LaxRepair, FLOOR_READ_TODAY_NOTE, TRAIL_CLEARED_NOTE_PREFIX};
     let f = fixture();
-    f.estate.mutate(&f.source.id, MutationKind::CorrectTrust(Trust::Canonical), None).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectTrust(Trust::Canonical), None, MUTATE_NOW).unwrap();
     // Filed after the canonical correction, the source changed after that.
     let filed = trail_end(&f) + 1_000;
     let source = bits(&row(&f.storage, "drawers", &f.source.id), "adjectiveBitmap");

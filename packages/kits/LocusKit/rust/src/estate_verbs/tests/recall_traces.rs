@@ -2,6 +2,10 @@ use super::support::*;
 
 // --- recall traces: trace_limit / trace times / prune ---
 
+/// The instant (epoch ms) of the direct trace inserts: later than the
+/// fixture's 1.7e12 store instant.
+const TRACE_NOW: i64 = 1_800_000_000_000;
+
 #[test]
 fn trace_limit_none_writes_zero_trace_rows() {
     let db = TempDb::new();
@@ -57,12 +61,12 @@ fn recall_trace_at_the_edge_second_falls_inside_the_window() {
     let estate = make_sqlite_estate(&db);
     let edge = "2026-10-05T17:22:00.000Z";
     let half = "2026-10-05T17:22:00.500Z";
-    estate.insert_recall_traces(&[
+    estate.insert_recall_traces_at(&[
         RecallTraceItem::new("t-edge", "drawer-A", edge, None, 0),
         // A whole-second write is stored in the millisecond form.
         RecallTraceItem::new("t-whole", "drawer-A", "2026-10-05T17:22:00Z", None, 0),
         RecallTraceItem::new("t-half", "drawer-B", half, None, 0),
-    ]).unwrap();
+    ], TRACE_NOW).unwrap();
 
     // Lower edge: a whole-second `since` at the edge second keeps all three.
     let lower = estate.recent_recall_traces("2026-10-05T17:22:00Z", "2026-10-05T17:23:00Z").unwrap();
@@ -86,10 +90,10 @@ fn recall_trace_at_the_edge_second_falls_inside_the_window() {
 #[test]
 fn recall_trace_times_are_stored_in_the_millisecond_form() {
     let estate = make_estate();
-    estate.insert_recall_traces(&[
+    estate.insert_recall_traces_at(&[
         RecallTraceItem::new("t-whole", "drawer-A", "2026-10-05T17:22:00Z", None, 0),
         RecallTraceItem::new("t-offset", "drawer-A", "2026-10-05T19:22:00.5+02:00", None, 0),
-    ]).unwrap();
+    ], TRACE_NOW).unwrap();
     let rows = estate.recent_recall_traces("0000-01-01T00:00:00Z", "9999-12-31T23:59:59Z").unwrap();
     let mut times: Vec<&str> = rows.iter().map(|t| t.recalled_at.as_str()).collect();
     times.sort();
@@ -98,7 +102,7 @@ fn recall_trace_times_are_stored_in_the_millisecond_form() {
         assert!(matches!(estate.recent_recall_traces(bad, "2026-10-06T00:00:00Z"), Err(LocusKitError::InvalidContent(_))), "{bad}");
         assert!(matches!(estate.prune_recall_traces(bad), Err(LocusKitError::InvalidContent(_))), "{bad}");
         assert!(matches!(estate.mark_recall_traces_used("drawer-A", bad, bad), Err(LocusKitError::InvalidContent(_))), "{bad}");
-        assert!(matches!(estate.insert_recall_traces(&[RecallTraceItem::new("t-bad", "drawer-A", bad, None, 0)]),
+        assert!(matches!(estate.insert_recall_traces_at(&[RecallTraceItem::new("t-bad", "drawer-A", bad, None, 0)], TRACE_NOW),
             Err(LocusKitError::InvalidContent(_))), "{bad}");
     }
 }

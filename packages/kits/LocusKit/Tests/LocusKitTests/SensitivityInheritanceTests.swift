@@ -33,7 +33,7 @@ struct SensitivityInheritanceTests {
 
     func makeStore() async throws -> (DrawerStore, URL) {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
         return (store, url)
     }
 
@@ -78,7 +78,7 @@ struct SensitivityInheritanceTests {
         let d1 = episodicDrawer(id: "fv-d1", sensitivity: .normal)
         let d2 = episodicDrawer(id: "fv-d2", sensitivity: .normal)
         let d3 = episodicDrawer(id: "fv-d3", sensitivity: .normal)
-        for d in [d1, d2, d3] { try await store.addDrawer(d) }
+        for d in [d1, d2, d3] { try await store.addDrawer(d, now: TestInstant.now) }
         let vault = DrawerFeatureFlags.isVaultClass.rawValue
         let vague = DrawerFeatureFlags.isVague.rawValue
         let v1 = Drawer(id: TestStorage.tid("fv-v1"), content: "vague v1", parentNodeId: "test-parent", addedBy: "newton",

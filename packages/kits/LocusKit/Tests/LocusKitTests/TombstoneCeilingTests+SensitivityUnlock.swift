@@ -18,9 +18,9 @@ extension TombstoneCeilingTests {
     func offTierTargetIsSkipped() async throws {
         let url = TestStorage.tempURL()
         let storage = TestStorage.sqlite(url)
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: now)
         let target = drawer("off-tier target content")
-        try await store.addDrawer(target)
+        try await store.addDrawer(target, now: now)
         try await overwrite(storage, target.id, ["adjectiveBitmap": .bitmap(40 << 6)])
         let before = try await row(storage, target.id)
 
@@ -46,9 +46,9 @@ extension TombstoneCeilingTests {
         let url = TestStorage.tempURL()
         let base = TestStorage.sqlite(url)
         let racing = RacingStorage(base: base)
-        let store = try await DrawerStore(storage: racing)
+        let store = try await DrawerStore(storage: racing, now: now)
         let target = drawer("raced target content")
-        try await store.addDrawer(target)
+        try await store.addDrawer(target, now: now)
         let seen = try #require(try await store.getDrawer(id: target.id))
         #expect(seen.adjectiveSensitivityReadUp == .normal, "the caller sees a normal row")
         guard case .some(.bitmap(let adjective)) = try await row(base, target.id)["adjectiveBitmap"] else {
@@ -76,12 +76,12 @@ extension TombstoneCeilingTests {
     func siblingAboveTheUnlockIsSkipped() async throws {
         let url = TestStorage.tempURL()
         let storage = TestStorage.sqlite(url)
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: now)
         let target = drawer("target content")
-        try await store.addDrawer(target)
+        try await store.addDrawer(target, now: now)
         let lineage = try #require(try await row(storage, target.id)["lineageID"])
         let sibling = drawer("restricted sibling content")
-        try await store.addDrawer(sibling)
+        try await store.addDrawer(sibling, now: now)
         try await overwrite(storage, sibling.id, [
             "lineageID": lineage,
             "adjectiveBitmap": .bitmap(Int64(AdjectiveSensitivity.restricted.rawValue) << 6),
@@ -107,9 +107,9 @@ extension TombstoneCeilingTests {
     func unlockIsCheckedBeforeS3() async throws {
         let url = TestStorage.tempURL()
         let storage = TestStorage.sqlite(url)
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: now)
         let target = drawer("accepted restricted content")
-        try await store.addDrawer(target)
+        try await store.addDrawer(target, now: now)
         let acceptedRestricted = Int64(State.accepted.rawValue)
             | (Int64(AdjectiveSensitivity.restricted.rawValue) << 6)
         try await overwrite(storage, target.id, ["adjectiveBitmap": .bitmap(acceptedRestricted)])

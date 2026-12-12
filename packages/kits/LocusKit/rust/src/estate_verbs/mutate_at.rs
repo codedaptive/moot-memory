@@ -1,4 +1,4 @@
-// One function of 399 lines (Estate::mutate); it stays whole under the small-files conversion's no-logic-change rule.
+// One function (Estate::mutate_at) of about 390 lines; it stays whole under the small-files conversion's no-logic-change rule.
 
 use crate::adjectives::State;
 use crate::drawer_store::SUBJECT_PIPELINE_AI_V1;
@@ -29,11 +29,17 @@ impl Estate {
     /// Guard conditions: Resolve requires current state == Contested; Accept
     /// requires trust Canonical, Derived or Proposed, the declared raws 3 to 5
     /// (S-1, LOCUSKIT_SPEC § 9, `accept`); Revive requires current state in Cluster B.
-    pub fn mutate(
+    ///
+    /// `now` is epoch milliseconds: the store passes it straight to the audit
+    /// event's HLC physical time (and, for `SetSubject`, the subject write).
+    /// This verb reads no clock. It is the Rust twin of Swift's
+    /// `Estate.mutate(..., now:)`.
+    pub fn mutate_at(
         &self,
         row_id: &str,
         kind: MutationKind,
         payload: Option<&str>,
+        now: i64,
     ) -> Result<(), LocusKitError> {
         match kind {
             MutationKind::Confirm => {
@@ -54,8 +60,6 @@ impl Estate {
                 );
 
                 let changed_by = self.changed_by_or_estate();
-                // Store `now` is epoch-milliseconds (HLC physical_time).
-                let now = Self::now_ms();
 
                 self.store.mutate_provenance(
                     row_id,
@@ -77,7 +81,6 @@ impl Estate {
                 // if the current state is anything else (e.g. Active, Accepted), so
                 // no extra guard is needed here.
                 let changed_by = self.changed_by_or_estate();
-                let now = Self::now_ms();
                 self.store.mutate_state(
                     row_id,
                     State::Rejected,
@@ -94,7 +97,6 @@ impl Estate {
                 })?;
                 // active/pending/accepted → contest → contested (cookbook §9.3).
                 let changed_by = self.changed_by_or_estate();
-                let now = Self::now_ms();
                 self.store.mutate_state(
                     row_id,
                     State::Contested,
@@ -121,7 +123,6 @@ impl Estate {
                     )));
                 }
                 let changed_by = self.changed_by_or_estate();
-                let now = Self::now_ms();
                 self.store.mutate_state(
                     row_id,
                     State::Active,
@@ -159,7 +160,6 @@ impl Estate {
                 }
                 // active → promote → accepted per automaton §9.2.
                 let changed_by = self.changed_by_or_estate();
-                let now = Self::now_ms();
                 self.store.mutate_state(
                     row_id,
                     State::Accepted,
@@ -178,7 +178,6 @@ impl Estate {
                 // §9.3; contested per LOCUSKIT_SPEC § 9, `supersede`, SubstrateLib 2.4.0). Pending
                 // is refused by the lifecycle table.
                 let changed_by = self.changed_by_or_estate();
-                let now = Self::now_ms();
                 self.store.mutate_state(
                     row_id,
                     State::Superseded,
@@ -280,7 +279,6 @@ impl Estate {
                 // revives); the lineage contradiction for superseded was caught
                 // above, so by here the transition is unconditionally legal.
                 let changed_by = self.changed_by_or_estate();
-                let now = Self::now_ms();
                 self.store.mutate_state(
                     row_id,
                     State::Active,
@@ -315,7 +313,6 @@ impl Estate {
                     6,
                 );
                 let changed_by = self.changed_by_or_estate();
-                let now = Self::now_ms();
                 self.store.mutate_adjective(
                     row_id,
                     new_adjective,
@@ -349,7 +346,6 @@ impl Estate {
                     6,
                 );
                 let changed_by = self.changed_by_or_estate();
-                let now = Self::now_ms();
                 self.store.mutate_adjective(
                     row_id,
                     new_adjective,
@@ -388,7 +384,6 @@ impl Estate {
                     6,
                 );
                 let changed_by = self.changed_by_or_estate();
-                let now = Self::now_ms();
                 self.store.mutate_adjective(
                     row_id,
                     new_adjective,
@@ -414,7 +409,6 @@ impl Estate {
                 // The producer at this boundary is the calling AI, so
                 // the pipeline version is ai-v1.
                 let changed_by = self.changed_by_or_estate();
-                let now = Self::now_ms();
                 self.store
                     .set_subject_representation(
                         row_id,

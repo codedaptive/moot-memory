@@ -65,7 +65,7 @@ extension FactSourceRegradeTests {
                                   adjective: with(0, sensitivity: 16, trust: 2),
                                   operational: wholeFloor(with(0, sensitivity: 16), keeping: reviewBits))
         let before = try await row(f.storage, "kg_facts", id)
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.restricted))
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.restricted), now: filedAt)
         #expect(try await row(f.storage, "kg_facts", id).values == before.values,
                 "only the upgrade entry may mark a source-less floor")
         #expect(try await events(f.estate, id).isEmpty, "no live event for the source-less fact")

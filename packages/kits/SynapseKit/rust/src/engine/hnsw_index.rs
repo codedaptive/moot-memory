@@ -27,7 +27,8 @@
 //!   identical content yields an identical graph across
 //!   independent builds even though item UUIDs differ per provisioning.
 //!   Incremental single-row inserts keep ARRIVAL order: only bulk rebuilds
-//!   guarantee cross-run identity; the next THETA rebuild converges an
+//!   guarantee cross-run identity; the next bulk rebuild (a retrain's
+//!   post-publish rebuild, a shadow swap) or BETA `compact()` converges an
 //!   incrementally-grown graph.
 //! - PARALLEL bulk build: every bulk rebuild goes through `build_bulk`, which
 //!   links rows in fixed batches with the neighbour searches on worker

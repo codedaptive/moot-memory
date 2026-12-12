@@ -10,7 +10,10 @@ struct EstateAuditStampIntegrationTests {
     private func makeEstate() async throws -> Estate {
         try await Estate.create(
             storage: TestStorage.sqliteThrowing(TestStorage.tempURL()),
-            owner: OwnerCredentials(ownerIdentifier: "audit-stamp-owner")
+            owner: OwnerCredentials(ownerIdentifier: "audit-stamp-owner"),
+            // The open seeds the clock; the draws at `nowMillis` expect logical
+            // count 0, so the seed must be before `nowMillis`, not at it.
+            now: TestInstant.now
         )
     }
 

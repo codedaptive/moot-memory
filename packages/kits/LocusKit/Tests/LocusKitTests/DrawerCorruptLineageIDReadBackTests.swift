@@ -20,7 +20,7 @@ struct DrawerCorruptLineageIDReadBackTests {
         let drawerID = TestStorage.tid("lineage-corrupt-d1")
         // Write via store, then let store go out of scope (WAL checkpoint).
         do {
-            let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+            let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
             try await store.addDrawer(sampleDrawer(id: "lineage-corrupt-d1"),
                                       now: corruptReadBackT(1_700_000_000))
             // Verify clean round-trip before corruption.
@@ -51,7 +51,7 @@ struct DrawerCorruptLineageIDReadBackTests {
 
         let drawerID = TestStorage.tid("lineage-empty-d2")
         do {
-            let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+            let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
             try await store.addDrawer(sampleDrawer(id: "lineage-empty-d2"),
                                       now: corruptReadBackT(1_700_000_000))
         }
@@ -77,7 +77,7 @@ struct DrawerCorruptLineageIDReadBackTests {
 
         let fixedLineage = UUID()
         let drawerID = TestStorage.tid("lineage-valid-d3")
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
         try await store.addDrawer(sampleDrawer(id: "lineage-valid-d3",
                                                lineageID: fixedLineage),
                                   now: corruptReadBackT(1_700_000_000))

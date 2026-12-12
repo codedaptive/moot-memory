@@ -1,21 +1,20 @@
 // VectorStore+HNSWRebuild.swift
-// Bulk HNSW rebuild entry points.
+// Bulk HNSW rebuild entry point.
 
 extension VectorStore {
 
-    // MARK: - HNSW graph maintenance (dreaming cadence duties)
+    // MARK: - HNSW graph maintenance (rebuild and BETA compaction)
 
     /// Rebuild the HNSW graph for one modelID partition from current float records.
     ///
     /// Fetches all float32 rows for `modelID` from the `vectors` table, then
     /// builds a fresh HNSWIndex from them with the parallel deterministic bulk
-    /// build (`HNSWIndex.buildBulk`). `rebuildAllHNSWIndices` runs it for
-    /// every resident graph. A swap (`publishShadowGeneration`) runs the same
-    /// rebuild for every model it swaps once its flip commits, so the graph
-    /// matches the new generation's vectors, and retries it when the install
-    /// guard abandons it. A fresh graph avoids tombstone accumulation from the
-    /// incremental insert path and rebuilds the neighbour topology from the
-    /// current embedding geometry.
+    /// build (`HNSWIndex.buildBulk`). A swap (`publishShadowGeneration`) runs
+    /// the same rebuild for every model it swaps once its flip commits, so the
+    /// graph matches the new generation's vectors, and retries it when the
+    /// install guard abandons it. A fresh graph avoids tombstone accumulation
+    /// from the incremental insert path and rebuilds the neighbour topology
+    /// from the current embedding geometry.
     ///
     /// If the table has no float rows for `modelID`, any existing graph entry
     /// is removed (keeping the map consistent with the table state).
@@ -57,23 +56,4 @@ extension VectorStore {
     /// `rebuildHNSWIndex(for:)` or the model's next swap may still build one.
     /// A standalone `rebuildHNSWIndex(for:)` makes one attempt.
     static let swapHNSWRebuildAttempts = 3
-
-    /// Rebuild HNSW graphs for all modelIDs that currently have an active graph (THETA duty).
-    ///
-    /// Iterates over `hnswIndices.keys` and calls `rebuildHNSWIndex(for:)` for
-    /// each. ModelIDs with no entry in `hnswIndices` are skipped
-    /// — they have no graph to rebuild; the next qualifying `findNearestFloat`
-    /// call loads from the `hnsw_graph` table if rows exist. The product path
-    /// is NeuronKit's `HNSWGraphMaintenance.rebuildFloatIndex(now:)`, which
-    /// DreamingDaemon calls on its THETA cycle; AriaMcpKit's
-    /// `EstateHNSWGraphMaintenance` holds the VectorStore behind that seam.
-    public func rebuildAllHNSWIndices() async throws {
-        try shadowAdmission?.enterOrdinary()
-        defer { shadowAdmission?.leaveOrdinary() }
-        // Snapshot the keys before mutation to avoid dict-during-iteration.
-        let modelIDs = Array(hnswIndices.keys)
-        for modelID in modelIDs {
-            try await rebuildHNSWIndex(for: modelID)
-        }
-    }
 }

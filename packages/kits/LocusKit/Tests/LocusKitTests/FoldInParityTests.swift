@@ -45,7 +45,8 @@ struct FoldInParityTests {
     }
 
     func fixture(_ storage: any Storage, state: State) async throws -> (Estate, Drawer, Drawer, [Drawer]) {
-        let estate = try await Estate.create(storage: storage, owner: OwnerCredentials(ownerIdentifier: "fold-in-owner"))
+        let estate = try await Estate.create(storage: storage, owner: OwnerCredentials(ownerIdentifier: "fold-in-owner"),
+            now: now)
         func frame(_ content: String) -> CaptureFrame {
             CaptureFrame(content: content, channel: .typed, room: "fold-in-room",
                          latticeAnchor: LatticeAnchor(udcCode: "004"), addedBy: "fold-in-actor",

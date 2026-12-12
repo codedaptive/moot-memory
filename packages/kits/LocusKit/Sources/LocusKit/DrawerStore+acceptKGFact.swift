@@ -45,7 +45,7 @@ extension DrawerStore {
         guard let flagsSlot = LocusKitVocabulary.unionSlots.first(where: { $0.label == "feature_flags" }) else {
             throw LocusKitError.invalidContent("operational feature_flags slot is not declared")
         }
-        try await sourceTransaction(isolation: .serializable) { txn in
+        try await sourceTransaction(isolation: .serializable, now: now) { txn in
             let rows = try await txn.rowStore.query(
                 table: "kg_facts",
                 where: .eq(Column(table: "kg_facts", name: "id"), .text(id))

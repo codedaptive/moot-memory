@@ -59,6 +59,7 @@ let package = Package(
                 "FactExtractionKitProviders",
                 "FactExtractionKitTestSupport",
                 .product(name: "ModelRuntimeKit", package: "ModelRuntimeKit"),
+                .product(name: "ModelRuntimeKitProviders", package: "ModelRuntimeKit"),
             ],
             path: "Tests/Integration/FactExtractionKitIntegrationTests"
         ),

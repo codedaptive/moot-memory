@@ -46,7 +46,7 @@ extension HNSWPersistenceTests {
             )
         }
 
-        // THETA rebuild: builds graph in memory, persists to hnsw_graph table.
+        // Rebuild: builds graph in memory, persists to hnsw_graph table.
         try await storeA.rebuildHNSWIndex(for: Self.modelID)
 
         // Verify instance A actually built (hnswBuildCount == 1).

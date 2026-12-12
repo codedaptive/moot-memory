@@ -9,7 +9,7 @@ extension FactSourceRegradeTests {
     @Test("the upgrade repair reads each floor against its source at filing time: a source relaxed after filing leaves no floor and the fact follows it both ways, a field filed stricter is kept though the source has met it, a fact filed before the capture's stamp reads the capture, a change in the filing's millisecond counts as before it, a trail that does not replay to its row falls back to the source today and is counted and noted; a second run is a no-op")
     func laxFactRepairReadsTheSourceAtFiling() async throws {
         let f = try await fixture()
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.canonical))
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.canonical), now: filedAt)
         // Filed after the canonical correction, the source changed after that.
         let filed = try await trailEnd(f).addingTimeInterval(1)
         let source = bits(try await row(f.storage, "drawers", f.source.id), "adjectiveBitmap")

@@ -10,7 +10,7 @@ extension DatasetHandleTests {
     func beliefContest() async throws {
         let (estate, _) = try await makeEstate()
         let (drawer, datasetId) = try await captureHandle(estate)
-        try await estate.mutate(rowID: drawer.id, kind: .contest)
+        try await estate.mutate(rowID: drawer.id, kind: .contest, now: TestInstant.now)
         // .contested is cluster A — handle is still resolvable.
         let resolved = try await estate.resolveActiveDatasetHandle(datasetId: datasetId)
         #expect(resolved.state == .contested)
@@ -20,8 +20,8 @@ extension DatasetHandleTests {
     func beliefResolveContest() async throws {
         let (estate, _) = try await makeEstate()
         let (drawer, datasetId) = try await captureHandle(estate)
-        try await estate.mutate(rowID: drawer.id, kind: .contest)
-        try await estate.mutate(rowID: drawer.id, kind: .resolve)
+        try await estate.mutate(rowID: drawer.id, kind: .contest, now: TestInstant.now)
+        try await estate.mutate(rowID: drawer.id, kind: .resolve, now: TestInstant.now)
         let resolved = try await estate.resolveActiveDatasetHandle(datasetId: datasetId)
         #expect(resolved.state == .active)
     }
@@ -30,7 +30,7 @@ extension DatasetHandleTests {
     func beliefSupersede() async throws {
         let (estate, _) = try await makeEstate()
         let (drawer, datasetId) = try await captureHandle(estate)
-        try await estate.mutate(rowID: drawer.id, kind: .supersede)
+        try await estate.mutate(rowID: drawer.id, kind: .supersede, now: TestInstant.now)
         await #expect(throws: LocusKitError.withdrawnDatasetHandle(datasetId: datasetId)) {
             _ = try await estate.resolveActiveDatasetHandle(datasetId: datasetId)
         }

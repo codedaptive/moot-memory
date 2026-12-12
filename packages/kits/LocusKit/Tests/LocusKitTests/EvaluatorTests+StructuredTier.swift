@@ -16,7 +16,8 @@ extension EvaluatorTests {
         _ = try await captureAndConfirm(frame(content: "a2", room: "room-a"), into: estate)
         _ = try await captureAndConfirm(frame(content: "b1", room: "room-b"), into: estate)
         let stream = await estate.recall(
-            RecallFrame(filterChain: [.inRoom("room-a")])
+            RecallFrame(filterChain: [.inRoom("room-a")]),
+            now: TestInstant.now
         )
         let rows = await drain(stream)
         #expect(rows.count == 2)
@@ -31,7 +32,8 @@ extension EvaluatorTests {
         let mid = d1.filedAt.addingTimeInterval(1)
         let d2 = try await captureAndConfirm(frame(content: "second"), into: estate, now: mid.addingTimeInterval(1))
         let stream = await estate.recall(
-            RecallFrame(filterChain: [.createdAfter(mid)])
+            RecallFrame(filterChain: [.createdAfter(mid)]),
+            now: TestInstant.now
         )
         let rows = await drain(stream)
         #expect(rows.count == 1)
@@ -57,7 +59,7 @@ extension EvaluatorTests {
         let stream = await estate.recall(RecallFrame(filterChain: [
             .all([.eventAfter(iso.date(from: "2023-06-01T00:00:00Z")!),
                   .eventBefore(edge)])
-        ]))
+        ]), now: TestInstant.now)
         let rows = await drain(stream)
         #expect(rows.count == 1)
         #expect(rows.first?.id == d2.id)
@@ -70,7 +72,8 @@ extension EvaluatorTests {
         let mid = d1.filedAt.addingTimeInterval(1)
         _ = try await captureAndConfirm(frame(content: "second"), into: estate, now: mid.addingTimeInterval(1))
         let stream = await estate.recall(
-            RecallFrame(filterChain: [.createdBefore(mid)])
+            RecallFrame(filterChain: [.createdBefore(mid)]),
+            now: TestInstant.now
         )
         let rows = await drain(stream)
         #expect(rows.count == 1)

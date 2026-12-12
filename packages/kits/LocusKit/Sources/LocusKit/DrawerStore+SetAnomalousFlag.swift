@@ -29,13 +29,16 @@ extension DrawerStore {
     /// - Parameters:
     ///   - drawerId: The `Drawer.id` whose bit should change.
     ///   - anomalous: `true` sets bit 26; `false` clears it.
+    ///   - now: The caller's instant; it stamps the source transaction (the
+    ///     observer's derived rows). The bit itself carries no timestamp.
     /// - Returns: Count of rows updated (0 = drawer not found; 1 = success).
     public func setAnomalousFlag(
         drawerId: String,
-        anomalous: Bool
+        anomalous: Bool,
+        now: Date
     ) async throws -> Int {
         try Self.validateNonEmpty(drawerId, label: "drawerId")
-        return try await sourceTransaction(isolation: .serializable) { txn in
+        return try await sourceTransaction(isolation: .serializable, now: now) { txn in
             let row = try await LocusID.preferredRow(table: "drawers", id: drawerId, rows: txn.rowStore, columns: ["operationalBitmap"])
             guard let row else { return 0 }
             let currentOp = Self.int64(row["operationalBitmap"])

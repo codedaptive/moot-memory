@@ -1,4 +1,4 @@
-// LocusKitSchema+schema.swift: one function of 154 lines (declaration to closing brace; 159 with its doc comment); stays whole under the small-files conversion's no-logic-change rule.
+// LocusKitSchema+schema.swift: one function of 169 lines (declaration to closing brace; 174 with its doc comment); stays whole under the small-files conversion's no-logic-change rule.
 
 import Foundation
 import SubstrateML
@@ -39,16 +39,18 @@ extension LocusKitSchema {
             ],
             indices: indices,
             migrations: [
-                // Six hops: v10 → v19, v19 → v20, v20 → v21, v21 → v22, v22 → v23 and
-                // v23 → v24. A v10 estate traverses all six. An estate at 19, 20, 21, 22
-                // or 23 receives only the hops above it. Every operation is idempotent:
+                // Seven hops: v10 → v19, v19 → v20, v20 → v21, v21 → v22, v22 → v23,
+                // v23 → v24 and v24 → v25. A v10 estate traverses all seven. An estate at
+                // 19, 20, 21, 22, 23 or 24 receives only the hops above it. Every operation is idempotent:
                 // addColumn skips a present column, the DDL is CREATE ... IF NOT
                 // EXISTS, addIndex is IF NOT EXISTS, dropIndex is IF EXISTS, and a
                 // rebuild of a table already at its declaration changes nothing. A fresh
-                // estate is created at the current layout before the ladder replays, so
-                // every hop is a no-op on it. Supported populated estates are at 10, 19,
-                // 20, 21, 22 or 23; no other
-                // stored version is upgraded here (see `upgradePath(storedVersion:)`).
+                // estate is created at the current layout before the ladder replays, so a
+                // hop changes nothing where the declared layout already holds what it adds;
+                // the v24 → v25 hop adds the three snapshot HLC columns wherever they are
+                // absent: every populated v24 estate, and a fresh estate whose registry
+                // declaration does not list them. Supported populated estates are
+                // at 10, 19, 20, 21, 22, 23 or 24; no other stored version is upgraded here (see `upgradePath(storedVersion:)`).
                 Migration(fromVersion: 10, toVersion: 19, operations: [
                     // v11: AND-aggregate on container_fingerprints. Default -1
                     // (AND identity, all bits set) so an empty container never
@@ -160,6 +162,19 @@ extension LocusKitSchema {
                     .dropIndex(name: "idx_drawers_span_debt"),
                     .dropIndex(name: "idx_kg_facts_vector_debt"),
                     .dropIndex(name: "idx_kg_facts_vector_holders"),
+                ]),
+                // v25: the snapshot HLC at full precision (PERSISTENCEKIT_SPEC B-28).
+                // Explicit addColumn, so the hop does not depend on which columns
+                // PersistenceKit's `SnapshotSchema.registryTable` lists. addColumn skips
+                // a present column: idempotent, and a no-op where the declaration
+                // already has them. No backfill: a pre-hop row reads 0 in each.
+                Migration(fromVersion: 24, toVersion: 25, operations: [
+                    .addColumn(table: "snapshot_registry", column: ColumnDeclaration(
+                        name: "physical_time", type: .int, nullable: false, defaultValue: .int(0))),
+                    .addColumn(table: "snapshot_registry", column: ColumnDeclaration(
+                        name: "logical_count", type: .int, nullable: false, defaultValue: .int(0))),
+                    .addColumn(table: "snapshot_registry", column: ColumnDeclaration(
+                        name: "node_id", type: .int, nullable: false, defaultValue: .int(0))),
                 ]),
             ]
         )

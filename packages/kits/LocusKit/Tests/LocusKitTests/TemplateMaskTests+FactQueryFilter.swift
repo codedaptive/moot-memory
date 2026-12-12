@@ -22,7 +22,7 @@ extension TemplateMaskTests {
         let url = TestStorage.tempURL()
         let storage = TestStorage.sqlite(url)
         let estate = try await Estate.create(storage: storage,
-            owner: OwnerCredentials(ownerIdentifier: "template-mask"))
+            owner: OwnerCredentials(ownerIdentifier: "template-mask"), now: TestInstant.now)
         try await storage.open(schema: FactCanonicalValueStore.schemaDeclaration)
         let rows: [(key: String, text: String, subject: String, predicate: String, object: String,
                     shape: String, bit: Int?, template: String?)] = [

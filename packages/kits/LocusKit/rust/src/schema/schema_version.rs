@@ -1,5 +1,11 @@
 /// Current schema version. Must stay identical to the other port's declaration.
 ///
+/// v25 (snapshot HLC columns). Delta from v24: `+ snapshot_registry.physical_time`,
+/// `+ logical_count`, `+ node_id`, int NOT NULL DEFAULT 0: the snapshot HLC at
+/// full precision (PERSISTENCEKIT_SPEC B-28). No backfill: a row written before
+/// the hop reads 0. The table's declaration is PersistenceKit's
+/// `registry_table_declaration`.
+///
 /// v24 (debt-index cleanup). Delta from v23: `− idx_drawers_span_debt`,
 /// `− idx_kg_facts_vector_debt`, `− idx_kg_facts_vector_holders`, the
 /// uncollated debt indices the `_bytes` byte-order indices replaced.
@@ -31,9 +37,9 @@
 /// `− distilled_token_count`, `− distilled_at`, `− distilled_source_digest`.
 /// `subject`, `subject_pipeline_version` and `subject_at` stay.
 ///
-/// Migration policy: six ladder entries, v10 → v19 → v20 → v21 → v22 → v23 → v24.
-/// CE 1.0.35 and 1.0.37 ship schema 10; an estate at 19, 20, 21, 22 or 23
-/// receives only the hops above it; development estates written at 11–18
+/// Migration policy: seven ladder entries, v10 → v19 → v20 → v21 → v22 → v23 → v24
+/// → v25. CE 1.0.35 and 1.0.37 ship schema 10; an estate at 19, 20, 21, 22, 23
+/// or 24 receives only the hops above it; development estates written at 11–18
 /// never shipped and are brought to a supported version by the SQL surgery
 /// script, never by this ladder. The first hop applies only the deltas that
 /// survive at 19 (operationalAND, the subject trio, the kg_facts identity
@@ -54,5 +60,6 @@
 /// idx_drawers_filedAt; v15 recall_trace door/composition/laneRanks;
 /// v16–v18 adornment and distilled storage, retired at v19; v20 fact
 /// extraction; v21 derivation marker; v22 template mask; v23 eventTime NOT
-/// NULL and idx_drawers_eventTime; v24 uncollated debt indices dropped.
-pub const SCHEMA_VERSION: i32 = 24;
+/// NULL and idx_drawers_eventTime; v24 uncollated debt indices dropped; v25
+/// snapshot HLC columns.
+pub const SCHEMA_VERSION: i32 = 25;

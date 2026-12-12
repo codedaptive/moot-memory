@@ -35,7 +35,7 @@ struct FactDerivationAcceptanceSourceTests {
     /// acceptance table when `acceptanceTable` is set.
     func boundEstate(_ storage: any Storage, acceptanceTable: Bool) async throws -> Estate {
         let estate = try await Estate.create(storage: storage,
-                                             owner: OwnerCredentials(ownerIdentifier: "r305-owner"))
+                                             owner: OwnerCredentials(ownerIdentifier: "r305-owner"), now: filedAt)
         try await storage.open(schema: FactDerivationBindingStore.schemaDeclaration)
         if acceptanceTable { try await storage.open(schema: Self.acceptanceSchema) }
         return estate

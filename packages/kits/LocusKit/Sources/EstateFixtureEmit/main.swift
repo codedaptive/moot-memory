@@ -3,8 +3,9 @@
 // The Rust tests read the checked-in copy rather than generating their own,
 // because a second implementation cannot reproduce the generator's bytes.
 // Drawer/fact/tunnel `filedAt` and capture-created wing/room `createdAt` use
-// `fixedFactInstant`, but opening timestamps, HLCs and generated estate identities
-// can vary. "The same fixture" therefore means "the same bytes".
+// `fixedFactInstant`, and so do the generator's opens (manifest stamps and clock
+// seed), but generated estate identities, and with them the HLC node ids, vary.
+// "The same fixture" therefore means "the same bytes".
 //
 // This tool is the rebuild path for that artifact. It is an executableTarget
 // with no library product, so it ships in nothing. Run it by hand when the

@@ -10,7 +10,7 @@ use locus_kit::kg_fact::KGFact;
 use persistence_kit::*;
 
 use super::support::{
-    ACCESS, ACTIVE, NOW, REGRADED, bits, events, fixture, fixture_named, record, regrade_events,
+    ACCESS, ACTIVE, MUTATE_NOW, NOW, REGRADED, bits, events, fixture, fixture_named, record, regrade_events,
     row, with,
 };
 
@@ -23,7 +23,7 @@ fn a_fact_already_at_the_sources_access_keeps_its_access_and_filed_stricter_its_
     fact.adjective_bitmap = (restricted & !63) | (1 << 40);
     f.estate.add_kg_fact(&fact).unwrap();
     let before = row(&f.storage, "kg_facts", ahead);
-    f.estate.mutate(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Restricted), None).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Restricted), None, MUTATE_NOW).unwrap();
     let after = row(&f.storage, "kg_facts", ahead);
     assert_eq!(bits(&after, "adjectiveBitmap"), bits(&before, "adjectiveBitmap"), "access and bits 24-63 kept");
     // It was filed restricted under a normal source: the floor is recorded now,
@@ -41,7 +41,7 @@ fn a_late_fact_arrives_under_the_held_sources_access_with_no_event() {
     let late_id = "00000000-0000-4000-8000-00000000f008";
     let mut late = record(&f.storage, "kg_facts", ACTIVE);
     late.insert("id".into(), TypedValue::Text(late_id.into()));
-    f.estate.mutate(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Elevated), None).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Elevated), None, MUTATE_NOW).unwrap();
     let source = row(&f.storage, "drawers", &f.source.id);
     InboundSyncStorage::new(f.storage.clone()).row_store().insert_sync("kg_facts", late.clone()).unwrap();
     let arrived = row(&f.storage, "kg_facts", late_id);
@@ -55,7 +55,7 @@ fn facts_that_arrive_before_their_drawer_are_regraded_when_it_arrives_on_both_pa
     for path in ["upsert_sync", "transaction"] {
         let a = fixture();
         let facts: Vec<_> = REGRADED.iter().map(|id| record(&a.storage, "kg_facts", id)).collect();
-        a.estate.mutate(&a.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Elevated), None).unwrap();
+        a.estate.mutate_at(&a.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Elevated), None, MUTATE_NOW).unwrap();
         let drawer = record(&a.storage, "drawers", &a.source.id);
         let elevated = bits(&drawer, "adjectiveBitmap");
         // Device B holds the estate's other rows but not this drawer yet.

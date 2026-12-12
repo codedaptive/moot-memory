@@ -32,7 +32,7 @@ extension ExpungeTests {
             operationalBitmap: 0,
             lineageID: lineage
         )
-        try await store.addDrawer(d1)
+        try await store.addDrawer(d1, now: TestInstant.now)
         try await store.mutateState(
             drawerId: Self.idAcceptedSibling,
             to: .accepted,
@@ -51,7 +51,7 @@ extension ExpungeTests {
             operationalBitmap: 0,
             lineageID: lineage
         )
-        try await store.addDrawer(d2)
+        try await store.addDrawer(d2, now: TestInstant.now)
     }
 
     /// When S-3 refuses an accepted sibling (a drawer that was ever accepted is
@@ -60,7 +60,7 @@ extension ExpungeTests {
     @Test("expungeGated: S-3-refused accepted sibling is left byte-identical")
     func s3RefusedAcceptedSiblingLeftIntact() async throws {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
         try await makeAcceptedSiblingLineage(store)
 
         let before = try await store.getDrawer(id: Self.idAcceptedSibling)
@@ -102,7 +102,7 @@ extension ExpungeTests {
     @Test("expungeGated: outcome reports refused siblings — partial expunge is detectable")
     func expungeOutcomeReportsRefusedSiblings() async throws {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
         try await makeAcceptedSiblingLineage(store)
 
         let outcome = try await store.expungeGated(

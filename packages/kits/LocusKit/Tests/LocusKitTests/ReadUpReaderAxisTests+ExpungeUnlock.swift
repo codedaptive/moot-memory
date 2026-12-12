@@ -26,7 +26,7 @@ extension ReadUpReaderAxisTests {
         // transaction. A target has no sibling and no other spelling, so each
         // expunge reads and writes only its own drawer row.
         let storage = TestStorage.sqlite(TestStorage.tempURL())
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: now)
         let raws = Array(Int64(0)...63)
         let sweeps: [(ceiling: AdjectiveSensitivity, targets: [Drawer])] = ceilings.map { ceiling in
             (ceiling, raws.map { drawer("target at raw \($0) under \(ceiling)") })
@@ -87,7 +87,7 @@ extension ReadUpReaderAxisTests {
             // targets and 64 siblings, each on its own lineage. No case needs
             // another case's rows.
             let storage = TestStorage.sqlite(TestStorage.tempURL())
-            let store = try await DrawerStore(storage: storage)
+            let store = try await DrawerStore(storage: storage, now: now)
             let targets = (Int64(0)...63).map { drawer("target for sibling at raw \($0)") }
             let siblings = (Int64(0)...63).map { drawer("sibling at raw \($0)") }
             try await store.insertCaptureBatch(targets + siblings, now: now)

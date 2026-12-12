@@ -5,7 +5,7 @@
 /// `Ord` is derived from the raw-value ordering, so comparisons such as
 /// `drawer.trust >= Trust::Canonical` need no raw-value math. The raw order is
 /// not a trust-strength order: that comparison also admits `Derived`,
-/// `Proposed` and `Ambient`. The S-1 accept gate in `estate_verbs/mutate.rs` reads the
+/// `Proposed` and `Ambient`. The S-1 accept gate in `estate_verbs/mutate_at.rs` reads the
 /// raw field and admits only the declared raws 3 to 5 (`Canonical`, `Derived`,
 /// `Proposed`), so `Ambient` and every undeclared raw are refused (LOCUSKIT_SPEC § 9, `accept`).
 /// `Ambient` (raw 6, cookbook §2.3) is the

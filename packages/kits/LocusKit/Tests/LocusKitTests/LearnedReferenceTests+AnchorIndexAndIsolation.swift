@@ -103,11 +103,11 @@ extension LearnedReferenceTests {
         let url = makeTempURL()
         let r = sampleReference(id: "r-persist", operationalBitmap: 0x4_3018)
         do {
-            let store1 = try await DrawerStore(storage: TestStorage.sqlite(url))
+            let store1 = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
             try await store1.addLearnedReference(r)
             _ = store1
         }
-        let store2 = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store2 = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
         let loaded = try await store2.getLearnedReference(id: r.id)
         #expect(loaded == r)
     }

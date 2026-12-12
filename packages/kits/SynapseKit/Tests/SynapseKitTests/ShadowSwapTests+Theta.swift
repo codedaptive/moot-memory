@@ -9,10 +9,10 @@ import PersistenceKitTestSupport
 @testable import SynapseKit
 
 extension ShadowSwapTests {
-    // MARK: - THETA-after-swap test
+    // MARK: - Rebuild-after-swap test
 
     /// Complete a full swap to generation 1, then call rebuildHNSWIndex again
-    /// (simulating a THETA cadence rebuild after the swap). Evict the resident
+    /// (a standalone rebuild after the swap). Evict the resident
     /// float/HNSW indices, then query — the reloaded graph must serve correctly
     /// with lastServedGraphGeneration == 1 and no inline rebuild (hnswBuildCount
     /// unchanged by the query).
@@ -68,8 +68,8 @@ extension ShadowSwapTests {
             "THETA-after-swap: next shadow after gen-1 serving must be 2; got \(nextShadow)")
         // Do NOT publish this shadow — it's only used to verify serving gen.
 
-        // THETA: rebuild HNSW (simulates the THETA cadence rebuild that DreamingDaemon
-        // drives through the NeuronKit HNSWGraphMaintenance seam, post-swap).
+        // Rebuild HNSW directly after the swap (a standalone rebuild, as a retrain's
+        // post-publish loop in CorpusKit makes).
         // This stamps the graph with the current serving gen (1) before
         // persisting — so the rows in hnsw_graph have generation=1, not 0.
         try await store.rebuildHNSWIndex(for: Self.modelID)

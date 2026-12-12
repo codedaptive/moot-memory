@@ -12,7 +12,7 @@ impl VectorStore {
     /// any previously persisted rows; the insert writes the current compact graph.
     /// If no graph is active for `model_id`, this is a no-op.
     ///
-    /// Called by `rebuild_hnsw_index_attempt` (THETA rebuild), `compact_hnsw_tombstones`
+    /// Called by `rebuild_hnsw_index_attempt` (rebuild), `compact_hnsw_tombstones`
     /// (BETA compact), and `flush()` for partitions grown by
     /// encode-path inserts or reconciled loads (SPEC B-13h).
     /// Must NOT be called with the state mutex held (I/O outside the lock).

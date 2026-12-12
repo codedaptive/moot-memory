@@ -8,7 +8,7 @@ use super::support::{package, package_vector};
 #[test]
 fn package_validation_has_one_case_per_package_rule() {
     let cases = package_vector()["cases"].as_array().unwrap().clone();
-    assert_eq!(cases.len(), 88);
+    assert_eq!(cases.len(), 92);
     for name in ["gliclass_schema_version_1", "gliclass_pooling_absent", "gliclass_pooling_unknown", "gliclass_pooling_capitalised",
         "gliclass_pooling_object_first", "gliclass_pooling_object_empty"] {
         assert!(cases.iter().any(|case| case["name"] == name), "missing package rule: {name}");

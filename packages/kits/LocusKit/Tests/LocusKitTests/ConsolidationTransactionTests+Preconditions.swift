@@ -10,8 +10,8 @@ extension ConsolidationTransactionTests {
         let (store, url) = try await makeStore()
         let d1 = episodicDrawer(id: "d1")
         let d2 = episodicDrawer(id: "d2")
-        try await store.addDrawer(d1)
-        try await store.addDrawer(d2)
+        try await store.addDrawer(d1, now: TestInstant.now)
+        try await store.addDrawer(d2, now: TestInstant.now)
         let vague = vagueDrawer(id: "v1")
         await #expect(throws: (any Error).self) {
             try await store.consolidateTransactionally(
@@ -29,9 +29,9 @@ extension ConsolidationTransactionTests {
         let d1 = episodicDrawer(id: "c1")
         let d2 = episodicDrawer(id: "c2")
         let d3 = episodicDrawer(id: "c3")
-        try await store.addDrawer(d1)
-        try await store.addDrawer(d2)
-        try await store.addDrawer(d3)
+        try await store.addDrawer(d1, now: TestInstant.now)
+        try await store.addDrawer(d2, now: TestInstant.now)
+        try await store.addDrawer(d3, now: TestInstant.now)
         // Pass a non-vague drawer as the vagueDrawer parameter.
         let notVague = episodicDrawer(id: "notVague")
         await #expect(throws: (any Error).self) {

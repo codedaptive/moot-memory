@@ -41,9 +41,8 @@ extension Estate {
     ///
     /// A derived-signal write: no audit event, no supersession cascade,
     /// no lifecycle or lineage field touched, and no content digest bump.
-    /// The `now` parameter is accepted for deterministic call-site
-    /// discipline but is not used by the write itself (bit 26 carries no
-    /// timestamp). `rebuildAll` at estate reopen recomputes
+    /// `now` stamps the source transaction (the observer's derived rows);
+    /// bit 26 itself carries no timestamp. `rebuildAll` at estate reopen recomputes
     /// `operationalAND` from scratch; the anomaly sweep owns bit 26 and
     /// no fingerprint-store pre-computation is required for the recall
     /// filter to work (filter is applied per-hit after hydration).
@@ -51,7 +50,7 @@ extension Estate {
     /// - Parameters:
     ///   - drawerId: The `Drawer.id` whose flag should change.
     ///   - anomalous: `true` sets bit 26; `false` clears it.
-    ///   - now: Caller-supplied instant (deterministic clock discipline).
+    ///   - now: The caller's instant for the source transaction's derived rows.
     /// - Returns: Count of rows updated (0 = drawer not found; 1 = success).
     @discardableResult
     public func setAnomalousFlag(
@@ -59,10 +58,7 @@ extension Estate {
         anomalous: Bool,
         now: Date
     ) async throws -> Int {
-        // `now` is accepted for call-site determinism but not used by
-        // the write itself — the anomalous bit carries no timestamp.
-        _ = now
-        return try await store.setAnomalousFlag(drawerId: drawerId, anomalous: anomalous)
+        try await store.setAnomalousFlag(drawerId: drawerId, anomalous: anomalous, now: now)
     }
 
     /// Presence debt, NULL-only — the subject-backfill drain

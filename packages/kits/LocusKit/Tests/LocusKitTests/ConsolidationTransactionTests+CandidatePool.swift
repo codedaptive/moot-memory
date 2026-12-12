@@ -10,7 +10,7 @@ extension ConsolidationTransactionTests {
         let (store, url) = try await makeStore()
         // 5 plain drawers.
         let drawers = (1...5).map { episodicDrawer(id: "e-\($0)") }
-        for d in drawers { try await store.addDrawer(d) }
+        for d in drawers { try await store.addDrawer(d, now: TestInstant.now) }
         let vague = vagueDrawer(id: "e-v1")
         // Consolidate drawers 1-3 → they get bit-21; vague gets bit-20.
         try await store.consolidateTransactionally(
@@ -35,7 +35,7 @@ extension ConsolidationTransactionTests {
         let (store, url) = try await makeStore()
         // 6 plain drawers.
         let drawers = (1...6).map { episodicDrawer(id: "sh-\($0)") }
-        for d in drawers { try await store.addDrawer(d) }
+        for d in drawers { try await store.addDrawer(d, now: TestInstant.now) }
         // Before consolidation: all 6 eligible.
         let beforeCount = try await store.drawersEligibleForConsolidation(
             olderThan: t(1_700_003_000), limit: 100).count

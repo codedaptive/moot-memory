@@ -59,7 +59,7 @@ extension MerkleRollupTests {
         let rootBefore = try await estate.nodeStore
             .getNode(id: roomNodeId)?.merkleRoot
 
-        _ = try await estate.expunge(rowID: d1.id, reason: "test", confirmation: true)
+        _ = try await estate.expunge(rowID: d1.id, reason: "test", confirmation: true, now: TestInstant.now)
 
         let rootAfter = try await estate.nodeStore
             .getNode(id: roomNodeId)?.merkleRoot
@@ -82,7 +82,7 @@ extension MerkleRollupTests {
         let rootBefore = try await estate.nodeStore
             .getNode(id: roomNodeId)?.merkleRoot
 
-        try await estate.withdraw(rowID: d1.id)
+        try await estate.withdraw(rowID: d1.id, now: TestInstant.now)
 
         let rootAfter = try await estate.nodeStore
             .getNode(id: roomNodeId)?.merkleRoot

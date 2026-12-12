@@ -3,20 +3,18 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use model_runtime_kit::{ClassificationRequest, ModelRuntimeBackend, RuntimeClassification, RuntimeFailure,
     RuntimeGeneration, RuntimeMemorySample, RuntimeScore, StructuredGenerationRequest};
 
-use crate::arctic_selector::CandleArcticSelector;
+use crate::arctic_selector::{CandleArcticSelector, SOURCE_SPLIT_REQUIRED};
 
-/// An Arctic selector or finder member as a runtime backend: each label id is
-/// a JSON `[head, key]` pair, scored from that head's key (a label naming no
-/// head or key is `InferenceFailed`). Its weights load on the first
-/// `classify` (`score_heads`), so that load's placement is recorded then, in
-/// the process's record.
 pub(super) struct ArcticBackend(pub(super) CandleArcticSelector);
 
 impl ModelRuntimeBackend for ArcticBackend {
     fn classify(&mut self, request: &ClassificationRequest, cancelled: &AtomicBool)
         -> Result<RuntimeClassification, RuntimeFailure> {
         if cancelled.load(Ordering::Acquire) { return Err(RuntimeFailure::Cancelled); }
-        let heads = self.0.score_heads(&request.text).map_err(|_| RuntimeFailure::InferenceFailed)?;
+        let heads = self.0.score_heads(&request.text).map_err(|error| match error.as_str() {
+            SOURCE_SPLIT_REQUIRED => RuntimeFailure::RequestLimitExceeded,
+            _ => RuntimeFailure::InferenceFailed,
+        })?;
         let scores = request.labels.iter().map(|label| {
             let (head, key): (String, String) = serde_json::from_str(&label.id).map_err(|_| RuntimeFailure::InferenceFailed)?;
             let value = *heads.get(&head).and_then(|h| h.get(&key)).ok_or(RuntimeFailure::InferenceFailed)?;
@@ -37,3 +35,7 @@ impl ModelRuntimeBackend for ArcticBackend {
         let _ = self.0.unload();
     }
 }
+
+#[cfg(test)]
+#[path = "arctic_backend_tests.rs"]
+mod tests;

@@ -44,7 +44,8 @@ struct SourceMutationBatchTests {
 
     private func observedEstate() async throws -> (Estate, Calls) {
         let storage = TestStorage.sqlite(TestStorage.tempURL())
-        let estate = try await Estate.create(storage: storage, owner: OwnerCredentials(ownerIdentifier: "owner"))
+        let estate = try await Estate.create(storage: storage, owner: OwnerCredentials(ownerIdentifier: "owner"),
+            now: now)
         let calls = Calls()
         let installed = await estate.installSourceMutationObserver(backing: storage,
             observer: RecordingObserver(calls: calls))

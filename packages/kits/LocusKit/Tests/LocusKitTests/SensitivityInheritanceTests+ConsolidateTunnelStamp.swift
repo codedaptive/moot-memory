@@ -20,7 +20,7 @@ extension SensitivityInheritanceTests {
         let d1 = episodicDrawer(id: "d1", sensitivity: .normal)
         let d2 = episodicDrawer(id: "d2", sensitivity: .restricted)
         let d3 = episodicDrawer(id: "d3", sensitivity: .normal)
-        for d in [d1, d2, d3] { try await store.addDrawer(d) }
+        for d in [d1, d2, d3] { try await store.addDrawer(d, now: TestInstant.now) }
 
         let vague = vagueDrawer(id: "v1", sensitivity: .normal)
         try await store.consolidateTransactionally(
@@ -53,7 +53,7 @@ extension SensitivityInheritanceTests {
         let d1 = episodicDrawer(id: "d1", sensitivity: .normal)
         let d2 = episodicDrawer(id: "d2", sensitivity: .normal)
         let d3 = episodicDrawer(id: "d3", sensitivity: .normal)
-        for d in [d1, d2, d3] { try await store.addDrawer(d) }
+        for d in [d1, d2, d3] { try await store.addDrawer(d, now: TestInstant.now) }
 
         // Vague drawer stamped elevated (e.g. repair sweep scenario).
         let vague = vagueDrawer(id: "v1", sensitivity: .elevated)

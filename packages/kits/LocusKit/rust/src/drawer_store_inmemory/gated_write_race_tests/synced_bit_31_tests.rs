@@ -11,22 +11,22 @@ use super::*;
 #[test]
 fn a_synced_bit_31_survives_each_flag_writer() {
     let writers: [FlagWriter; 5] = [
-        ("set_facts_extracted", DrawerFeatureFlags::FACTS_EXTRACTED, true,
-            |s, id| { s.set_facts_extracted(id).unwrap(); }),
+        ("set_facts_extracted_at", DrawerFeatureFlags::FACTS_EXTRACTED, true,
+            |s, id| { s.set_facts_extracted_at(id, NOW).unwrap(); }),
         ("set_facts_extracted_if_content_matches", DrawerFeatureFlags::FACTS_EXTRACTED, true, |s, id| {
             let content = s.get_drawer(id).unwrap().unwrap().content;
-            assert_eq!(s.set_facts_extracted_if_content_matches(id, &content).unwrap(), 1);
+            assert_eq!(s.set_facts_extracted_if_content_matches(id, &content, NOW).unwrap(), 1);
         }),
-        ("set_span_indexed", DrawerFeatureFlags::SPAN_INDEXED, true, |s, id| { s.set_span_indexed(id).unwrap(); }),
+        ("set_span_indexed_at", DrawerFeatureFlags::SPAN_INDEXED, true, |s, id| { s.set_span_indexed_at(id, NOW).unwrap(); }),
         ("set_anomalous_flag(true)", DrawerFeatureFlags::IS_ANOMALOUS, true,
-            |s, id| { s.set_anomalous_flag(id, true).unwrap(); }),
+            |s, id| { s.set_anomalous_flag(id, true, NOW).unwrap(); }),
         ("set_anomalous_flag(false)", DrawerFeatureFlags::IS_ANOMALOUS, false,
-            |s, id| { s.set_anomalous_flag(id, false).unwrap(); }),
+            |s, id| { s.set_anomalous_flag(id, false, NOW).unwrap(); }),
     ];
     for (writer, bit, sets, write) in writers {
         let (inner, racing, store, ids) = raced_store(1);
         // A clear needs the bit on first, written with no race staged.
-        if !sets { store.set_anomalous_flag(&ids[0], true).unwrap(); }
+        if !sets { store.set_anomalous_flag(&ids[0], true, NOW).unwrap(); }
         stage_peer_mark(inner.as_ref(), &racing, &ids[0]);
         write(&store, &ids[0]);
         assert_mark_survives(inner.as_ref(), &racing, &ids[0], writer);

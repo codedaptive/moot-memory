@@ -21,23 +21,37 @@ struct ShapeLadder: Equatable, Sendable {
     /// each once: the order the pick rule reads them in.
     let shapes: [InferenceShape]
 
-    /// The ladder an asset's function names describe. Names not of the
-    /// export's form are ignored.
+    /// What the asset's function names carry before `r<rows>_l<length>`:
+    /// empty for a one-asset export, `embed_` or `encode_` for the two
+    /// assets of a two-asset export.
+    let prefix: String
+
+    /// The ladder an asset's function names describe: the names that start
+    /// with `prefix`, read as shapes once it is stripped. Names without the
+    /// prefix, or not a shape after it, are ignored.
     ///
     /// - Throws: `EncoderError.loadFailed` when no name is a shape.
-    init(entrypointNames: [String]) throws {
-        let parsed = Set(entrypointNames.compactMap(InferenceShape.init(entrypointName:)))
+    init(entrypointNames: [String], prefix: String = "") throws {
+        let parsed = Set(entrypointNames.compactMap { name in
+            name.hasPrefix(prefix) ? InferenceShape(entrypointName: String(name.dropFirst(prefix.count))) : nil
+        })
         guard !parsed.isEmpty else {
             throw EncoderError.loadFailed(
-                "no r<rows>_l<length> entrypoint among \(entrypointNames.sorted()) (an asset exported before the fp16 ladder export)")
+                "no \(prefix)r<rows>_l<length> entrypoint among \(entrypointNames.sorted()) (an asset exported before the fp16 ladder export)")
         }
-        self.init(shapes: Array(parsed))
+        self.init(shapes: Array(parsed), prefix: prefix)
     }
 
-    /// The ladder of these shapes, in any order.
-    init(shapes: [InferenceShape]) {
+    /// The ladder of these shapes, in any order, whose functions carry
+    /// `prefix`.
+    init(shapes: [InferenceShape], prefix: String = "") {
         self.shapes = Array(Set(shapes)).sorted { ($0.length, $0.rows) < ($1.length, $1.rows) }
+        self.prefix = prefix
     }
+
+    /// The asset function that runs `shape`: the prefix, then the shape's
+    /// `r<rows>_l<length>`.
+    func entrypointName(for shape: InferenceShape) -> String { prefix + shape.entrypointName }
 
     /// The smallest shape: the one the model is probed with at load.
     var smallest: InferenceShape { shapes[0] }

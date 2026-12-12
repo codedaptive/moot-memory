@@ -1,25 +1,34 @@
-//! `GliclassConfig` against a member's shape, and the factory's admission of a package.
-
 use super::*;
 use super::gliclass_config::GliclassConfig;
 use candle_core::Device;
 use model_runtime_kit::{ModelPackageDescriptor, ModelRuntimeBackendFactory, RuntimeFailure};
-fn config(max_num_classes: usize) -> GliclassConfig {
-    config_with_pooling(max_num_classes, None)
+use serde_json::{json, Value};
+fn english_tokens() -> PromptTokens {
+    PromptTokens { open: 50_281, close: 50_282, label: 50_368, separator: 50_369, pad: 50_283,
+        open_token: "[CLS]".into(), close_token: "[SEP]".into() }
 }
-fn config_with_pooling(max_num_classes: usize, pooling: Option<&str>) -> GliclassConfig {
-    let mut value = serde_json::json!({
+fn config_value(max_num_classes: usize) -> Value {
+    json!({
         "architecture_type": "uni-encoder", "class_token_index": 50368, "text_token_index": 50369,
         "hidden_size": 384, "max_num_classes": max_num_classes,
         "encoder_config": {"vocab_size": 50371, "hidden_size": 384, "num_hidden_layers": 10,
             "num_attention_heads": 6, "intermediate_size": 576, "max_position_embeddings": 7999,
             "layer_norm_eps": 1e-5, "global_attn_every_n_layers": 3, "global_rope_theta": 160000.0,
             "local_attention": 128, "local_rope_theta": 160000.0}
-    });
+    })
+}
+fn config(max_num_classes: usize) -> GliclassConfig {
+    config_with_pooling(max_num_classes, None)
+}
+fn config_with_pooling(max_num_classes: usize, pooling: Option<&str>) -> GliclassConfig {
+    let mut value = config_value(max_num_classes);
     if let Some(pooling) = pooling {
-        value["class_token_pooling"] = serde_json::json!(pooling);
+        value["class_token_pooling"] = json!(pooling);
     }
     serde_json::from_value(value).unwrap()
+}
+fn shape(label_capacity: usize) -> GliclassRuntimeShape {
+    GliclassRuntimeShape { label_capacity, sequence_length: 512, temperature: 1.0, class_token_pooling: ClassTokenPooling::Average }
 }
 macro_rules! scorer_contract_row {
     ($name:ident, $scorer:literal, $expected:expr) => {
@@ -27,16 +36,11 @@ macro_rules! scorer_contract_row {
         fn $name() {
             let mut candidate = config(2);
             candidate.scorer_type = $scorer.into();
-            let shape = GliclassRuntimeShape { label_capacity: 2, sequence_length: 512,
-                temperature: 1.0, class_token_pooling: ClassTokenPooling::Average };
-            assert_eq!(candidate.validate(&shape), $expected);
+            assert_eq!(candidate.validate(&shape(2), false, &english_tokens()), $expected);
         }
     };
 }
-scorer_contract_row!(gliclass_factory_contract_cross_attention, "cross-attn", Err(RuntimeFailure::UnsupportedPackage));
 scorer_contract_row!(gliclass_factory_contract_unknown_scorer, "other", Err(RuntimeFailure::UnsupportedPackage));
-scorer_contract_row!(gliclass_factory_contract_mlp, "mlp", Ok(()));
-scorer_contract_row!(gliclass_factory_contract_simple, "simple", Ok(()));
 
 #[test]
 fn gliclass_factory_contract_missing_manifest_on_explicit_device() {
@@ -57,16 +61,17 @@ fn gliclass_factory_contract_non_modernbert_text_features() {
     use model_runtime_kit::ModelAsset;
     use sha2::{Digest, Sha256};
     let directory = tempfile::tempdir().unwrap();
+    let english_tokenizer = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../Tests/Conformance/gliclass_tokenizer_v1.json");
     let files = [
-        ("member_manifest.json", serde_json::to_vec(&serde_json::json!({
+        ("member_manifest.json", serde_json::to_vec(&json!({
             "schema_version": 2, "architecture": "gliclass-finder-member-v1", "runtime": "gliclass-candle",
             "labels": ["age"], "max_labels": 1, "sequence_length": 512, "temperature": 1.0,
             "class_token_pooling": "average"
         })).unwrap()),
-        ("config.json", serde_json::to_vec(&serde_json::json!({
+        ("config.json", serde_json::to_vec(&json!({
             "extract_text_features": true, "encoder_config": {"model_type": "deberta-v2"}
         })).unwrap()),
-        ("tokenizer.json", b"{}".to_vec()),
+        ("tokenizer.json", std::fs::read(english_tokenizer).unwrap()),
         ("model.safetensors", b"test".to_vec()),
     ];
     let assets: Vec<_> = files.iter().map(|(name, bytes)| {
@@ -91,58 +96,109 @@ fn gliclass_factory_contract_non_modernbert_text_features() {
 fn member_config_pooling_must_agree_with_its_manifest() {
     for pooling in ["first", "average"] {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("member_manifest.json"), serde_json::to_vec(&serde_json::json!({
+        std::fs::write(dir.path().join("member_manifest.json"), serde_json::to_vec(&json!({
             "schema_version": 2, "architecture": "gliclass-finder-member-v1", "runtime": "gliclass-candle",
             "labels": ["age", "birthday"], "max_labels": 2, "sequence_length": 1088, "temperature": 1.25,
             "class_token_pooling": pooling
         })).unwrap()).unwrap();
         let manifest = crate::gliclass_member::GliclassMemberManifest::load(dir.path(), "gliclass-candle").unwrap();
         let shape = manifest.shape();
-        assert!(config_with_pooling(2, None).validate(&shape).is_ok());
-        assert!(config_with_pooling(2, Some(pooling)).validate(&shape).is_ok());
+        let tokens = english_tokens();
+        assert!(config_with_pooling(2, None).validate(&shape, false, &tokens).is_ok());
+        assert!(config_with_pooling(2, Some(pooling)).validate(&shape, false, &tokens).is_ok());
         for other in [if pooling == "first" { "average" } else { "first" }, "max", "First"] {
-            assert_eq!(config_with_pooling(2, Some(other)).validate(&shape), Err(RuntimeFailure::UnsupportedPackage));
+            assert_eq!(config_with_pooling(2, Some(other)).validate(&shape, false, &tokens), Err(RuntimeFailure::UnsupportedPackage));
         }
     }
 }
-/// A ModernBERT member's last label span ends at the window's end,
-/// and its text features come from position 0, in both ports. Rust refuses
-/// a `config.json` that sets `extract_text_features` true as an unsupported
-/// package; absent or false still loads. Swift reads `config.json` only for its scorer, so there is no Swift
-/// twin of this refusal.
+
 #[test]
-fn config_that_sets_extract_text_features_true_is_refused() {
-    let member = GliclassRuntimeShape { label_capacity: 20, sequence_length: 1088, temperature: 1.44, class_token_pooling: ClassTokenPooling::First };
-    let config_with_flag = |max_num_classes: usize, flag: Option<bool>| -> GliclassConfig {
-        let mut value = serde_json::json!({
-            "architecture_type": "uni-encoder", "class_token_index": 50368, "text_token_index": 50369,
-            "hidden_size": 384, "max_num_classes": max_num_classes,
-            "encoder_config": {"vocab_size": 50371, "hidden_size": 384, "num_hidden_layers": 10,
-                "num_attention_heads": 6, "intermediate_size": 576, "max_position_embeddings": 7999,
-                "layer_norm_eps": 1e-5, "global_attn_every_n_layers": 3, "global_rope_theta": 160000.0,
-                "local_attention": 128, "local_rope_theta": 160000.0}
-        });
+fn text_features_pair_with_the_scorer() {
+    let refused = Err(RuntimeFailure::UnsupportedPackage);
+    let rows: [(&str, bool, Option<bool>, Option<&str>, Result<(), RuntimeFailure>); 10] = [
+        ("text features with cross-attn", true, Some(true), Some("cross-attn"), Ok(())),
+        ("no text features with mlp", false, Some(false), Some("mlp"), Ok(())),
+        ("no text features with simple", false, None, Some("simple"), Ok(())),
+        ("no text features with the absent scorer", false, None, None, Ok(())),
+        ("text features with mlp", true, Some(true), Some("mlp"), refused.clone()),
+        ("text features with simple", true, Some(true), Some("simple"), refused.clone()),
+        ("cross-attn without text features", false, Some(false), Some("cross-attn"), refused.clone()),
+        ("text features with another scorer", true, Some(true), Some("other"), refused.clone()),
+        ("config flag set, member flag off", false, Some(true), Some("cross-attn"), refused.clone()),
+        ("member flag on, config flag absent", true, None, Some("cross-attn"), refused),
+    ];
+    for (name, text_features, flag, scorer, expected) in rows {
+        let mut value = config_value(2);
         if let Some(flag) = flag {
-            value["extract_text_features"] = serde_json::json!(flag);
+            value["extract_text_features"] = json!(flag);
         }
-        serde_json::from_value(value).unwrap()
-    };
-    assert_eq!(config_with_flag(20, Some(true)).validate(&member), Err(RuntimeFailure::UnsupportedPackage));
-    assert!(config_with_flag(20, Some(false)).validate(&member).is_ok());
-    assert!(config_with_flag(20, None).validate(&member).is_ok());
+        if let Some(scorer) = scorer {
+            value["scorer_type"] = json!(scorer);
+        }
+        let config: GliclassConfig = serde_json::from_value(value).unwrap();
+        assert_eq!(config.validate(&shape(2), text_features, &english_tokens()), expected, "{name}");
+    }
 }
+
+#[test]
+fn config_ids_must_equal_the_tokenizers() {
+    let rows: [(&str, &str, Value, bool); 6] = [
+        ("the tokenizer's label id", "class_token_index", json!(50368), true),
+        ("the tokenizer's separator id", "text_token_index", json!(50369), true),
+        ("the tokenizer's pad id", "pad_token_id", json!(50283), true),
+        ("another label id", "class_token_index", json!(256000), false),
+        ("another separator id", "text_token_index", json!(256001), false),
+        ("another pad id", "pad_token_id", json!(0), false),
+    ];
+    for (name, key, id, admitted) in rows {
+        let mut value = config_value(2);
+        value[key] = id;
+        let config: GliclassConfig = serde_json::from_value(value).unwrap();
+        let expected = if admitted { Ok(()) } else { Err(RuntimeFailure::UnsupportedPackage) };
+        assert_eq!(config.validate(&shape(2), false, &english_tokens()), expected, "{name}");
+    }
+}
+
+#[test]
+fn member_text_features_is_an_optional_bool() {
+    let rows: [(&str, Option<Value>, Option<bool>); 5] = [
+        ("absent", None, Some(false)),
+        ("true", Some(json!(true)), Some(true)),
+        ("null", Some(Value::Null), None),
+        ("1", Some(json!(1)), None),
+        ("\"true\"", Some(json!("true")), None),
+    ];
+    let dir = tempfile::tempdir().unwrap();
+    for (name, text_features, expected) in rows {
+        let mut manifest = json!({
+            "schema_version": 2, "architecture": "gliclass-finder-member-v1", "runtime": "gliclass-candle",
+            "labels": ["age"], "max_labels": 1, "sequence_length": 1088, "temperature": 1.25,
+            "class_token_pooling": "first"
+        });
+        if let Some(text_features) = text_features {
+            manifest["text_features"] = text_features;
+        }
+        std::fs::write(dir.path().join("member_manifest.json"), serde_json::to_vec(&manifest).unwrap()).unwrap();
+        let loaded = crate::gliclass_member::GliclassMemberManifest::load(dir.path(), "gliclass-candle");
+        match expected {
+            Some(flag) => assert_eq!(loaded.unwrap().text_features, flag, "{name}"),
+            None => assert_eq!(loaded.unwrap_err(), "invalid GLiClass finder member", "{name}"),
+        }
+    }
+}
+
 #[test]
 fn non_string_pooling_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     for pooling in [
-        serde_json::Value::Null,
-        serde_json::json!(7),
-        serde_json::json!(true),
-        serde_json::json!({"first": null}),
-        serde_json::json!({"average": null}),
-        serde_json::json!({}),
+        Value::Null,
+        json!(7),
+        json!(true),
+        json!({"first": null}),
+        json!({"average": null}),
+        json!({}),
     ] {
-        std::fs::write(dir.path().join("member_manifest.json"), serde_json::to_vec(&serde_json::json!({
+        std::fs::write(dir.path().join("member_manifest.json"), serde_json::to_vec(&json!({
             "schema_version": 2, "architecture": "gliclass-finder-member-v1", "runtime": "gliclass-candle",
             "labels": ["age"], "max_labels": 1, "sequence_length": 1088, "temperature": 1.25,
             "class_token_pooling": pooling
@@ -153,10 +209,10 @@ fn non_string_pooling_is_refused() {
 }
 #[test]
 fn max_num_classes_must_equal_the_package_label_capacity() {
-    // The factoid finder's member: 20 labels over 1,088 tokens.
     let member = GliclassRuntimeShape { label_capacity: 20, sequence_length: 1088, temperature: 1.44, class_token_pooling: ClassTokenPooling::Average };
-    assert!(config(20).validate(&member).is_ok());
-    assert_eq!(config(25).validate(&member), Err(RuntimeFailure::UnsupportedPackage));
+    let tokens = english_tokens();
+    assert!(config(20).validate(&member, false, &tokens).is_ok());
+    assert_eq!(config(25).validate(&member, false, &tokens), Err(RuntimeFailure::UnsupportedPackage));
     let too_long = GliclassRuntimeShape { sequence_length: 8000, ..member };
-    assert_eq!(config(20).validate(&too_long), Err(RuntimeFailure::UnsupportedPackage));
+    assert_eq!(config(20).validate(&too_long, false, &tokens), Err(RuntimeFailure::UnsupportedPackage));
 }

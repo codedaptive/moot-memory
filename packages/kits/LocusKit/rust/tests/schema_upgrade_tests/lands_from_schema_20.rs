@@ -45,7 +45,7 @@ fn schema_20_estate_lands_at_current_repairing_the_event_time() {
     assert_eq!(schema::upgrade_path(20), SchemaUpgradePath::Upgrade { from: 20 });
     let storage = open(&db.path);
     storage.open(&schema::schema()).expect("open at the current version");
-    assert_eq!(storage.current_schema_version_for("LocusKit").unwrap(), 24);
+    assert_eq!(storage.current_schema_version_for("LocusKit").unwrap(), 25);
     let rows = storage.row_store().query("drawers", None, &[], None, None).unwrap();
     assert_eq!(rows.len(), 2);
     let dated = rows.iter().find(|r| r.get("id") == Some(&TypedValue::Text("d-dated".into()))).expect("dated");

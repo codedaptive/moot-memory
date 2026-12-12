@@ -7,7 +7,8 @@ use super::sync_folder::sync_folder;
 use super::{EstateIdentityKeyStore, FileEstateIdentityKeyStore};
 use crate::estate_types::EstateError;
 use ed25519_dalek::SigningKey;
-use rand_core::{OsRng, RngCore};
+use getrandom::SysRng;
+use rand_core::TryRng;
 use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};
 use uuid::Uuid;
@@ -83,12 +84,10 @@ impl EstateIdentityKeyStore for FileEstateIdentityKeyStore {
             use std::os::unix::fs::OpenOptionsExt;
             options.mode(0o600);
         }
-        // A random 64-bit suffix, never a clock or process ID. Retry only name
-        // collisions, without touching a temp owned by a different writer.
         let mut attempts_left = 8;
         let (temp_path, mut file) = loop {
             let mut random = [0u8; 8];
-            OsRng.try_fill_bytes(&mut random)
+            SysRng.try_fill_bytes(&mut random)
                 .map_err(|e| store_error(&path, format!("random staging name: {e}")))?;
             let temp_path = self.identity_folder.join(format!(
                 ".{estate_id}.key.{:016x}.tmp", u64::from_be_bytes(random)

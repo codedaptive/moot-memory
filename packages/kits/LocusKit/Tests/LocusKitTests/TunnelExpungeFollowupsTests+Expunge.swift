@@ -20,11 +20,11 @@ extension TunnelExpungeFollowupsTests {
         let url = TestStorage.tempURL()
         let base = TestStorage.sqlite(url)
         let racing = RacingStorage(base: base)
-        let store = try await DrawerStore(storage: racing)
+        let store = try await DrawerStore(storage: racing, now: now)
         let target = drawer(content: "target content")
         let sibling = drawer(content: "late sibling content")
-        try await store.addDrawer(target)
-        try await store.addDrawer(sibling)
+        try await store.addDrawer(target, now: now)
+        try await store.addDrawer(sibling, now: now)
         #expect(try await store.lineageChain(for: target.id) == [target.id], "before the race: no sibling")
         let lineage = try #require(try await row(base, target.id)["lineageID"])
         racing.stage(id: sibling.id, values: ["lineageID": lineage])
@@ -51,25 +51,25 @@ extension TunnelExpungeFollowupsTests {
     func aSiblingWithoutAUUIDIdIsRefused() async throws {
         let url = TestStorage.tempURL()
         let storage = TestStorage.sqlite(url)
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: now)
         let target = drawer(content: "target content")
-        try await store.addDrawer(target)
+        try await store.addDrawer(target, now: now)
         let lineage = try #require(try await row(storage, target.id)["lineageID"])
         let control = drawer(content: "control content")
-        try await store.addDrawer(control)
+        try await store.addDrawer(control, now: now)
         try await overwrite(storage, control.id, ["lineageID": lineage])
         let hex = UUID().uuidString.replacingOccurrences(of: "-", with: "")
         let oddIDs = ["sibling-not-a-uuid", hex, "{\(UUID().uuidString)}", "urn:uuid:\(UUID().uuidString)"]
         for odd in oddIDs {
             let filed = drawer(content: "odd sibling content")
-            try await store.addDrawer(filed)
+            try await store.addDrawer(filed, now: now)
             try await overwrite(storage, filed.id, ["lineageID": lineage, "id": .text(odd)])
         }
         // An already tombstoned sibling with a non-UUID id is re-zeroed: that
         // branch needs no audit row key.
         let tombstonedOdd = "tombstoned-not-a-uuid"
         let filedTombstoned = drawer(content: "tombstoned odd content")
-        try await store.addDrawer(filedTombstoned)
+        try await store.addDrawer(filedTombstoned, now: now)
         try await overwrite(storage, filedTombstoned.id, ["lineageID": lineage, "id": .text(tombstonedOdd),
             "adjectiveBitmap": .bitmap(Int64(State.tombstoned.rawValue))])
         var before: [StorageRow] = []
@@ -98,9 +98,9 @@ extension TunnelExpungeFollowupsTests {
         let url = TestStorage.tempURL()
         let base = TestStorage.sqlite(url)
         let racing = RacingStorage(base: base)
-        let store = try await DrawerStore(storage: racing)
+        let store = try await DrawerStore(storage: racing, now: now)
         let d = drawer(content: "sealed content")
-        try await store.addDrawer(d)
+        try await store.addDrawer(d, now: now)
         guard case .some(.bitmap(let adjective)) = try await row(base, d.id)["adjectiveBitmap"] else {
             Issue.record("no adjectiveBitmap"); return
         }

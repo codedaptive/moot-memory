@@ -39,7 +39,7 @@ struct DiaryBitmapTests {
     ///   operationalBitmap                               = 0x2946
     @Test("addDiaryEntry + getDiaryEntry round-trips operationalBitmap 0x2946 and all five accessors")
     func compositeBitmapSQLiteRoundTrip() async throws {
-        let store = try await DrawerStore(storage: TestStorage.sqlite(freshStoreURL()))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(freshStoreURL()), now: TestInstant.now)
         let original = DiaryEntry(
             id: "d-composite",
             agentName: "bilby",
@@ -63,7 +63,7 @@ struct DiaryBitmapTests {
 
     @Test("addDiaryEntry without operationalBitmap defaults to 0 and zero-case accessors")
     func defaultZeroPersistence() async throws {
-        let store = try await DrawerStore(storage: TestStorage.sqlite(freshStoreURL()))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(freshStoreURL()), now: TestInstant.now)
         let original = DiaryEntry(
             id: "d-default",
             agentName: "bilby",
@@ -134,7 +134,7 @@ struct DiaryBitmapTests {
 
         // Reopen via DrawerStore; the ALTER guard must add the
         // column and the legacy row must come back with operationalBitmap = 0.
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
         let loaded = try #require(try await store.getDiaryEntry(id: "legacy"))
         #expect(loaded.operationalBitmap == 0)
         #expect(loaded.eventClass == .capture)

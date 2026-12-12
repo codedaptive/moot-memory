@@ -12,10 +12,10 @@ extension BitmapAuditTests {
     @Test("two mutateAdjective calls on the same drawer accumulate two audit rows in chronological order")
     func twoAdjectiveMutationsAccumulate() async throws {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
-
-        try await store.addDrawer(sampleDrawer(id: "11111111-1111-4111-8111-111111111111"))
         let t1 = t(1_700_000_100)
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: t1)
+
+        try await store.addDrawer(sampleDrawer(id: "11111111-1111-4111-8111-111111111111"), now: t1)
         let t2 = t(1_700_000_200)
         try await store.mutateAdjective(drawerId: "11111111-1111-4111-8111-111111111111", newAdjective: 0x400, changedBy: "test", now: t1)
         try await store.mutateAdjective(drawerId: "11111111-1111-4111-8111-111111111111", newAdjective: 0x800, changedBy: "test", now: t2)
@@ -33,14 +33,15 @@ extension BitmapAuditTests {
     @Test("mutateAdjective called without reason stores NULL in bitmap_audit.reason")
     func mutateAdjectiveOptionalReasonNil() async throws {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
 
-        try await store.addDrawer(sampleDrawer(id: "11111111-1111-4111-8111-111111111111"))
+        try await store.addDrawer(sampleDrawer(id: "11111111-1111-4111-8111-111111111111"), now: TestInstant.now)
         try await store.mutateAdjective(
             drawerId: "11111111-1111-4111-8111-111111111111",
             newAdjective: 0x400,
-            changedBy: "test"
+            changedBy: "test",
             // reason omitted — defaults to nil
+            now: TestInstant.now
         )
 
         let events = try await auditEvents(store, "11111111-1111-4111-8111-111111111111")
@@ -50,14 +51,15 @@ extension BitmapAuditTests {
     @Test("mutateAdjective stores supplied reason verbatim")
     func mutateAdjectiveOptionalReasonNonNil() async throws {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
 
-        try await store.addDrawer(sampleDrawer(id: "11111111-1111-4111-8111-111111111111"))
+        try await store.addDrawer(sampleDrawer(id: "11111111-1111-4111-8111-111111111111"), now: TestInstant.now)
         try await store.mutateAdjective(
             drawerId: "11111111-1111-4111-8111-111111111111",
             newAdjective: 0x400,
             changedBy: "test",
-            reason: "test reason"
+            reason: "test reason",
+            now: TestInstant.now
         )
 
         let events = try await auditEvents(store, "11111111-1111-4111-8111-111111111111")
@@ -67,9 +69,9 @@ extension BitmapAuditTests {
     @Test("mutateAdjective and mutateOperational on the same drawer write to distinct column_name rows")
     func crossColumnIsolation() async throws {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
 
-        try await store.addDrawer(sampleDrawer(id: "11111111-1111-4111-8111-111111111111"))
+        try await store.addDrawer(sampleDrawer(id: "11111111-1111-4111-8111-111111111111"), now: TestInstant.now)
         try await store.mutateAdjective(
             drawerId: "11111111-1111-4111-8111-111111111111",
             newAdjective: 0x400,

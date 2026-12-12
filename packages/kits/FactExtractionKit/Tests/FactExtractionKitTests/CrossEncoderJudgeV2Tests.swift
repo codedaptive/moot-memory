@@ -29,15 +29,32 @@ import Testing
                 "asset_sha256": fingerprint,
                 "files_sha256": ["model.aimodel/main.mlirb": modelHash, "tokenizer.json": hash(Data(CrossEncoderJudgeTestSupport.tokenizer.utf8))]]
     }
-    static func result(_ manifest: [String: Any], rawToken: String? = nil) throws -> String {
+    /// A fp16 package's manifest (32 score columns, support at 0, started on the neural engine), with each of
+    /// `extraFiles` (path → text) pinned in `files_sha256`.
+    static func fp16Manifest(pinning extraFiles: [String: String]) throws -> [String: Any] {
+        var fp16 = manifest
+        fp16["scores_columns"] = 32; fp16["support_index"] = 0; fp16["start_chip"] = "neural_engine"
+        var pins = try #require(fp16["files_sha256"] as? [String: String])
+        for (path, text) in extraFiles { pins[path] = hash(Data(text.utf8)) }
+        fp16["files_sha256"] = pins
+        return fp16
+    }
+    /// Writes the package folder `manifest` describes, its model, tokenizer and `extraFiles` (path → text)
+    /// beside it, and returns the folder; the caller deletes it.
+    static func writePackage(_ manifest: [String: Any], rawToken: String? = nil, extraFiles: [String: String] = [:]) throws -> URL {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root.appendingPathComponent("model.aimodel"), withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
         try Data("dummy".utf8).write(to: root.appendingPathComponent("model.aimodel/main.mlirb"))
         try Data(CrossEncoderJudgeTestSupport.tokenizer.utf8).write(to: root.appendingPathComponent("tokenizer.json"))
+        for (path, text) in extraFiles { try Data(text.utf8).write(to: root.appendingPathComponent(path)) }
         var json = String(decoding: try JSONSerialization.data(withJSONObject: manifest), as: UTF8.self)
         if let rawToken { json = json.replacingOccurrences(of: "\"FLOAT_TOKEN\"", with: rawToken) }
         try Data(json.utf8).write(to: root.appendingPathComponent(FactJudgePackage.manifestName))
+        return root
+    }
+    static func result(_ manifest: [String: Any], rawToken: String? = nil) throws -> String {
+        let root = try writePackage(manifest, rawToken: rawToken)
+        defer { try? FileManager.default.removeItem(at: root) }
         do {
             _ = try FactJudgePackage(directory: root, templateSHA256: digest)
             return "loaded"
@@ -120,5 +137,48 @@ import Testing
                 #expect(try Self.result(Self.changed(field, value), rawToken: token) == expected, "\(field): \(token)")
             }
         }
+    }
+
+    static let ids32 = GraphInput(shape: [1, 64], scalar: .int32)
+    static let plane16 = GraphInput(shape: [1, 64], scalar: .float16)
+    @Test(arguments: [
+        (["input_ids": ids32], CrossEncoderV2IDForm.inputIDs),
+        (["input_hi": plane16, "input_lo": plane16], .hiLo),
+        (["input_ids": plane16], nil),
+        (["input_ids": GraphInput(shape: [1, 128], scalar: .int32)], nil),
+        (["input_ids": GraphInput(shape: [64], scalar: .int32)], nil),
+        (["input_hi": plane16], nil),
+        (["input_hi": ids32, "input_lo": ids32], nil),
+        (["input_hi": GraphInput(shape: [1, 128], scalar: .float16), "input_lo": GraphInput(shape: [1, 128], scalar: .float16)], nil),
+        (["input_hi": plane16, "input_lo": plane16, "input_ids": ids32], nil),
+        (["input_ids": ids32, "token_type_ids": ids32], nil),
+        (["input_ids": GraphInput(shape: [1, 64], scalar: .int16)], nil)
+    ] as [([String: GraphInput], CrossEncoderV2IDForm?)]) func idFormDetection(inputs: [String: GraphInput], expected: CrossEncoderV2IDForm?) {
+        #expect(CrossEncoderV2IDForm.detect(inputs, length: 64) == expected)
+    }
+
+    /// nil planes: the ids are refused.
+    @Test(arguments: [
+        ([0, 255, 256, 128_000, 524_287], [0, 0, 1, 500, 2047], [0, 255, 0, 0, 255]),
+        ([-1], nil, nil), ([524_288], nil, nil)
+    ] as [([Int32], [Float16]?, [Float16]?)]) func hiLoPlanes(ids: [Int32], hi: [Float16]?, lo: [Float16]?) throws {
+        guard let hi, let lo else {
+            #expect(throws: FactExtractionError.inferenceFailed("cross-encoder judge token id is outside 0...524_287, the hi/lo form's range")) {
+                try CrossEncoderV2IDForm.planes(ids)
+            }
+            return
+        }
+        let planes = try CrossEncoderV2IDForm.planes(ids)
+        #expect(planes.hi == hi)
+        #expect(planes.lo == lo)
+    }
+
+    @Test func fp16ManifestLoadsWithTheStageOff() throws {
+        let extras = ["reference_vectors.json": "{\"vectors\":[]}", "package_receipt.json": "{\"receipt\":1}"]
+        let root = try Self.writePackage(Self.fp16Manifest(pinning: extras), extraFiles: extras)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let package = try FactJudgePackage(directory: root, templateSHA256: Self.digest)
+        #expect(package.architecture == "cross-encoder-judge-v2")
+        #expect(package.defaults.judgeSwitch == nil)
     }
 }

@@ -37,13 +37,13 @@ enum TestStorage {
     /// store and the url so the caller can reopen the file.
     static func makeStore() async throws -> (DrawerStore, URL) {
         let url = tempURL()
-        let store = try await DrawerStore(storage: sqlite(url))
+        let store = try await DrawerStore(storage: sqlite(url), now: TestInstant.now)
         return (store, url)
     }
 
     /// Open a DrawerStore over an existing url (reopen path).
     static func openStore(_ url: URL) async throws -> DrawerStore {
-        try await DrawerStore(storage: sqlite(url))
+        try await DrawerStore(storage: sqlite(url), now: TestInstant.now)
     }
 
     /// Deterministic test UUID from a short label. Capture is a gated write

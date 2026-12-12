@@ -8,7 +8,7 @@ import CorpusKitTestSupport
 @Suite("Packaged cross encoder (MOOT_CROSS_ENCODER_ASSETS)", .scratchDirectory)
 struct PackagedCrossEncoderTests {
 
-    // The asset is fp16 (the Neural Engine's arithmetic); the export measured
+    // The assets are fp16 (the Neural Engine's arithmetic); the export measured
     // a max logit difference of 0.05 against float32 on its fixture, so the
     // bound is 0.1 and the ranking must be the float32 one.
     @Test(

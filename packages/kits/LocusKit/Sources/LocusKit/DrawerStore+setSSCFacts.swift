@@ -20,16 +20,17 @@ extension DrawerStore {
     /// or lineage field touched, and no content digest bump (the facts are
     /// derived from `content`, which has its own trail). The enrichment
     /// stage calls this after the drawer write; every content write NULLs
-    /// the column again.
+    /// the column again. `now` is the caller's instant for the source
+    /// transaction's derived rows.
     ///
     /// - Returns: Count of rows updated (0 = drawer not found; 1 = success).
     @discardableResult
-    public func setSSCFacts(_ facts: String?, for drawerId: String) async throws -> Int {
+    public func setSSCFacts(_ facts: String?, for drawerId: String, now: Date) async throws -> Int {
         try Self.validateNonEmpty(drawerId, label: "drawerId")
         if let facts, facts.isEmpty {
             throw LocusKitError.invalidContent("ssc_facts must be nil or non-empty")
         }
-        return try await sourceTransaction(isolation: .serializable) { txn in
+        return try await sourceTransaction(isolation: .serializable, now: now) { txn in
             guard let row = try await LocusID.preferredRow(table: "drawers", id: drawerId,
                 rows: txn.rowStore, columns: ["id"]) else { return 0 }
             return try await txn.rowStore.update(

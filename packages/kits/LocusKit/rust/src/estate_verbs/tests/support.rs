@@ -1,5 +1,5 @@
 // The one support file of the estate_verbs tests (small-files rule 4): every helper two or more
-// suites share lives here, so it runs to 293 lines.
+// suites share lives here, so it runs to 297 lines.
 
 pub(super) use crate::adjectives::State;
 pub(super) use crate::bitmap_evaluator::BitmapEvaluator;
@@ -41,6 +41,10 @@ pub(super) use crate::test_scratch::ScratchDir;
 pub(super) use crate::estate_verbs::ChestRange;
 pub(super) use crate::estate_verbs::RECALL_CANDIDATE_CAP;
 pub(super) use crate::estate_verbs::audit_verbs;
+
+/// The instant (epoch ms, 2027-01-15) the tests pass to `mutate_at`: later than every fixed
+/// 1.7e12 store, capture and withdraw instant here, earlier than verb_now's 4_102_444_800_000.
+pub(super) const MUTATE_NOW: i64 = 1_800_000_000_000;
 
 pub(super) fn make_estate() -> Estate {
     // InMemoryDrawerStore::new allocates InMemoryStorage internally —
@@ -169,7 +173,7 @@ pub(super) fn assert_correction_refused(
         to: state.raw_value(),
         reason: "adjective correction refused: the drawer is not active".to_string(),
     };
-    match estate.mutate(id, correction, None) {
+    match estate.mutate_at(id, correction, None, MUTATE_NOW) {
         Err(err) => assert_eq!(err, expected, "{label} correction on a {state:?} drawer"),
         Ok(()) => panic!("{label} correction on a {state:?} drawer was admitted; it must be refused"),
     }
@@ -210,7 +214,7 @@ pub(super) fn pending_drawer(estate: &Estate) -> String {
 /// A Contested drawer, reached through the Contest verb from Active.
 pub(super) fn contested_drawer(estate: &Estate) -> String {
     let drawer = basic_capture(estate, "contested target", "study");
-    estate.mutate(&drawer.id, MutationKind::Contest, None).unwrap();
+    estate.mutate_at(&drawer.id, MutationKind::Contest, None, MUTATE_NOW).unwrap();
     drawer.id
 }
 
@@ -218,8 +222,8 @@ pub(super) fn contested_drawer(estate: &Estate) -> String {
 /// Canonical, then Accept.
 pub(super) fn accepted_drawer(estate: &Estate) -> String {
     let drawer = basic_capture(estate, "accepted target", "study");
-    estate.mutate(&drawer.id, MutationKind::CorrectTrust(Trust::Canonical), None).unwrap();
-    estate.mutate(&drawer.id, MutationKind::Accept, None).unwrap();
+    estate.mutate_at(&drawer.id, MutationKind::CorrectTrust(Trust::Canonical), None, MUTATE_NOW).unwrap();
+    estate.mutate_at(&drawer.id, MutationKind::Accept, None, MUTATE_NOW).unwrap();
     drawer.id
 }
 

@@ -8,18 +8,6 @@ use super::support::*;
 // seconds backdates its event to 1970 and breaks HLC audit ordering.
 
 #[test]
-fn now_ms_returns_epoch_millisecond_magnitude() {
-    // Epoch-milliseconds floor: 2023-01-01 UTC ≈ 1_672_531_200_000
-    // Epoch-milliseconds ceil:  2035-01-01 UTC ≈ 2_051_222_400_000
-    let now = Estate::now_ms();
-    assert!(
-        now >= 1_672_531_200_000 && now < 2_051_222_400_000,
-        "now_ms() must return epoch milliseconds (magnitude ~1.7e12, got {now}); \
-         a ~1_000x smaller value means the helper is still returning seconds"
-    );
-}
-
-#[test]
 fn mutate_confirm_hlc_physical_time_is_millisecond_magnitude() {
     // HLCGenerator::send only adopts `now` when `now > last_physical`; otherwise
     // it bumps the logical counter and inherits the previous physical time. If a
@@ -27,8 +15,10 @@ fn mutate_confirm_hlc_physical_time_is_millisecond_magnitude() {
     // a seconds-valued mutation inherits the correct magnitude and the defect is
     // invisible. So the test captures at an early-1970 instant, which matches a
     // daemon restart: a generator whose `last_physical` is not yet at millisecond
-    // magnitude. A seconds-valued mutation (~1.7e9) then exceeds it, is adopted as
-    // the physical time, and fails this assert.
+    // magnitude. The mutation then stamps the fixed millisecond instant
+    // `MUTATE_NOW` passed to `mutate_at` (no wall clock); a seconds-valued
+    // instant (~1.7e9) would exceed the capture's, be adopted as the physical
+    // time, and fail this assert.
     let estate = make_estate();
     let frame = CaptureFrame::new(
         "hlc-magnitude check",
@@ -44,7 +34,7 @@ fn mutate_confirm_hlc_physical_time_is_millisecond_magnitude() {
     let drawer = estate.capture(frame, EARLY_MS).unwrap();
 
     estate
-        .mutate(&drawer.id, MutationKind::Confirm, None)
+        .mutate_at(&drawer.id, MutationKind::Confirm, None, MUTATE_NOW)
         .unwrap();
 
     // Two audit events: capture (index 0) and confirm (index 1).
@@ -58,7 +48,7 @@ fn mutate_confirm_hlc_physical_time_is_millisecond_magnitude() {
     assert!(
         hlc.physical_time >= 1_672_531_200_000 && hlc.physical_time < 2_051_222_400_000,
         "confirm audit HLC physical_time must be epoch milliseconds (~1.7e12, got {}); \
-         a ~1.7e9 value means the verb is still supplying seconds",
+         a ~1.7e9 value means the mutation instant reached the HLC as seconds",
         hlc.physical_time
     );
 

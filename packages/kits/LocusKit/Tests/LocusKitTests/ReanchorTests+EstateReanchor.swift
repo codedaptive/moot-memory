@@ -14,7 +14,7 @@ extension ReanchorTests {
         let (estate, _) = try await makeEstate()
         let drawer = try await captureOne(estate: estate)
         await #expect(throws: LocusKitError.self) {
-            try await estate.reanchor(rowID: drawer.id, toRoom: nil, toLattice: nil)
+            try await estate.reanchor(rowID: drawer.id, toRoom: nil, toLattice: nil, now: TestInstant.now)
         }
     }
 
@@ -22,7 +22,7 @@ extension ReanchorTests {
     func estateReanchorNotFound() async throws {
         let (estate, _) = try await makeEstate()
         await #expect(throws: LocusKitError.self) {
-            try await estate.reanchor(rowID: Self.idAbsent, toRoom: "new-room")
+            try await estate.reanchor(rowID: Self.idAbsent, toRoom: "new-room", now: TestInstant.now)
         }
     }
 
@@ -31,7 +31,7 @@ extension ReanchorTests {
         let (estate, _) = try await makeEstate()
         let drawer = try await captureOne(estate: estate, room: "original-room")
 
-        try await estate.reanchor(rowID: drawer.id, toRoom: "moved-room")
+        try await estate.reanchor(rowID: drawer.id, toRoom: "moved-room", now: TestInstant.now)
         let after = try #require(try await estate._peekDrawer(id: drawer.id))
         #expect(try await estate.resolveNodeNames(parentNodeIds: [after.parentNodeId])[after.parentNodeId]?.room == "moved-room")
     }
@@ -41,7 +41,7 @@ extension ReanchorTests {
         let (estate, _) = try await makeEstate()
         let drawer = try await captureOne(estate: estate, lattice: LatticeAnchor.udc("000"))
 
-        try await estate.reanchor(rowID: drawer.id, toLattice: LatticeAnchor.udc("003.000"))
+        try await estate.reanchor(rowID: drawer.id, toLattice: LatticeAnchor.udc("003.000"), now: TestInstant.now)
 
         let after = try await estate._peekDrawer(id: drawer.id)
         #expect(after?.udcCode == "003.000")
@@ -55,7 +55,7 @@ extension ReanchorTests {
         let beforeOp   = drawer.operationalBitmap
         let beforeProv = drawer.provenance
 
-        try await estate.reanchor(rowID: drawer.id, toRoom: "new-room")
+        try await estate.reanchor(rowID: drawer.id, toRoom: "new-room", now: TestInstant.now)
 
         let after = try await estate._peekDrawer(id: drawer.id)
         #expect(after?.adjectiveBitmap == beforeAdj)
@@ -70,7 +70,7 @@ extension ReanchorTests {
         let countBefore = try await auditEventCount(estate, drawer.id)
         #expect(countBefore == 1)  // genesis
 
-        try await estate.reanchor(rowID: drawer.id, toRoom: "audit-moved-room")
+        try await estate.reanchor(rowID: drawer.id, toRoom: "audit-moved-room", now: TestInstant.now)
 
         let countAfter = try await auditEventCount(estate, drawer.id)
         #expect(countAfter == 2)  // genesis + reanchor
@@ -85,7 +85,8 @@ extension ReanchorTests {
         try await estate.reanchor(
             rowID: drawer.id,
             toRoom: "room-b",
-            toLattice: LatticeAnchor.udc("200")
+            toLattice: LatticeAnchor.udc("200"),
+            now: TestInstant.now
         )
 
         let after = try #require(try await estate._peekDrawer(id: drawer.id))
@@ -99,7 +100,7 @@ extension ReanchorTests {
         let drawer = try await captureOne(estate: estate, room: "origin-room")
         let original = try #require(try await estate.resolveNodeNames(parentNodeIds: [drawer.parentNodeId])[drawer.parentNodeId])
 
-        try await estate.reanchor(rowID: drawer.id, toRoom: "target-room", toWing: "TargetWing")
+        try await estate.reanchor(rowID: drawer.id, toRoom: "target-room", toWing: "TargetWing", now: TestInstant.now)
 
         let after = try #require(try await estate._peekDrawer(id: drawer.id))
         let destination = try #require(try await estate.resolveNodeNames(parentNodeIds: [after.parentNodeId])[after.parentNodeId])

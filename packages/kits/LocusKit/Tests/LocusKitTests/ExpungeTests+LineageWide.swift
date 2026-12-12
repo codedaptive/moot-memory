@@ -14,7 +14,7 @@ extension ExpungeTests {
     @Test("expungeGated: superseded predecessor content is zeroed when head is expunged")
     func lineageWideExpungeConformance() async throws {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
 
         let lineage = UUID()
         let predecessorId = "11111111-1111-4111-8111-111111111111"
@@ -32,7 +32,7 @@ extension ExpungeTests {
             operationalBitmap: 0,
             lineageID: lineage
         )
-        try await store.addDrawer(d1)
+        try await store.addDrawer(d1, now: TestInstant.now)
 
         // Step 2: supersede D1 by capturing D2 with the same lineageID.
         let d2 = Drawer(
@@ -46,7 +46,7 @@ extension ExpungeTests {
             operationalBitmap: 0,
             lineageID: lineage
         )
-        try await store.addDrawer(d2)
+        try await store.addDrawer(d2, now: TestInstant.now)
 
         // Verify D1 is now superseded.
         let d1Before = try await store.getDrawer(id: predecessorId)

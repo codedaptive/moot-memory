@@ -1,7 +1,5 @@
 //! HCF-4: endpoint identity after a missing compact index zero.
 
-use super::*;
-
 // ── Endpoint identity after a missing compact index 0 ───────────────────
 
 /// endpoint identity after a missing compact index 0. Each surviving node's

@@ -17,7 +17,7 @@ extension SensitivityInheritanceTests {
         let d1 = episodicDrawer(id: "d1", sensitivity: .normal)
         let d2 = episodicDrawer(id: "d2", sensitivity: .normal)
         let d3 = episodicDrawer(id: "d3", sensitivity: .normal)
-        for d in [d1, d2, d3] { try await store.addDrawer(d) }
+        for d in [d1, d2, d3] { try await store.addDrawer(d, now: TestInstant.now) }
         let v1 = vagueDrawer(id: "v1", sensitivity: .normal)
         try await store.consolidateTransactionally(
             vagueDrawer: v1,
@@ -29,7 +29,7 @@ extension SensitivityInheritanceTests {
         // A fourth elevated constituent folds in; v2 inherits its elevated tier
         // from the GLK builder.
         let d4 = episodicDrawer(id: "d4", sensitivity: .elevated)
-        try await store.addDrawer(d4)
+        try await store.addDrawer(d4, now: TestInstant.now)
         // Share lineageID with v1 (required by foldInTransactionally).
         let v2WithLineage = Drawer(
             id: TestStorage.tid("v2"),
@@ -66,7 +66,7 @@ extension SensitivityInheritanceTests {
         let d1 = episodicDrawer(id: "d1", sensitivity: .normal)
         let d2 = episodicDrawer(id: "d2", sensitivity: .restricted)
         let d3 = episodicDrawer(id: "d3", sensitivity: .normal)
-        for d in [d1, d2, d3] { try await store.addDrawer(d) }
+        for d in [d1, d2, d3] { try await store.addDrawer(d, now: TestInstant.now) }
         let v1 = vagueDrawer(id: "v1", sensitivity: .normal)
         try await store.consolidateTransactionally(
             vagueDrawer: v1,
@@ -77,7 +77,7 @@ extension SensitivityInheritanceTests {
 
         // v2 is at normal; constituent d2 is restricted → d2's tunnel must be restricted.
         let d4 = episodicDrawer(id: "d4", sensitivity: .normal)
-        try await store.addDrawer(d4)
+        try await store.addDrawer(d4, now: TestInstant.now)
         let v2WithLineage = Drawer(
             id: TestStorage.tid("v2"),
             content: "vague v2",

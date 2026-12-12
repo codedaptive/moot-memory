@@ -81,7 +81,7 @@ extension InboundErasedDrawerGuardTests {
     func tombstoneOnlyIsRefused() async throws {
         for entry in Entry.allCases {
             let f = try await fixture()
-            try await f.store.addDrawer(drawer())
+            try await f.store.addDrawer(drawer(), now: TestInstant.now)
             let preErase = try #require(try await storedRows(f).first)
             _ = try await f.raw.rowStore.update(table: "drawers",
                 values: ["content": .text(""), "tombstonedAt": .timestamp(t(1_700_000_400))],
@@ -129,7 +129,7 @@ extension InboundErasedDrawerGuardTests {
         // refused before this rule, by `refuseCaseVariantColumns`.)
         do {
             let f = try await fixture()
-            try await f.store.addDrawer(drawer())
+            try await f.store.addDrawer(drawer(), now: TestInstant.now)
             var sent = try #require(try await storedRows(f).first)
             var db: OpaquePointer?
             #expect(try SQLiteOpen.sqliteOpenV2(f.url.path, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nil) == SQLITE_OK)

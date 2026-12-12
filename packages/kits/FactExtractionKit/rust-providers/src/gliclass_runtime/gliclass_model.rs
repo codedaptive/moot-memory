@@ -1,4 +1,5 @@
 //! `GliclassModel`: the members' exported ModernBERT graph, and its load.
+use super::cross_attn_scorer::CrossAttnScorer;
 use super::encoder_layer::EncoderLayer;
 use super::gliclass_config::GliclassConfig;
 use super::projector::Projector;
@@ -12,14 +13,19 @@ pub(super) struct GliclassModel {
     pub(super) final_norm: LayerNorm,
     pub(super) text_projector: Projector,
     pub(super) classes_projector: Projector,
-    pub(super) scorer: Option<(Linear,Linear,Linear)>,
-    pub(super) hidden: usize,
+    pub(super) scorer: GliclassScorer,
     pub(super) heads: usize,
     pub(super) local_radius: usize,
     pub(super) global_theta: f64,
     pub(super) local_theta: f64,
     pub(super) max_positions: usize,
     pub(super) norm_eps: f64,
+}
+
+pub(super) enum GliclassScorer {
+    Simple,
+    Mlp(Linear, Linear, Linear),
+    CrossAttn(CrossAttnScorer),
 }
 
 impl GliclassModel {
@@ -56,7 +62,20 @@ impl GliclassModel {
         )?;
         let text_projector = Projector::load(root.pp("text_projector"), encoder.hidden_size)?;
         let classes_projector = Projector::load(root.pp("classes_projector"), encoder.hidden_size)?;
-        let scorer=if config.scorer_type=="mlp" {Some((linear(encoder.hidden_size*2,256,root.pp("scorer.mlp.0"))?,linear(256,128,root.pp("scorer.mlp.2"))?,linear(128,1,root.pp("scorer.mlp.4"))?))}else{None};
+        let scorer = match config.scorer_type.as_str() {
+            "mlp" => GliclassScorer::Mlp(
+                linear(encoder.hidden_size * 2, 256, root.pp("scorer.mlp.0"))?,
+                linear(256, 128, root.pp("scorer.mlp.2"))?,
+                linear(128, 1, root.pp("scorer.mlp.4"))?,
+            ),
+            "cross-attn" => GliclassScorer::CrossAttn(CrossAttnScorer::load(
+                root.pp("scorer"),
+                config.hidden_size,
+                config.scorer_num_heads,
+                config.scorer_mlp_hidden_size,
+            )?),
+            _ => GliclassScorer::Simple,
+        };
         Ok(Self {
             token_embeddings,
             segment_embeddings,
@@ -66,7 +85,6 @@ impl GliclassModel {
             text_projector,
             classes_projector,
             scorer,
-            hidden: encoder.hidden_size,
             heads: encoder.num_attention_heads,
             // ModernBERT defines local_attention as the total window width.
             // The reference eager/SDPA mask uses distance <= width / 2.

@@ -37,7 +37,8 @@ extension TwentyRowEstateFixture {
         return "\(a)-\(b)-\(c)-\(d)-\(e)"
     }
 
-    /// Fixed instant used for every fact's `filedAt`, so fact rows carry no
-    /// run-dependent value. 2026-01-01T00:00:00Z.
+    /// Fixed instant used as `now` for the generator's opens and captures and as
+    /// every fact's `filedAt`, so rows carry no run-dependent value.
+    /// 2026-01-01T00:00:00Z.
     static let fixedFactInstant = Date(timeIntervalSince1970: 1_767_225_600)
 }

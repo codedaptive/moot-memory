@@ -46,7 +46,7 @@ import SubstrateTypes
 ///
 /// Entry point: `BitmapEvaluator.evaluate(frame:drawers:store:)`.
 ///
-/// Public callers normally reach this pipeline through `Estate.recall(_:)` in
+/// Public callers normally reach this pipeline through `Estate.recall(_:now:)` in
 /// `Estate+recall.swift`; the evaluator result (`BitmapEvaluationResult`) is also
 /// available to composition layers that need the count withheld by the default
 /// sensitivity ceiling.

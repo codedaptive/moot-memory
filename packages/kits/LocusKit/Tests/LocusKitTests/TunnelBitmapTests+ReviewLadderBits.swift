@@ -50,7 +50,7 @@ extension TunnelBitmapTests {
 
     @Test("review bits + ext persist and reload through SQLite")
     func reviewStateSQLiteRoundTrip() async throws {
-        let store = try await DrawerStore(storage: TestStorage.sqlite(freshStoreURL()))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(freshStoreURL()), now: TestInstant.now)
         let proposed = Tunnel(
             id: "t-review",
             sourceWing: "w", sourceRoom: "r",
@@ -85,7 +85,7 @@ extension TunnelBitmapTests {
 
     @Test("respondToTunnel records reviewer identity on both transitions")
     func respondRecordsReviewerIdentity() async throws {
-        let store = try await DrawerStore(storage: TestStorage.sqlite(freshStoreURL()))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(freshStoreURL()), now: TestInstant.now)
         let base = Tunnel(
             id: "t-reject",
             sourceWing: "w", sourceRoom: "r",
@@ -125,7 +125,7 @@ extension TunnelBitmapTests {
 
     @Test("respondToTunnel preserves unknown ext tenants and fails loud on corrupt ext")
     func respondExtTolerance() async throws {
-        let store = try await DrawerStore(storage: TestStorage.sqlite(freshStoreURL()))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(freshStoreURL()), now: TestInstant.now)
         let base = Tunnel(
             id: "t-tenant",
             sourceWing: "w", sourceRoom: "r",
@@ -168,7 +168,7 @@ extension TunnelBitmapTests {
 
     @Test("stampTunnelReview on a missing tunnel throws tunnelNotFound")
     func stampUnknownTunnelThrows() async throws {
-        let store = try await DrawerStore(storage: TestStorage.sqlite(freshStoreURL()))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(freshStoreURL()), now: TestInstant.now)
         await #expect(throws: LocusKitError.self) {
             try await store.stampTunnelReview(
                 id: "no-such-tunnel", operationalBitmap: 0, ext: nil)

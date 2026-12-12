@@ -16,7 +16,8 @@ struct ChestTests {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return try await Estate.create(
             storage: TestStorage.sqlite(dir.appendingPathComponent("estate.sqlite3")),
-            owner: OwnerCredentials(ownerIdentifier: "test-owner"))
+            owner: OwnerCredentials(ownerIdentifier: "test-owner"),
+            now: TestInstant.now)
     }
 
     private func frame(_ content: String, room: String = "study") -> CaptureFrame {
@@ -123,13 +124,13 @@ struct ChestTests {
 
         let elsewhere = try await estate.capture(frame("moved from the kitchen", room: "kitchen"), now: Date(timeIntervalSince1970: 1_700_000_102))
         #expect(try await estate.nodeStore.getNode(id: UUID(uuidString: elsewhere.parentNodeId)!)?.depth == 2)
-        try await estate.reanchor(rowID: elsewhere.id, toRoom: "study")
+        try await estate.reanchor(rowID: elsewhere.id, toRoom: "study", now: TestInstant.now)
         let moved = try await estate.store.getDrawer(id: elsewhere.id)!
         #expect(moved.parentNodeId == expectedChest(for: moved.content, in: chests))
         #expect(try await estate.drawersIn(wing: "w", room: "study").count == 302)
         #expect(try await estate.drawersIn(wing: "w", room: "kitchen").isEmpty)
 
-        try await estate.withdraw(rowID: fresh.id)
+        try await estate.withdraw(rowID: fresh.id, now: TestInstant.now)
         let roomId = try await estate.nodeStore.roomNode(forParent: UUID(uuidString: fresh.parentNodeId)!)!.id
         #expect(try await estate.nodeStore.getNode(id: roomId)?.merkleRoot != nil, "withdraw rolled the room up through its chest")
     }
@@ -141,7 +142,7 @@ struct ChestTests {
         try await estate.rebinRoom(wing: "w", room: "study", now: Date(timeIntervalSince1970: 1_700_000_100))
         let chests = try await estate.chests(in: "w", room: "study")
         #expect(chests.count == 1)
-        for d in drawers { try await estate.reanchor(rowID: d.id, toRoom: "attic") }
+        for d in drawers { try await estate.reanchor(rowID: d.id, toRoom: "attic", now: TestInstant.now) }
         #expect(try await estate.rebinRoom(wing: "w", room: "study", now: Date(timeIntervalSince1970: 1_700_000_200)) == 0)
         #expect(try await estate.chests(in: "w", room: "study").isEmpty)
         let retired = try await estate.nodeStore.getNode(id: UUID(uuidString: chests[0].chestNodeId)!)

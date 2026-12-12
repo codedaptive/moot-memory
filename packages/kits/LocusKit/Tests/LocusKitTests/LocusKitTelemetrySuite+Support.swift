@@ -28,7 +28,7 @@ extension LocusKitTelemetrySuite {
     static func makeInMemoryStore() async throws -> DrawerStore {
         let config = EstateConfiguration(estateID: UUID(), backend: .inMemory)
         let storage = InMemoryStorage(configuration: config)
-        return try await DrawerStore(storage: storage)
+        return try await DrawerStore(storage: storage, now: TestInstant.now)
     }
 
     /// Build a fresh SQLite-backed Estate for verb-layer event-emission tests.
@@ -37,7 +37,8 @@ extension LocusKitTelemetrySuite {
         let url = TestStorage.tempURL()
         return try await Estate.create(
             storage: TestStorage.sqlite(url),
-            owner: OwnerCredentials(ownerIdentifier: "tel-test-owner")
+            owner: OwnerCredentials(ownerIdentifier: "tel-test-owner"),
+            now: TestInstant.now
         )
     }
 

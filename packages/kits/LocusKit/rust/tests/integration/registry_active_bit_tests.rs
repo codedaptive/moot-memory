@@ -69,9 +69,9 @@ fn fact_extraction_readers_accept_recipe_with_other_bits() {
                 .unwrap()
         }, Some(0)),
         ("mark_fact_extraction_rejected",
-         |store, id| store.mark_fact_extraction_rejected(id, "test content", "a").unwrap(), Some(1)),
+         |store, id| store.mark_fact_extraction_rejected(id, "test content", "a", NOW).unwrap(), Some(1)),
         ("mark_fact_extraction_settled",
-         |store, id| store.mark_fact_extraction_settled(id, "test content", "a").unwrap(), Some(1)),
+         |store, id| store.mark_fact_extraction_settled(id, "test content", "a", NOW).unwrap(), Some(1)),
     ];
     let id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
     for (name, read, active_result) in readers {

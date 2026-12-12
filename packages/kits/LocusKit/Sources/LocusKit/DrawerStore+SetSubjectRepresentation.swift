@@ -83,7 +83,7 @@ extension DrawerStore {
         let nowMillis = EpochMillis.from(generatedAt)
         let stamp = try hlc.stamp(now: nowMillis)
         let estate = estateUuid
-        return try await sourceTransaction(isolation: .serializable) { txn in
+        return try await sourceTransaction(isolation: .serializable, now: generatedAt) { txn in
             // Read the current row inside the transaction for the custody
             // event's value fields. An absent row preserves the historical
             // contract: 0, no audit row, no error.

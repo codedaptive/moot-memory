@@ -72,7 +72,7 @@ struct SourceAttributionFactTests {
         let url = TestStorage.tempURL()
         let storage = TestStorage.sqlite(url)
         let owner = OwnerCredentials(ownerIdentifier: "proof-fixture")
-        let estate = try await Estate.create(storage: storage, owner: owner)
+        let estate = try await Estate.create(storage: storage, owner: owner, now: TestInstant.now)
         try await storage.open(schema: FactCanonicalValueStore.schemaDeclaration)
         let quote = "Consider stretching daily."
         let source = "assistant: " + String(repeating: "context ", count: 100) + "\n" + quote
@@ -100,7 +100,8 @@ struct SourceAttributionFactTests {
         #expect(try await estate.queryFacts(query).facts.count == 1)
         await storage.close()
         let reopenedStorage = TestStorage.sqlite(url)
-        let reopened = try await Estate.open(storage: reopenedStorage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore())
+        let reopened = try await Estate.open(storage: reopenedStorage, owner: owner, identityKeyStore: InMemoryEstateIdentityKeyStore(),
+            now: TestInstant.now)
         try await reopenedStorage.open(schema: FactCanonicalValueStore.schemaDeclaration)
         let page = try await reopened.queryFacts(query)
         #expect(page.facts.count == 1)

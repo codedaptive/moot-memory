@@ -20,11 +20,11 @@ extension MutateMutationKindTests {
     func revive_fromWithdrawn_becomesActive() async throws {
         let estate = try await makeEstate()
         let drawer = try await captureActive(in: estate)
-        try await estate.withdraw(rowID: drawer.id, reason: "test")
+        try await estate.withdraw(rowID: drawer.id, reason: "test", now: TestInstant.now)
         #expect(try await peek(estate, id: drawer.id).state == .withdrawn)
         let before = try await estate._auditEventCount(rowID: drawer.id)
 
-        try await estate.mutate(rowID: drawer.id, kind: .revive)
+        try await estate.mutate(rowID: drawer.id, kind: .revive, now: TestInstant.now)
 
         #expect(try await peek(estate, id: drawer.id).state == .active)
         let after = try await estate._auditEventCount(rowID: drawer.id)
@@ -42,7 +42,7 @@ extension MutateMutationKindTests {
             rowID: drawer.id, to: .expired, via: .expire, now: Date(timeIntervalSince1970: 1))
         #expect(try await peek(estate, id: drawer.id).state == .expired)
 
-        try await estate.mutate(rowID: drawer.id, kind: .revive)
+        try await estate.mutate(rowID: drawer.id, kind: .revive, now: TestInstant.now)
         #expect(try await peek(estate, id: drawer.id).state == .active)
     }
 
@@ -55,7 +55,7 @@ extension MutateMutationKindTests {
             rowID: drawer.id, to: .decayed, via: .decay, now: Date(timeIntervalSince1970: 1))
         #expect(try await peek(estate, id: drawer.id).state == .decayed)
 
-        try await estate.mutate(rowID: drawer.id, kind: .revive)
+        try await estate.mutate(rowID: drawer.id, kind: .revive, now: TestInstant.now)
         #expect(try await peek(estate, id: drawer.id).state == .active)
     }
 
@@ -77,9 +77,9 @@ extension MutateMutationKindTests {
             addedBy: "t", embeddingModelID: "minilm-v6", lineageID: lineage), now: Date(timeIntervalSince1970: 1_700_000_000))
         #expect(try await peek(estate, id: v1.id).state == .superseded)
         // Kill the successor so the lineage head goes vacant.
-        try await estate.withdraw(rowID: v2.id, reason: "test")
+        try await estate.withdraw(rowID: v2.id, reason: "test", now: TestInstant.now)
 
-        try await estate.mutate(rowID: v1.id, kind: .revive)
+        try await estate.mutate(rowID: v1.id, kind: .revive, now: TestInstant.now)
         #expect(try await peek(estate, id: v1.id).state == .active,
                 "with no living successor, the superseded predecessor reclaims the head")
     }
@@ -102,7 +102,7 @@ extension MutateMutationKindTests {
         #expect(try await peek(estate, id: v2.id).state == .active) // living successor
 
         let thrown = await #expect(throws: LocusKitError.self) {
-            try await estate.mutate(rowID: v1.id, kind: .revive)
+            try await estate.mutate(rowID: v1.id, kind: .revive, now: TestInstant.now)
         }
         guard case .disciplineViolation(let from, let to, let reason)? = thrown else {
             Issue.record("expected disciplineViolation, got \(String(describing: thrown))")
@@ -121,7 +121,7 @@ extension MutateMutationKindTests {
         let estate = try await makeEstate()
         let drawer = try await captureActive(in: estate)
         let thrown = await #expect(throws: LocusKitError.self) {
-            try await estate.mutate(rowID: drawer.id, kind: .revive)
+            try await estate.mutate(rowID: drawer.id, kind: .revive, now: TestInstant.now)
         }
         guard case .disciplineViolation(let from, _, let reason)? = thrown else {
             Issue.record("expected disciplineViolation, got \(String(describing: thrown))")
@@ -145,11 +145,11 @@ extension MutateMutationKindTests {
     func revive_fromTombstoned_throwsUnrecoverable() async throws {
         let estate = try await makeEstate()
         let drawer = try await captureActive(in: estate)
-        _ = try await estate.expunge(rowID: drawer.id, reason: "test", confirmation: true)
+        _ = try await estate.expunge(rowID: drawer.id, reason: "test", confirmation: true, now: TestInstant.now)
         #expect(try await peek(estate, id: drawer.id).state == .tombstoned)
 
         let thrown = await #expect(throws: LocusKitError.self) {
-            try await estate.mutate(rowID: drawer.id, kind: .revive)
+            try await estate.mutate(rowID: drawer.id, kind: .revive, now: TestInstant.now)
         }
         guard case .disciplineViolation(let from, _, let reason)? = thrown else {
             Issue.record("expected disciplineViolation, got \(String(describing: thrown))")

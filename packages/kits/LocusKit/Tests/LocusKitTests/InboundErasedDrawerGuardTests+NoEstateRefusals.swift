@@ -18,7 +18,7 @@ extension InboundErasedDrawerGuardTests {
         for entry in Entry.allCases {
             let label = "\(inMemory ? "in-memory" : "sqlite") \(entry)"
             let f = try await fixture(inMemory: inMemory)
-            try await f.store.addDrawer(drawer())
+            try await f.store.addDrawer(drawer(), now: TestInstant.now)
             let held = try #require(try await storedRows(f).first)
             try await dropEstateUUID(f)
             let before = try await snapshot(f)
@@ -35,7 +35,7 @@ extension InboundErasedDrawerGuardTests {
             for entry in Entry.allCases {
                 let label = "\(inMemory ? "in-memory" : "sqlite") \(entry)"
                 let f = try await fixture(inMemory: inMemory)
-                try await f.store.addDrawer(drawer())
+                try await f.store.addDrawer(drawer(), now: TestInstant.now)
                 var marker = eraseMarker(try #require(try await storedRows(f).first))
                 marker["id"] = .int(42)
                 let count = try await f.raw.rowStore.count(table: "drawers", where: nil)

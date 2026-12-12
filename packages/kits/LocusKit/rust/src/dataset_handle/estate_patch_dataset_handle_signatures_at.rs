@@ -5,11 +5,17 @@ use crate::estate::Estate;
 
 impl Estate {
     /// Write computed table and column signatures into an existing dataset
-    /// handle drawer without re-running `capture_dataset_handle`.
+    /// handle drawer at the caller's instant, without re-running
+    /// `capture_dataset_handle`.
     ///
     /// Decodes the current `DatasetHandleContent` from `drawer_id`, replaces
     /// `table_signature` and `column_signatures` with the supplied values,
     /// re-encodes to JSON, and writes via `patch_dataset_handle_content`.
+    ///
+    /// `now` is epoch milliseconds: the content write's source-transaction
+    /// instant and the container fingerprint's `updatedAt`. This verb reads no
+    /// clock. It is the Rust twin of Swift's
+    /// `Estate.patchDatasetHandleSignatures(rowID:tableSignature:columnSignatures:now:)`.
     ///
     /// - Returns the refreshed `Drawer` read back after the write.
     /// - Errors:
@@ -17,11 +23,12 @@ impl Estate {
     ///   - `LocusKitError::InvalidContent` when the stored JSON fails to decode
     ///     as `DatasetHandleContent`.
     ///   - `LocusKitError::Storage` on storage failures.
-    pub fn patch_dataset_handle_signatures(
+    pub fn patch_dataset_handle_signatures_at(
         &self,
         drawer_id: &str,
         table_signature: &str,
         column_signatures: std::collections::HashMap<String, String>,
+        now: i64,
     ) -> Result<Drawer, LocusKitError> {
         // Read the current drawer to confirm existence and preserve other fields.
         let existing = self
@@ -41,7 +48,7 @@ impl Estate {
         let new_json = current
             .encode()
             .map_err(LocusKitError::InvalidContent)?;
-        self.patch_dataset_handle_content(drawer_id, &new_json)?;
+        self.patch_dataset_handle_content(drawer_id, &new_json, now)?;
 
         // Clear path: content changed in place so patch_dataset_handle_content
         // already cleared bit 19 (HAS_CURRENT_REPRESENTATION) on the drawer row.
@@ -65,12 +72,8 @@ impl Estate {
             .unwrap_or(("", ""));
         // Epoch MILLISECONDS — this lands in the container fingerprint's
         // `updatedAt`, a `TypedValue::Timestamp` (millisecond codec).
-        let now_ms = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_millis() as i64;
         self.store
-            .and_in_container_fingerprint(wing, room, cleared_op, now_ms)?;
+            .and_in_container_fingerprint(wing, room, cleared_op, now)?;
 
         // Read back the drawer so the caller has the current storage state.
         self.store

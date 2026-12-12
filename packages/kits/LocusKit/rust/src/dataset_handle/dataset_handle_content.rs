@@ -10,7 +10,7 @@ use uuid::Uuid;
 ///
 /// Reserved fields: `table_signature` and `column_signatures` are in the
 /// schema, so they can be populated without a content-field migration. They are
-/// `None` until `patch_dataset_handle_signatures` sets them.
+/// `None` until `patch_dataset_handle_signatures_at` sets them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DatasetHandleContent {
@@ -34,10 +34,10 @@ pub struct DatasetHandleContent {
     // --- Reserved signature fields ---
 
     /// Reserved: dataset-level Merkle signature string.
-    /// `None` until `patch_dataset_handle_signatures` sets it.
+    /// `None` until `patch_dataset_handle_signatures_at` sets it.
     pub table_signature: Option<String>,
 
     /// Reserved: per-column content signatures.
-    /// Keyed by column name. `None` until `patch_dataset_handle_signatures` sets it.
+    /// Keyed by column name. `None` until `patch_dataset_handle_signatures_at` sets it.
     pub column_signatures: Option<std::collections::HashMap<String, String>>,
 }

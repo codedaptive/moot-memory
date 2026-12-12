@@ -46,7 +46,7 @@ struct RoomReadTieBreakTests {
             .appendingPathComponent("locuskit-room-tie-\(UUID().uuidString).sqlite")
         defer { try? FileManager.default.removeItem(at: url) }
         let storage = TestStorage.sqlite(url)
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: TestInstant.now)
         let nodeStore = NodeStore(storage: storage)
         let root = try await nodeStore.createRoot(displayName: "Estate", now: t(0))
         let wing = try await nodeStore.createNode(displayName: "Tie Wing", parentId: root.id, now: t(1))
@@ -57,7 +57,7 @@ struct RoomReadTieBreakTests {
                 parentNodeId: room.id.uuidString, addedBy: "bilby",
                 filedAt: t(1_700_000_000 + Double(i)),
                 eventTime: t(i == 3 ? 1_699_999_999 : 1_700_000_000),
-                embeddingModelID: "minilm-v6"))
+                embeddingModelID: "minilm-v6"), now: TestInstant.now)
         }
 
         let roomRead = try await store.drawersIn(wing: "Tie Wing", room: "Tie Room")

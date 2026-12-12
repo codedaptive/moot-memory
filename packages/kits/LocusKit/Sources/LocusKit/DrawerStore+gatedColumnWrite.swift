@@ -75,7 +75,7 @@ extension DrawerStore {
         }
         let regradeStamps = ReservedStamps(reserved)
 
-        try await sourceTransaction(isolation: .serializable) { txn in
+        try await sourceTransaction(isolation: .serializable, now: now) { txn in
             let row = try await LocusID.preferredRow(table: "drawers", id: drawerId, rows: txn.rowStore)
             guard let row else {
                 throw LocusKitError.drawerNotFound(id: drawerId)

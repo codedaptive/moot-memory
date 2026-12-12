@@ -58,7 +58,7 @@ extension DrawerStore {
         let nowMillis = EpochMillis.from(completedAt)
         let stamp = try hlc.stamp(now: nowMillis)
         let estate = estateUuid
-        try await sourceTransaction(isolation: .serializable) { txn in
+        try await sourceTransaction(isolation: .serializable, now: completedAt) { txn in
             let row = try await LocusID.preferredRow(table: "drawers", id: drawerId, rows: txn.rowStore)
             guard let row else { return }
             let bitmaps = (

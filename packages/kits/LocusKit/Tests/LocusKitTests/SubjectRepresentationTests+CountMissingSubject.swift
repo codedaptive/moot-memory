@@ -22,7 +22,7 @@ extension SubjectRepresentationTests {
         let d2 = sampleDrawer(id: "m2")
         let d3 = sampleDrawer(id: "m3")
         let d4 = sampleDrawer(id: "m4")
-        for d in [d1, d2, d3, d4] { try await store.addDrawer(d) }
+        for d in [d1, d2, d3, d4] { try await store.addDrawer(d, now: TestInstant.now) }
         _ = try await store.setSubjectRepresentation(
             drawerId: d2.id, subject: "Current-contract subject.",
             pipelineVersion: "minillm-v1", at: t(1_700_000_200))
@@ -62,23 +62,23 @@ extension SubjectRepresentationTests {
     /// target is live, non-empty, subject set, version NULL: it must count.
     private func assertNullVersionCountsAsDebt(_ store: DrawerStore) async throws {
         let producer = "minillm-v1"
-        try await store.addDrawer(subjectDrawer("nv-missing", subject: nil, version: nil))
-        try await store.addDrawer(subjectDrawer("nv-stale", subject: "Stale subject.", version: "ai-v0-legacy"))
-        try await store.addDrawer(subjectDrawer("nv-match", subject: "Current subject.", version: producer))
+        try await store.addDrawer(subjectDrawer("nv-missing", subject: nil, version: nil), now: TestInstant.now)
+        try await store.addDrawer(subjectDrawer("nv-stale", subject: "Stale subject.", version: "ai-v0-legacy"), now: TestInstant.now)
+        try await store.addDrawer(subjectDrawer("nv-match", subject: "Current subject.", version: producer), now: TestInstant.now)
         #expect(try await store.countMissingSubject(pipelineVersion: producer) == 2)
 
-        try await store.addDrawer(subjectDrawer("nv-empty", subject: "Empty subject.", version: nil))
+        try await store.addDrawer(subjectDrawer("nv-empty", subject: "Empty subject.", version: nil), now: TestInstant.now)
         _ = try await store.storage.rowStore.update(
             table: "drawers",
             values: ["content": .text("")],
             where: .eq(Column(table: "drawers", name: "id"), .text(TestStorage.tid("nv-empty"))))
         try await store.addDrawer(subjectDrawer(
-            "nv-tomb", subject: "Tombstoned subject.", version: nil, tombstonedAt: t(1_700_000_300)))
+            "nv-tomb", subject: "Tombstoned subject.", version: nil, tombstonedAt: t(1_700_000_300)), now: TestInstant.now)
         #expect(try await store.countMissingSubject(pipelineVersion: producer) == 2,
                 "empty content and tombstoned rows exclude")
 
         let target = subjectDrawer("nv-target", subject: "Meeting moved Thursday.", version: nil)
-        try await store.addDrawer(target)
+        try await store.addDrawer(target, now: TestInstant.now)
         let loaded = try #require(try await store.getDrawer(id: target.id))
         #expect(loaded.subject == "Meeting moved Thursday.")
         #expect(loaded.subjectPipelineVersion == nil)
@@ -97,7 +97,7 @@ extension SubjectRepresentationTests {
     @Test("countMissingSubject counts a subject with a NULL version as debt on InMemory")
     func countMissingSubjectNullVersionInMemory() async throws {
         let storage = InMemoryStorage(configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: TestInstant.now)
         try await assertNullVersionCountsAsDebt(store)
     }
 }

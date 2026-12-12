@@ -15,9 +15,11 @@
 mod candle_gliclass_scorer;
 mod class_token_pooling;
 mod classification_windows;
-mod classification_windows_for;
 #[cfg(test)]
 mod complete_source_windows;
+mod cross_attn_scorer;
+#[cfg(test)]
+mod cross_attn_scorer_tests;
 mod encoder_layer;
 mod gliclass_config;
 mod gliclass_model;
@@ -38,10 +40,11 @@ mod model_runtime_backend_for_gliclass_runtime_backend;
 mod package_shape_config_tests;
 mod projector;
 mod prompt_ids;
+mod prompt_tokens;
 mod reduce_window_scores;
 mod reserved_marker;
 mod reserved_markers;
-mod token_ids;
+mod tokenizer_file;
 
 pub use class_token_pooling::ClassTokenPooling;
 pub use classification_windows::classification_windows;
@@ -54,14 +57,12 @@ pub use label_pool::label_pool;
 pub use label_window::label_window;
 pub use load_prompt_tokenizer::load_prompt_tokenizer;
 pub use prompt_ids::prompt_ids;
+pub use prompt_tokens::PromptTokens;
 pub use reserved_marker::reserved_marker;
 pub use reserved_markers::RESERVED_MARKERS;
 
-pub(crate) use classification_windows_for::classification_windows_for;
 pub(crate) use inference_failure::inference_failure;
 pub(crate) use reduce_window_scores::reduce_window_scores;
 
-// What `gliclass_config` and `gliclass_runtime_backend_factory` name through `super`.
 use candle_gliclass_scorer::CandleGliclassScorer;
 use gliclass_model::GliclassModel;
-use token_ids::{LABEL_TOKEN_ID, PAD_TOKEN_ID, TEXT_TOKEN_ID};

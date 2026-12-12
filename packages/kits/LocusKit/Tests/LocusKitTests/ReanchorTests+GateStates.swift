@@ -14,7 +14,8 @@ extension ReanchorTests {
         let storage: any Storage = TestStorage.sqlite(url)
         let estate = try await Estate.create(
             storage: storage,
-            owner: OwnerCredentials(ownerIdentifier: "test-owner")
+            owner: OwnerCredentials(ownerIdentifier: "test-owner"),
+            now: TestInstant.now
         )
         return (estate, storage)
     }
@@ -36,7 +37,7 @@ extension ReanchorTests {
         #expect(before.state == state, "fixture: drawer is \(state)")
         let countBefore = try await auditEventCount(estate, id)
 
-        try await estate.reanchor(rowID: id, toLattice: LatticeAnchor.udc("003.000"))
+        try await estate.reanchor(rowID: id, toLattice: LatticeAnchor.udc("003.000"), now: TestInstant.now)
 
         let after = try #require(try await estate._peekDrawer(id: id))
         #expect(after.state == state)
@@ -67,7 +68,7 @@ extension ReanchorTests {
     func reanchorOnContestedDrawerKeepsBitmapsAndWritesOneMutate() async throws {
         let (estate, _) = try await makeEstate()
         let drawer = try await captureOne(estate: estate)
-        try await estate.mutate(rowID: drawer.id, kind: .contest)
+        try await estate.mutate(rowID: drawer.id, kind: .contest, now: TestInstant.now)
         try await assertReanchorAdmitted(estate, id: drawer.id, state: .contested)
     }
 
@@ -77,8 +78,8 @@ extension ReanchorTests {
     func reanchorOnAcceptedDrawerKeepsBitmapsAndWritesOneMutate() async throws {
         let (estate, _) = try await makeEstate()
         let drawer = try await captureOne(estate: estate)
-        try await estate.mutate(rowID: drawer.id, kind: .correctTrust(.canonical))
-        try await estate.mutate(rowID: drawer.id, kind: .accept)
+        try await estate.mutate(rowID: drawer.id, kind: .correctTrust(.canonical), now: TestInstant.now)
+        try await estate.mutate(rowID: drawer.id, kind: .accept, now: TestInstant.now)
         try await assertReanchorAdmitted(estate, id: drawer.id, state: .accepted)
     }
 
@@ -89,13 +90,13 @@ extension ReanchorTests {
     func reanchorOnWithdrawnDrawerIsRefusedAndWritesNothing() async throws {
         let (estate, _) = try await makeEstate()
         let drawer = try await captureOne(estate: estate, lattice: LatticeAnchor.udc("000"))
-        try await estate.withdraw(rowID: drawer.id)
+        try await estate.withdraw(rowID: drawer.id, now: TestInstant.now)
         let before: Drawer = try #require(try await estate._peekDrawer(id: drawer.id))
         #expect(before.state == State.withdrawn, "fixture: drawer is withdrawn")
         let countBefore = try await auditEventCount(estate, drawer.id)
 
         let thrown = await #expect(throws: LocusKitError.self) {
-            try await estate.reanchor(rowID: drawer.id, toLattice: LatticeAnchor.udc("003.000"))
+            try await estate.reanchor(rowID: drawer.id, toLattice: LatticeAnchor.udc("003.000"), now: TestInstant.now)
         }
         guard case .invalidContent(let message)? = thrown else {
             Issue.record("expected .invalidContent, got \(String(describing: thrown))")

@@ -20,7 +20,7 @@ extension FactSourceRegradeTests {
             where: .eq(Column(table: "kg_facts", name: "id"), .text(Self.secretID)))
         let planted = bits(try await row(f.storage, "kg_facts", Self.secretID), "operationalBitmap")
         // A live re-grade: the trust tightened to ambient writes the fact.
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.ambient))
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.ambient), now: filedAt)
         let regraded = try await row(f.storage, "kg_facts", Self.secretID)
         #expect((bits(regraded, "adjectiveBitmap") >> 18) & 63 == 6, "the re-grade wrote the fact")
         #expect(KGFact.accessFloor(operational: bits(regraded, "operationalBitmap")) == filed & FactSourceRegrade.accessMask,
@@ -43,8 +43,8 @@ extension FactSourceRegradeTests {
         let f = try await fixture()
         // An accepted fact needs a canonical source (S-1); elevated, so the
         // floor holds a field stricter than the laxest.
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.canonical))
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.elevated))
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.canonical), now: filedAt)
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.elevated), now: filedAt)
         let accepted = try await addAccepted(f, Self.acceptedID)
         let held = bits(try await row(f.storage, "kg_facts", Self.acceptedID), "operationalBitmap")
         _ = try await f.storage.rowStore.update(table: "kg_facts",
@@ -71,7 +71,7 @@ extension FactSourceRegradeTests {
         #expect(demotedOperational & KGFact.accessFloorPerFieldMask == 0, "and still unmarked")
         #expect(KGFact.accessFloor(operational: demotedOperational) == floor, "its payload as planted")
         // The next live re-grade writes the contested fact: trust tightened to ambient.
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.ambient))
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.ambient), now: filedAt)
         let regraded = try await row(f.storage, "kg_facts", Self.acceptedID)
         let adjective = bits(regraded, "adjectiveBitmap")
         #expect(adjective != bits(demoted, "adjectiveBitmap"), "the re-grade wrote the fact")
@@ -85,8 +85,8 @@ extension FactSourceRegradeTests {
         }
         atLeastAsStrictAsTheFloor(adjective, "after the re-grade")
         // Relaxed back to a normal, canonical source: every floored field holds.
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.normal))
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.canonical))
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.normal), now: filedAt)
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.canonical), now: filedAt)
         let relaxed = bits(try await row(f.storage, "kg_facts", Self.acceptedID), "adjectiveBitmap")
         atLeastAsStrictAsTheFloor(relaxed, "after the relaxation")
         #expect((relaxed >> 6) & 63 == 16, "still elevated, its floored sensitivity")

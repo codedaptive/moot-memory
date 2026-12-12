@@ -30,8 +30,8 @@ fn a_drawer_arriving_with_the_peers_bit_27_is_owed_span_encoding_here_on_both_pa
     let (_da, a) = sqlite_store("a");
     let id = "00000000-0000-4000-8000-0000000000aa";
     a.add_drawer(&Drawer::new(id, "span content that A encoded", PARENT, "bilby", NOW, "test-v1"), NOW).unwrap();
-    a.set_span_indexed(id).unwrap();
-    a.set_facts_extracted(id).unwrap();
+    a.set_span_indexed_at(id, NOW).unwrap();
+    a.set_facts_extracted_at(id, NOW).unwrap();
     let storage_a = a.storage().expect("storage");
     let mut synced = storage_a.row_store()
         .query("drawers", Some(&StoragePredicate::Eq(Column::new("drawers", "id"), TypedValue::Text(id.into()))), &[], Some(1), None)
@@ -57,7 +57,7 @@ fn a_drawer_arriving_with_the_peers_bit_27_is_owed_span_encoding_here_on_both_pa
             assert_eq!(owed, vec![id.to_string()], "{path}: the span-encode duty encodes it here");
             assert_eq!(b.count_fact_extraction_debt().unwrap(), 1, "{path}: extraction is owed here");
             // This device encodes it; the same record arriving again keeps that.
-            b.set_span_indexed(id).unwrap();
+            b.set_span_indexed_at(id, NOW).unwrap();
             seam.row_store().upsert_sync("drawers", synced.clone(), &["id".into()]).unwrap();
             assert!(b.span_index_debt_batch(10, None).unwrap().is_empty(), "{path}: same content keeps this device's bit 27");
         }

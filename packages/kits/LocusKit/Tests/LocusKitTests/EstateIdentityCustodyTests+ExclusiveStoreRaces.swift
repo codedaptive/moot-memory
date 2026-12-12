@@ -12,7 +12,7 @@ extension EstateIdentityCustodyTests {
     @Test("a refused identity store adopts the key reloaded after the race")
     func raceRefusedStoreAdoptsReloadedKey() async throws {
         let storage = makeStorage()
-        _ = try await Estate.create(storage: storage, owner: testOwner)
+        _ = try await Estate.create(storage: storage, owner: testOwner, now: TestInstant.now)
         let stored = try Curve25519.Signing.PrivateKey(
             rawRepresentation: Data(repeating: 0x52, count: 32)
         )
@@ -22,7 +22,8 @@ extension EstateIdentityCustodyTests {
             storage: storage,
             owner: testOwner,
             identityKeyStore: keyStore,
-            federate: true
+            federate: true,
+            now: TestInstant.now
         )
         defer { Task { try? await estate.close() } }
 
@@ -43,7 +44,7 @@ extension EstateIdentityCustodyTests {
     @Test("a refused identity store with no reloaded key fails before publishing a public key")
     func raceRefusedStoreWithAbsentReloadFailsOpen() async throws {
         let storage = makeStorage()
-        let created = try await Estate.create(storage: storage, owner: testOwner)
+        let created = try await Estate.create(storage: storage, owner: testOwner, now: TestInstant.now)
         let estateID = await created.estateUUID
         let keyStore = RaceRefusingIdentityKeyStore(reloadKey: nil)
 
@@ -52,7 +53,8 @@ extension EstateIdentityCustodyTests {
                 storage: storage,
                 owner: testOwner,
                 identityKeyStore: keyStore,
-                federate: true
+                federate: true,
+                now: TestInstant.now
             )
         }
         #expect(
@@ -66,7 +68,8 @@ extension EstateIdentityCustodyTests {
             storage: storage,
             owner: testOwner,
             identityKeyStore: keyStore,
-            federate: false
+            federate: false,
+            now: TestInstant.now
         )
         defer { Task { try? await unopened.close() } }
         let manifestPublic = try await unopened.manifest.ed25519PublicKey

@@ -24,7 +24,7 @@
 // the closure.
 //
 // This file passes 150 lines because the type's stored properties and its
-// designated `init` (84 lines with its doc), which stay in the actor body,
+// designated `init` (95 lines with its doc), which stay in the actor body,
 // sit under this header and the imports; the init is not split under the
 // small-files conversion's no-logic-change rule.
 //
@@ -58,7 +58,7 @@ public actor DrawerStore {
     /// clock (`EstateClock.shared(estateText:)`), shared with the inbound
     /// seam and the upgrade backfills, so all of the estate's audit stamps
     /// come from one generator. A `nil` argument to `init` means "I am top":
-    /// the shared clock is seeded from the wall clock (a standalone LocusKit
+    /// the shared clock is seeded from the open's `now` (a standalone LocusKit
     /// estate); a supplied generator means "I am a holder, stamped by GLK's
     /// one estate-wide maker": the shared clock takes the injected node and
     /// advances to at least its state (`EstateClock.install`). An
@@ -87,16 +87,25 @@ public actor DrawerStore {
     /// (`attachSideDeclarations`). The schema open is idempotent:
     /// re-opening an existing estate is a no-op for tables, generated
     /// columns, triggers, and indices.
-    /// v1 manifest defaults are populated on first open (INSERT OR
-    /// IGNORE semantics preserve values written on a prior open).
+    /// v1 manifest defaults are populated on first open (each key is
+    /// inserted only when absent, so values written on a prior open stay).
     ///
     /// - Parameter hlc: an injected generator from the top entity (holder
     ///   mode): the estate's shared clock takes the injected node and
     ///   advances to at least its state; or `nil` for top mode: the shared
     ///   clock, node `EstateClock.nodeID(estateText:)` of the stored
-    ///   estate uuid, seeded from the wall clock. With no stored estate
+    ///   estate uuid, seeded from `now`. With no stored estate
     ///   uuid the store's clock is its own, node 0 unless injected.
-    public init(storage: any Storage, hlc: HLCGenerator? = nil, frozen: Bool = false) async throws {
+    /// - Parameter now: the instant this open runs at. A non-frozen
+    ///   open stamps the manifest `created_at` / `last_modified` on first
+    ///   open (kept on later ones); in top mode (`hlc == nil`) it seeds the clock.
+    ///   `now` has no default: every caller passes its instant
+    ///   (`Estate.create`, `Estate.open`, both backfill `run`s and
+    ///   `TwentyRowEstateFixture.drawerCount(of:now:)` forward their caller's
+    ///   `now`).
+    public init(
+        storage: any Storage, hlc: HLCGenerator? = nil, frozen: Bool = false, now: Date
+    ) async throws {
         self.storage = storage
         if frozen { try await storage.openExisting(schema: LocusKitSchema.schema) }
         else { try await storage.open(schema: LocusKitSchema.schema) }
@@ -116,8 +125,10 @@ public actor DrawerStore {
         // first (writes estate_uuid once if absent), then resolve the
         // estate uuid from it, then derive the maker node id from that
         // same value. This keeps the store's stamping uuid, the manifest
-        // uuid, and the HLC maker node id consistent on first open.
-        if !frozen { try await Self.populateV1ManifestDefaults(storage: storage, now: Date()) }
+        // uuid, and the HLC maker node id consistent on first open. The
+        // manifest stamps come from `now`, which the caller passes, so this
+        // init itself reads no wall clock.
+        if !frozen { try await Self.populateV1ManifestDefaults(storage: storage, now: now) }
         // Resolve the estate identity once, distinguishing two cases that
         // must NOT be conflated:
         //   • ABSENT manifest value (fresh estate, key never written) →
@@ -157,13 +168,13 @@ public actor DrawerStore {
         case (.absent, nil):
             self.hlc = EstateClock(generator: HLCGenerator(nodeID: 0))
         }
-        // Top mode: seed the clock with the current wall clock. Without
-        // this, a restart starts the clock at physical time 0, and the next
-        // stamp could carry a physical component <= already-committed audit
-        // events (if the commit was in the same millisecond window).
-        // Advancing with the current wall time guarantees the next stamp is
-        // strictly after any committed before the restart. A refused seed
+        // Top mode: seed the clock with the caller's `now`. Without a seed,
+        // a restart starts the clock at physical time 0 and the next stamp
+        // could sort at or before audit events committed before the
+        // restart. The seed only advances the clock (a stamp takes the max
+        // of the clock and `now`), so the next stamp is strictly after the
+        // committed ones only when `now` is not behind them. A refused seed
         // fails the open.
-        _ = try self.hlc.stamp(now: EpochMillis.from(Date()))
+        _ = try self.hlc.stamp(now: EpochMillis.from(now))
     }
 }

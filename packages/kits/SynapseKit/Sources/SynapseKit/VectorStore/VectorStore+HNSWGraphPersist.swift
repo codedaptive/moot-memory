@@ -31,7 +31,7 @@ extension VectorStore {
     /// live-node-only. If no graph is loaded for `modelID`, any stale rows are
     /// deleted.
     ///
-    /// Called by: `rebuildHNSWIndex(for:)` (THETA), `compactHNSWTombstones(for:)`
+    /// Called by: `rebuildHNSWIndex(for:)` (rebuild), `compactHNSWTombstones(for:)`
     /// (BETA), and `flush()` for partitions marked dirty by encode-path inserts
     /// or by a reconciled load (SPEC B-13h).
     func _persistHNSWGraph(for modelID: String) async throws {

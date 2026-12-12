@@ -16,8 +16,8 @@ public protocol PairInference: Sendable {
     /// The runtime's name (`coreai`, `candle`, or a test double's own name).
     var backend: String { get }
     /// The compiled fixed sequence length for this inference runtime, when
-    /// one is known. The Core AI asset's longest entrypoint is 512, the
-    /// profile's `maxSequence`, so it adds no tighter clamp and reports `nil`.
+    /// one is known. The Core AI seam reports its assets' longest entrypoint,
+    /// 512, the profile's `maxSequence`, so it adds no tighter clamp.
     /// The candle runtime reports `max_position_embeddings` from `config.json`.
     /// Both values are exposed here so
     /// `PairScorerFactory` can clamp the tokenizer to the tighter limit

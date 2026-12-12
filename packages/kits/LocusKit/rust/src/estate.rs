@@ -6,8 +6,8 @@
 //! `SqliteDrawerStore` and `PostgresDrawerStore`. It validates the manifest
 //! on open, and provides typed access to the manifest and estate UUID.
 //!
-//! The nine verb methods (`capture`, `recall`, `mutate`, `withdraw`,
-//! `expunge`, `reanchor`, `learn`, `propose`, `associate`) live in the
+//! The nine verb methods (`capture`, `recall`, `mutate_at`, `withdraw`,
+//! `expunge`, `reanchor_at`, `learn`, `propose`, `associate`) live in the
 //! files under `estate_verbs/` as inherent methods on `Estate`. The audit / history
 //! methods (`audit_trail`, `bitmap_state`) live in `estate_audit.rs`.
 //!

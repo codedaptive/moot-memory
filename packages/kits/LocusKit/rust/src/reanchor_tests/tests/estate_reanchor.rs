@@ -3,14 +3,14 @@ use crate::error::LocusKitError;
 use crate::estate_types::LatticeAnchor;
 
 // -----------------------------------------------------------------------
-// Estate::reanchor — verb wrapper
+// Estate::reanchor_at — verb wrapper
 // -----------------------------------------------------------------------
 
 #[test]
 fn estate_reanchor_empty_args_returns_invalid_content() {
     let estate = make_estate();
     let d = basic_capture(&estate, "empty guard", "room-a", "000");
-    let err = estate.reanchor(&d.id, None, None, None).unwrap_err();
+    let err = estate.reanchor_at(&d.id, None, None, None, 1_700_000_500).unwrap_err();
     assert!(matches!(err, LocusKitError::InvalidContent(_)));
 }
 
@@ -18,7 +18,7 @@ fn estate_reanchor_empty_args_returns_invalid_content() {
 fn estate_reanchor_nonexistent_row_returns_not_found() {
     let estate = make_estate();
     let err = estate
-        .reanchor(ID_ABSENT, Some("new-room"), None, None)
+        .reanchor_at(ID_ABSENT, Some("new-room"), None, None, 1_700_000_500)
         .unwrap_err();
     assert!(matches!(err, LocusKitError::DrawerNotFound { .. }));
 }
@@ -28,7 +28,7 @@ fn estate_reanchor_to_room_updates_room() {
     let estate = make_estate();
     let d = basic_capture(&estate, "room move via estate", "original-room", "000");
 
-    estate.reanchor(&d.id, Some("moved-room"), None, None).unwrap();
+    estate.reanchor_at(&d.id, Some("moved-room"), None, None, 1_700_000_500).unwrap();
 
     let after = estate.store.get_drawer(&d.id).unwrap().unwrap();
     // room resolved from node tree via parent_node_id.
@@ -43,7 +43,7 @@ fn estate_reanchor_to_lattice_updates_anchor() {
     let d = basic_capture(&estate, "lattice via estate", "room-x", "000");
 
     estate
-        .reanchor(&d.id, None, None, Some(LatticeAnchor::udc("003.000")))
+        .reanchor_at(&d.id, None, None, Some(LatticeAnchor::udc("003.000")), 1_700_000_500)
         .unwrap();
 
     let after = estate.store.get_drawer(&d.id).unwrap().unwrap();
@@ -58,7 +58,7 @@ fn estate_reanchor_bitmaps_preserved() {
     let before_op = d.operational_bitmap;
     let before_prov = d.provenance;
 
-    estate.reanchor(&d.id, Some("new-room"), None, None).unwrap();
+    estate.reanchor_at(&d.id, Some("new-room"), None, None, 1_700_000_500).unwrap();
 
     let after = estate.store.get_drawer(&d.id).unwrap().unwrap();
     assert_eq!(after.adjective_bitmap, before_adj);
@@ -74,7 +74,7 @@ fn estate_reanchor_audit_entry_written() {
     assert_eq!(count_before, 1); // genesis
 
     estate
-        .reanchor(&d.id, Some("audit-moved-room"), None, None)
+        .reanchor_at(&d.id, Some("audit-moved-room"), None, None, 1_700_000_500)
         .unwrap();
 
     let count_after = audit_event_count(estate.store.as_ref(), &d.id);
@@ -87,7 +87,7 @@ fn estate_reanchor_both_room_and_lattice() {
     let d = basic_capture(&estate, "both fields via estate", "room-a", "100");
 
     estate
-        .reanchor(&d.id, Some("room-b"), None, Some(LatticeAnchor::udc("200")))
+        .reanchor_at(&d.id, Some("room-b"), None, Some(LatticeAnchor::udc("200")), 1_700_000_500)
         .unwrap();
 
     let after = estate.store.get_drawer(&d.id).unwrap().unwrap();
@@ -109,7 +109,7 @@ fn estate_reanchor_to_wing_updates_wing() {
     let original_wing = original_wing.clone();
 
     estate
-        .reanchor(&d.id, Some("target-room"), Some("TargetWing"), None)
+        .reanchor_at(&d.id, Some("target-room"), Some("TargetWing"), None, 1_700_000_500)
         .unwrap();
 
     let after = estate.store.get_drawer(&d.id).unwrap().unwrap();

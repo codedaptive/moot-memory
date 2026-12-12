@@ -14,7 +14,8 @@ extension EvaluatorTests {
         let estate = try await makeEstate()
         _ = try await estate.capture(frame(room: "r1"), now: Date(timeIntervalSince1970: 1_700_000_000))  // provenance stays at 0
         let stream = await estate.recall(
-            RecallFrame(filterChain: [.inRoom("r1")])
+            RecallFrame(filterChain: [.inRoom("r1")]),
+            now: TestInstant.now
         )
         let rows = await drain(stream)
         #expect(rows.count == 1)
@@ -25,7 +26,8 @@ extension EvaluatorTests {
         let estate = try await makeEstate()
         _ = try await captureAndConfirm(frame(room: "r1"), into: estate)
         let stream = await estate.recall(
-            RecallFrame(filterChain: [.inRoom("r1")])
+            RecallFrame(filterChain: [.inRoom("r1")]),
+            now: TestInstant.now
         )
         let rows = await drain(stream)
         #expect(rows.count == 1)
@@ -36,7 +38,8 @@ extension EvaluatorTests {
         let estate = try await makeEstate()
         _ = try await estate.capture(frame(room: "r1"), now: Date(timeIntervalSince1970: 1_700_000_000))  // provenance stays at 0
         let stream = await estate.recall(
-            RecallFrame(filterChain: [.inRoom("r1"), .userConfirmed])
+            RecallFrame(filterChain: [.inRoom("r1"), .userConfirmed]),
+            now: TestInstant.now
         )
         let rows = await drain(stream)
         #expect(rows.isEmpty)

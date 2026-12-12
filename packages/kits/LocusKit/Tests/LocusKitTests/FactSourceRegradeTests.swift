@@ -46,7 +46,10 @@ struct FactSourceRegradeTests {
     func fixture() async throws -> Fixture {
         let url = TestStorage.tempURL()
         let storage = TestStorage.sqlite(url)
-        let estate = try await Estate.create(storage: storage, owner: OwnerCredentials(ownerIdentifier: "test-owner"))
+        // The open seeds the estate clock one second after `filedAt`: the
+        // tests read the capture's stamp as later than the facts' filing time.
+        let estate = try await Estate.create(storage: storage, owner: OwnerCredentials(ownerIdentifier: "test-owner"),
+            now: filedAt.addingTimeInterval(1))
         func capture(_ content: String) async throws -> Drawer {
             try await estate.capture(CaptureFrame(content: content, channel: .typed, room: "regrade",
                 latticeAnchor: LatticeAnchor(udcCode: "004"), addedBy: "test-agent", embeddingModelID: "minilm-v6"), now: filedAt)

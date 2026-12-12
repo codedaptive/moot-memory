@@ -63,7 +63,7 @@ fn schema_21_estate_lands_at_22_with_template_bitmap_zero() {
     assert_eq!(schema::upgrade_path(21), SchemaUpgradePath::Upgrade { from: 21 });
     let storage = open(&db.path);
     storage.open(&schema::schema()).expect("open at the current version");
-    assert_eq!(storage.current_schema_version_for("LocusKit").unwrap(), 24);
+    assert_eq!(storage.current_schema_version_for("LocusKit").unwrap(), 25);
     let rows = storage.row_store().query("kg_facts", None, &[], None, None).unwrap();
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].get("id"), Some(&TypedValue::Text("f-v21-1".into())));

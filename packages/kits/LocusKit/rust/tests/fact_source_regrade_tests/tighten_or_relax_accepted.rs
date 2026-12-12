@@ -11,7 +11,7 @@ use locus_kit::adjectives::{AdjectiveExportability, AdjectiveSensitivity, Trust}
 use locus_kit::frames::MutationKind;
 
 use super::support::{
-    ACCEPTED, ACCESS, CONTESTED_RAW, REGRADED, WITHDRAWN, add_accepted, bits, demotion_events,
+    ACCEPTED, ACCESS, CONTESTED_RAW, MUTATE_NOW, REGRADED, WITHDRAWN, add_accepted, bits, demotion_events,
     events, fixture, regrade_events, row,
 };
 
@@ -20,9 +20,9 @@ fn a_tightening_contests_accepted_facts_and_applies_the_sources_access_with_one_
     for axis in ["sensitivity", "trust", "exportability"] {
         let f = fixture();
         // An accepted fact needs a canonical source (S-1).
-        f.estate.mutate(&f.source.id, MutationKind::CorrectTrust(Trust::Canonical), None).unwrap();
+        f.estate.mutate_at(&f.source.id, MutationKind::CorrectTrust(Trust::Canonical), None, MUTATE_NOW).unwrap();
         if axis == "exportability" {
-            f.estate.mutate(&f.source.id, MutationKind::CorrectExportability(AdjectiveExportability::Public), None).unwrap();
+            f.estate.mutate_at(&f.source.id, MutationKind::CorrectExportability(AdjectiveExportability::Public), None, MUTATE_NOW).unwrap();
         }
         let prior = add_accepted(&f, ACCEPTED);
         let other = "00000000-0000-4000-8000-00000000f00e";
@@ -32,7 +32,7 @@ fn a_tightening_contests_accepted_facts_and_applies_the_sources_access_with_one_
             "trust" => MutationKind::CorrectTrust(Trust::Derived),
             _ => MutationKind::CorrectExportability(AdjectiveExportability::Private),
         };
-        f.estate.mutate(&f.source.id, kind, None).unwrap();
+        f.estate.mutate_at(&f.source.id, kind, None, MUTATE_NOW).unwrap();
         let source = bits(&row(&f.storage, "drawers", &f.source.id), "adjectiveBitmap");
         assert_ne!(source & ACCESS, prior & ACCESS, "{axis}: the source's tightening committed");
         let mut stamps = Vec::new();
@@ -65,15 +65,15 @@ fn a_tightening_contests_accepted_facts_and_applies_the_sources_access_with_one_
 #[test]
 fn a_relaxing_regrade_leaves_accepted_facts_accepted_including_a_trust_raw_below_canonical() {
     let f = fixture();
-    f.estate.mutate(&f.source.id, MutationKind::CorrectTrust(Trust::Canonical), None).unwrap();
-    f.estate.mutate(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Elevated), None).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectTrust(Trust::Canonical), None, MUTATE_NOW).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Elevated), None, MUTATE_NOW).unwrap();
     add_accepted(&f, ACCEPTED);
     let before = row(&f.storage, "kg_facts", ACCEPTED);
-    f.estate.mutate(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Normal), None).unwrap();
-    f.estate.mutate(&f.source.id, MutationKind::CorrectExportability(AdjectiveExportability::Public), None).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Normal), None, MUTATE_NOW).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectExportability(AdjectiveExportability::Public), None, MUTATE_NOW).unwrap();
     // Trust raw 3 -> 1 is more trusted: a relaxation. Copying it onto the
     // accepted fact would break S-1; it is never copied and never refused.
-    f.estate.mutate(&f.source.id, MutationKind::CorrectTrust(Trust::Observed), None).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectTrust(Trust::Observed), None, MUTATE_NOW).unwrap();
     assert_eq!(bits(&row(&f.storage, "drawers", &f.source.id), "adjectiveBitmap") >> 18 & 63, Trust::Observed.raw_value());
     assert_eq!(row(&f.storage, "kg_facts", ACCEPTED), before);
     assert!(events(&f, ACCEPTED).is_empty());

@@ -51,7 +51,7 @@ extension RecallPerfCorrectnessTests {
             hydrationLevel: .bitmapOnly,
             limit: nil
         )
-        let stream = await estate.recall(frame)
+        let stream = await estate.recall(frame, now: TestInstant.now)
         var recalledIds: [String] = []
         for await page in stream { recalledIds.append(contentsOf: page.rows.map(\.id)) }
 
@@ -80,7 +80,7 @@ extension RecallPerfCorrectnessTests {
             filterChain: [.currentlyBelieve, .unconfirmed],
             hydrationLevel: .bitmapOnly
         )
-        let stream = await estate.recall(frame)
+        let stream = await estate.recall(frame, now: TestInstant.now)
         var rows: [Drawer] = []
         for await page in stream { rows.append(contentsOf: page.rows) }
 
@@ -106,7 +106,7 @@ extension RecallPerfCorrectnessTests {
             hydrationLevel: .structured,
             limit: 10_000_000
         )
-        let stream = await estate.recall(frame)
+        let stream = await estate.recall(frame, now: TestInstant.now)
         var rows: [Drawer] = []
         for await page in stream { rows.append(contentsOf: page.rows) }
 
@@ -129,7 +129,7 @@ extension RecallPerfCorrectnessTests {
             hydrationLevel: .structured,
             limit: limit
         )
-        let stream = await estate.recall(frame)
+        let stream = await estate.recall(frame, now: TestInstant.now)
         var rows: [Drawer] = []
         for await page in stream { rows.append(contentsOf: page.rows) }
 

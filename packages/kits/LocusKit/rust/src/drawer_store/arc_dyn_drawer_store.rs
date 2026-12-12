@@ -208,11 +208,14 @@ impl DrawerStore for std::sync::Arc<dyn DrawerStore> {
     ) -> Result<ExpungeOutcome, LocusKitError> {
         self.as_ref().expunge_gated(drawer_id, changed_by, reason, now, seal_audit, sensitivity_ceiling, exportable_only)
     }
-    fn set_ssc_facts(&self, drawer_id: &str, facts: Option<&str>) -> Result<usize, LocusKitError> {
-        self.as_ref().set_ssc_facts(drawer_id, facts)
+    fn set_ssc_facts(&self, drawer_id: &str, facts: Option<&str>, now: i64) -> Result<usize, LocusKitError> {
+        self.as_ref().set_ssc_facts(drawer_id, facts, now)
     }
-    fn set_span_indexed(&self, drawer_id: &str) -> Result<usize, LocusKitError> {
-        self.as_ref().set_span_indexed(drawer_id)
+    fn update_dataset_content(&self, drawer_id: &str, content: &str, now: i64) -> Result<usize, LocusKitError> {
+        self.as_ref().update_dataset_content(drawer_id, content, now)
+    }
+    fn set_span_indexed_at(&self, drawer_id: &str, now: i64) -> Result<usize, LocusKitError> {
+        self.as_ref().set_span_indexed_at(drawer_id, now)
     }
     fn span_index_debt_batch(
         &self,
@@ -243,21 +246,21 @@ impl DrawerStore for std::sync::Arc<dyn DrawerStore> {
     fn count_retired_fact_vector_holders(&self) -> Result<usize, LocusKitError> {
         self.as_ref().count_retired_fact_vector_holders()
     }
-    fn set_facts_extracted(&self, drawer_id: &str) -> Result<usize, LocusKitError> {
-        self.as_ref().set_facts_extracted(drawer_id)
+    fn set_facts_extracted_at(&self, drawer_id: &str, now: i64) -> Result<usize, LocusKitError> {
+        self.as_ref().set_facts_extracted_at(drawer_id, now)
     }
     fn set_facts_extracted_if_content_matches(
-        &self, drawer_id: &str, expected_content: &str
+        &self, drawer_id: &str, expected_content: &str, now: i64
     ) -> Result<usize, LocusKitError> {
-        self.as_ref().set_facts_extracted_if_content_matches(drawer_id, expected_content)
+        self.as_ref().set_facts_extracted_if_content_matches(drawer_id, expected_content, now)
     }
     fn mark_fact_extraction_rejected(&self, source_id: &str, expected_content: &str,
-        recipe_id: &str) -> Result<Option<usize>, LocusKitError> {
-        self.as_ref().mark_fact_extraction_rejected(source_id, expected_content, recipe_id)
+        recipe_id: &str, now: i64) -> Result<Option<usize>, LocusKitError> {
+        self.as_ref().mark_fact_extraction_rejected(source_id, expected_content, recipe_id, now)
     }
     fn mark_fact_extraction_settled(&self, source_id: &str, expected_content: &str,
-        recipe_id: &str) -> Result<Option<usize>, LocusKitError> {
-        self.as_ref().mark_fact_extraction_settled(source_id, expected_content, recipe_id)
+        recipe_id: &str, now: i64) -> Result<Option<usize>, LocusKitError> {
+        self.as_ref().mark_fact_extraction_settled(source_id, expected_content, recipe_id, now)
     }
     fn count_fact_extraction_rejected(&self) -> Result<usize, LocusKitError> {
         self.as_ref().count_fact_extraction_rejected()
@@ -274,8 +277,8 @@ impl DrawerStore for std::sync::Arc<dyn DrawerStore> {
     fn count_tombstoned_node_rows(&self) -> Result<usize, LocusKitError> {
         self.as_ref().count_tombstoned_node_rows()
     }
-    fn set_anomalous_flag(&self, drawer_id: &str, anomalous: bool) -> Result<usize, LocusKitError> {
-        self.as_ref().set_anomalous_flag(drawer_id, anomalous)
+    fn set_anomalous_flag(&self, drawer_id: &str, anomalous: bool, now: i64) -> Result<usize, LocusKitError> {
+        self.as_ref().set_anomalous_flag(drawer_id, anomalous, now)
     }
     fn respond_to_tunnel(
         &self,
@@ -568,8 +571,8 @@ impl DrawerStore for std::sync::Arc<dyn DrawerStore> {
     fn insert_recall_trace(&self, item: &RecallTraceItem) -> Result<(), LocusKitError> {
         self.as_ref().insert_recall_trace(item)
     }
-    fn insert_recall_traces(&self, items: &[RecallTraceItem]) -> Result<(), LocusKitError> {
-        self.as_ref().insert_recall_traces(items)
+    fn insert_recall_traces(&self, items: &[RecallTraceItem], now: i64) -> Result<(), LocusKitError> {
+        self.as_ref().insert_recall_traces(items, now)
     }
     fn get_recall_trace(&self, id: &str) -> Result<Option<RecallTraceItem>, LocusKitError> {
         self.as_ref().get_recall_trace(id)

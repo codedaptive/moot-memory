@@ -57,9 +57,9 @@ struct OperationalBitmapRaceTests {
         let url = TestStorage.tempURL()
         let base = TestStorage.sqlite(url)
         let racing = RacingStorage(base: base)
-        let store = try await DrawerStore(storage: racing)
+        let store = try await DrawerStore(storage: racing, now: TestInstant.now)
         let constituents = ["c1", "c2", "c3"].map(episodic)
-        for drawer in constituents { try await store.addDrawer(drawer) }
+        for drawer in constituents { try await store.addDrawer(drawer, now: TestInstant.now) }
         try await stagePeerMark(racing, base, constituents[1].id)
         try await store.consolidateTransactionally(vagueDrawer: vague("v1"), constituentIDs: constituents.map(\.id),
                                                    addedBy: "newton", now: t(1_700_002_000))
@@ -71,9 +71,9 @@ struct OperationalBitmapRaceTests {
         let url = TestStorage.tempURL()
         let base = TestStorage.sqlite(url)
         let racing = RacingStorage(base: base)
-        let store = try await DrawerStore(storage: racing)
+        let store = try await DrawerStore(storage: racing, now: TestInstant.now)
         let constituents = ["c1", "c2", "c3", "c4"].map(episodic)
-        for drawer in constituents { try await store.addDrawer(drawer) }
+        for drawer in constituents { try await store.addDrawer(drawer, now: TestInstant.now) }
         let v1 = vague("v1")
         try await store.consolidateTransactionally(vagueDrawer: v1, constituentIDs: constituents.prefix(3).map(\.id),
                                                    addedBy: "newton", now: t(1_700_002_000))
@@ -89,9 +89,9 @@ struct OperationalBitmapRaceTests {
         let url = TestStorage.tempURL()
         let base = TestStorage.sqlite(url)
         let racing = RacingStorage(base: base)
-        let store = try await DrawerStore(storage: racing)
+        let store = try await DrawerStore(storage: racing, now: TestInstant.now)
         let constituents = ["c1", "c2", "c3", "c4"].map(episodic)
-        for drawer in constituents { try await store.addDrawer(drawer) }
+        for drawer in constituents { try await store.addDrawer(drawer, now: TestInstant.now) }
         let v1 = vague("v1")
         try await store.consolidateTransactionally(vagueDrawer: v1, constituentIDs: constituents.prefix(3).map(\.id),
                                                    addedBy: "newton", now: t(1_700_002_000))

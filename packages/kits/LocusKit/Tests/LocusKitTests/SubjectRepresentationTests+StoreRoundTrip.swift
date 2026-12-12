@@ -15,7 +15,7 @@ extension SubjectRepresentationTests {
     func freshRowReadsNilSubject() async throws {
         let (store, url) = try await makeStore()
         let d = sampleDrawer()
-        try await store.addDrawer(d)
+        try await store.addDrawer(d, now: TestInstant.now)
         let loaded = try await store.getDrawer(id: d.id)
         #expect(loaded?.subject == nil)
         #expect(loaded?.subjectPipelineVersion == nil)
@@ -37,7 +37,7 @@ extension SubjectRepresentationTests {
             subject: "Commute: switch to monthly transit pass.",
             subjectPipelineVersion: "ai-v1",
             subjectAt: t(1_700_000_000))
-        try await store.addDrawer(d)
+        try await store.addDrawer(d, now: TestInstant.now)
         let loaded = try await store.getDrawer(id: d.id)
         #expect(loaded?.subject == "Commute: switch to monthly transit pass.")
         #expect(loaded?.subjectPipelineVersion == "ai-v1")
@@ -48,7 +48,7 @@ extension SubjectRepresentationTests {
     func setSubjectPopulatesAllThree() async throws {
         let (store, url) = try await makeStore()
         let d = sampleDrawer()
-        try await store.addDrawer(d)
+        try await store.addDrawer(d, now: TestInstant.now)
 
         let updated = try await store.setSubjectRepresentation(
             drawerId: d.id,
@@ -67,7 +67,7 @@ extension SubjectRepresentationTests {
     func setSubjectReplacesPrior() async throws {
         let (store, url) = try await makeStore()
         let d = sampleDrawer()
-        try await store.addDrawer(d)
+        try await store.addDrawer(d, now: TestInstant.now)
         _ = try await store.setSubjectRepresentation(
             drawerId: d.id, subject: "First subject line.",
             pipelineVersion: "ai-v1", at: t(1_700_000_200))
@@ -94,7 +94,7 @@ extension SubjectRepresentationTests {
     func lengthContractEnforced() async throws {
         let (store, url) = try await makeStore()
         let d = sampleDrawer()
-        try await store.addDrawer(d)
+        try await store.addDrawer(d, now: TestInstant.now)
         let oversize = String(repeating: "x", count: DrawerStore.subjectLengthContract + 1)
         await #expect(throws: LocusKitError.self) {
             _ = try await store.setSubjectRepresentation(

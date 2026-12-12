@@ -26,7 +26,7 @@ struct RecallTierFilterTests {
     private func makeStore() async throws -> (DrawerStore, URL) {
         let name = "locuskit-tier-test-\(UUID().uuidString).sqlite"
         let url = TestScratch.directory.appendingPathComponent(name)
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
         return (store, url)
     }
 

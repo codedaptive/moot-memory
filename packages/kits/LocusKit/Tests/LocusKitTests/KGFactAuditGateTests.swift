@@ -62,7 +62,7 @@ struct KGFactAuditGateTests {
     func makeInMemoryStore() async throws -> DrawerStore {
         let config = EstateConfiguration(estateID: UUID(), backend: .inMemory)
         let storage = InMemoryStorage(configuration: config)
-        return try await DrawerStore(storage: storage)
+        return try await DrawerStore(storage: storage, now: filedAt)
     }
 
     private func makeTempURL() -> URL {
@@ -72,7 +72,7 @@ struct KGFactAuditGateTests {
 
     func makeSQLiteStore() async throws -> (DrawerStore, URL) {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: filedAt)
         return (store, url)
     }
 

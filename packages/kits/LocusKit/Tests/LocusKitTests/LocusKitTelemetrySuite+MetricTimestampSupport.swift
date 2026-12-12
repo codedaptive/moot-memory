@@ -22,7 +22,7 @@ extension LocusKitTelemetrySuite {
 
     static func makeTreeFixture() async throws -> TreeFixture {
         let storage = TestStorage.sqlite(TestStorage.tempURL())
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: Date())
         let nodes = NodeStore(storage: storage)
         let epoch = Date(timeIntervalSince1970: 1_000_000)
         let root = try await nodes.createRoot(displayName: "Estate", now: epoch)

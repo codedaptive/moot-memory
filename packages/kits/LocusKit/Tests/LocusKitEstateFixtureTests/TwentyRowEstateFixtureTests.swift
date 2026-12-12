@@ -45,7 +45,9 @@ struct TwentyRowEstateFixtureTests {
         // a fresh store so nothing is trusted from the generation session.
         let configuration = EstateConfiguration(
             estateID: UUID(), backend: .sqlite(url: manifest.estateURL))
-        let store = try await DrawerStore(storage: try SQLiteStorage(configuration: configuration))
+        let store = try await DrawerStore(
+            storage: try SQLiteStorage(configuration: configuration),
+            now: TwentyRowEstateFixture.fixedFactInstant)
 
         let drawers = try await store.allDrawers()
         #expect(drawers.count == manifest.drawerCount,
@@ -101,7 +103,9 @@ struct TwentyRowEstateFixtureTests {
         // Prove the tiers are real on disk, not just manifest bookkeeping.
         let configuration = EstateConfiguration(
             estateID: UUID(), backend: .sqlite(url: manifest.estateURL))
-        let store = try await DrawerStore(storage: try SQLiteStorage(configuration: configuration))
+        let store = try await DrawerStore(
+            storage: try SQLiteStorage(configuration: configuration),
+            now: TwentyRowEstateFixture.fixedFactInstant)
         let drawers = try await store.allDrawers()
         let byID = Dictionary(uniqueKeysWithValues: drawers.map { ($0.id, $0) })
 
@@ -222,7 +226,9 @@ struct TwentyRowEstateFixtureTests {
 
         let configuration = EstateConfiguration(
             estateID: UUID(), backend: .sqlite(url: manifest.estateURL))
-        let store = try await DrawerStore(storage: try SQLiteStorage(configuration: configuration))
+        let store = try await DrawerStore(
+            storage: try SQLiteStorage(configuration: configuration),
+            now: TwentyRowEstateFixture.fixedFactInstant)
         let tunnels = try await store.allTunnels()
         #expect(tunnels.count == 2, "exactly two tunnels on disk")
 

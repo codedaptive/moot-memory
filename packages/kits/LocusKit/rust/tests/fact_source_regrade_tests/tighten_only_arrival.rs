@@ -7,7 +7,7 @@ use locus_kit::frames::MutationKind;
 use locus_kit::inbound_sync::InboundSyncStorage;
 use persistence_kit::*;
 
-use super::support::{ACTIVE, bits, fixture, fixture_named, record, row};
+use super::support::{ACTIVE, MUTATE_NOW, bits, fixture, fixture_named, record, row};
 
 #[test]
 fn arrival_only_tightens_a_private_fact_stays_private_under_a_held_public_source() {
@@ -15,7 +15,7 @@ fn arrival_only_tightens_a_private_fact_stays_private_under_a_held_public_source
     // This device holds the source public; the peer made it private and filed
     // a private fact. The drawer, held here, re-grades the facts to private;
     // the arriving fact is already private.
-    f.estate.mutate(&f.source.id, MutationKind::CorrectExportability(AdjectiveExportability::Public), None).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectExportability(AdjectiveExportability::Public), None, MUTATE_NOW).unwrap();
     let mut sent_drawer = record(&f.storage, "drawers", &f.source.id);
     let held = bits(&sent_drawer, "adjectiveBitmap");
     sent_drawer.insert("adjectiveBitmap".into(), TypedValue::Bitmap(held & !(63 << 12)));
@@ -91,7 +91,7 @@ fn a_drawer_arriving_after_its_facts_never_widens_them_on_both_paths() {
         // The fact record is taken while the source is private, as a fact the
         // peer sent before it made the source public.
         let fact = record(&a.storage, "kg_facts", ACTIVE);
-        a.estate.mutate(&a.source.id, MutationKind::CorrectExportability(AdjectiveExportability::Public), None).unwrap();
+        a.estate.mutate_at(&a.source.id, MutationKind::CorrectExportability(AdjectiveExportability::Public), None, MUTATE_NOW).unwrap();
         let drawer = record(&a.storage, "drawers", &a.source.id);
         assert!(locus_kit::fact_source_regrade::is_public(bits(&drawer, "adjectiveBitmap")));
         let b = fixture_named("b");

@@ -93,7 +93,8 @@ struct CaptureBatchForeignWriteTests {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
         let storage = TestStorage.sqlite(dir.appendingPathComponent("estate.sqlite3"))
-        let estate = try await Estate.create(storage: storage, owner: OwnerCredentials(ownerIdentifier: "test-owner"))
+        let estate = try await Estate.create(storage: storage, owner: OwnerCredentials(ownerIdentifier: "test-owner"),
+                                             now: TestInstant.now)
         let opened = Signal(), foreignDone = Signal(), joined = Signal()
         #expect(await estate.installSourceMutationObserver(backing: storage, observer: HoldingObserver(
             opened: opened, foreignDone: foreignDone, joined: joined, fail: batchFails)))
@@ -107,7 +108,7 @@ struct CaptureBatchForeignWriteTests {
         let b = Task {
             try await estate.addTunnel(tunnel)
             try await estate.containerFP.orIn(wing: "other", room: "a",
-                adjective: coverageBit, operational: 0, provenance: 0)
+                adjective: coverageBit, operational: 0, provenance: 0, now: TestInstant.now)
             await foreignDone.fire()
         }
         if batchFails {

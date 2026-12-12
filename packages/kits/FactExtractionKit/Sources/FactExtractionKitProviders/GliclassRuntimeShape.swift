@@ -20,21 +20,7 @@ public struct GliclassRuntimeShape: Sendable, Equatable {
         self.classTokenPooling = classTokenPooling
     }
 
-    /// The shape a descriptor's package runs under: the values of the
-    /// `member_manifest.json` asset it lists, the manifest fully validated
-    /// (`runtime` included). GLiClass serves finder members only.
-    ///
-    /// - Throws: `RuntimeFailure.unsupportedPackage` when the descriptor lists
-    ///   no member manifest, or the listed one is not a valid GLiClass finder
-    ///   member for `runtime`.
     public static func forPackage(_ descriptor: ModelPackageDescriptor, runtime: String) throws -> GliclassRuntimeShape {
-        guard let asset = descriptor.assets.first(where: { $0.name == GliclassMemberManifest.fileName }) else {
-            throw RuntimeFailure.unsupportedPackage
-        }
-        do {
-            let manifest = try GliclassMemberManifest(
-                directory: URL(fileURLWithPath: asset.path).deletingLastPathComponent(), runtime: runtime)
-            return manifest.shape
-        } catch { throw RuntimeFailure.unsupportedPackage }
+        try GliclassMemberManifest.forPackage(descriptor, runtime: runtime).shape
     }
 }

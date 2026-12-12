@@ -5,7 +5,7 @@
 pub enum SchemaUpgradePath {
     /// No ledger row (0): a fresh estate; opening creates the current layout.
     Fresh,
-    /// A supported stored version (10, 19, 20, 21, 22 or 23): opening applies the
+    /// A supported stored version (10, 19, 20, 21, 22, 23 or 24): opening applies the
     /// ladder hops above it up to the current version.
     Upgrade { from: i32 },
     /// Already at the current version: nothing to apply.

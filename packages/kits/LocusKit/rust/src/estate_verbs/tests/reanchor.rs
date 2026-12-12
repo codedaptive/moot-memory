@@ -4,7 +4,7 @@ use super::support::*;
 fn reanchor_empty_args_returns_invalid_content() {
     // Belt-and-suspenders guard: all of to_room, to_wing, and to_lattice nil.
     let estate = make_estate();
-    let err = estate.reanchor("id", None, None, None).unwrap_err();
+    let err = estate.reanchor_at("id", None, None, None, 1_700_000_002_000).unwrap_err();
     assert!(matches!(err, LocusKitError::InvalidContent(_)));
 }
 
@@ -12,11 +12,12 @@ fn reanchor_empty_args_returns_invalid_content() {
 fn reanchor_nonexistent_row_returns_not_found() {
     let estate = make_estate();
     let err = estate
-        .reanchor(
+        .reanchor_at(
             "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
             Some("new-room"),
             None,
             None,
+            1_700_000_002_000,
         )
         .unwrap_err();
     assert!(matches!(err, LocusKitError::DrawerNotFound { .. }));
@@ -26,7 +27,7 @@ fn reanchor_nonexistent_row_returns_not_found() {
 fn reanchor_to_new_room_updates_room() {
     let estate = make_estate();
     let d = basic_capture(&estate, "content", "original-room");
-    estate.reanchor(&d.id, Some("new-room"), None, None).unwrap();
+    estate.reanchor_at(&d.id, Some("new-room"), None, None, 1_700_000_002_000).unwrap();
     let updated = estate.store.get_drawer(&d.id).unwrap().unwrap();
     // room resolved from node tree via parent_node_id.
     let names = estate.store.resolve_node_names(&[updated.parent_node_id.clone()]).unwrap();
@@ -43,7 +44,7 @@ fn reanchor_to_new_lattice_updates_udc() {
     let estate = make_estate();
     let d = basic_capture(&estate, "content", "room-x");
     estate
-        .reanchor(&d.id, None, None, Some(LatticeAnchor::udc("003.000")))
+        .reanchor_at(&d.id, None, None, Some(LatticeAnchor::udc("003.000")), 1_700_000_002_000)
         .unwrap();
     let updated = estate.store.get_drawer(&d.id).unwrap().unwrap();
     assert_eq!(updated.udc_code, "003.000");

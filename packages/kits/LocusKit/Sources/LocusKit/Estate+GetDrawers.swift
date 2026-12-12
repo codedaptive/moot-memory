@@ -23,9 +23,9 @@ extension Estate {
 
     /// FRAME-AWARE by-id load. Loads `ids` by row, then applies the frame's
     /// bitmap/structured/content filter chain (via `BitmapEvaluator`, the exact
-    /// pipeline `recall(_:)` runs) so the returned `admissible` set is precisely
+    /// pipeline `recall(_:now:)` runs) so the returned `admissible` set is precisely
     /// the frame-filtered subset of `ids` — identical semantics to running a
-    /// `recall(frame)` scan and intersecting with `ids`, but as an O(candidates)
+    /// `recall(_:now:)` scan and intersecting with `ids`, but as an O(candidates)
     /// by-id load rather than an O(estate) scan.
     ///
     /// This is the capability GLK's RecallDirector needs to build its

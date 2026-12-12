@@ -9,7 +9,7 @@ use substrate_lib::row_state::{validate, BitmapFields};
 use substrate_types::row_state::{RowStateError, RowVerb};
 use substrate_types::RowState;
 
-use super::support::{ACCEPTED, CONTESTED_RAW, add_accepted, demotion_events, fixture};
+use super::support::{ACCEPTED, CONTESTED_RAW, MUTATE_NOW, add_accepted, demotion_events, fixture};
 
 fn table_fields(bitmaps: (i64, i64, i64)) -> BitmapFields {
     BitmapFields { adjective: bitmaps.0 as u64, operational: bitmaps.1 as u64, provenance: bitmaps.2 as u64 }
@@ -34,9 +34,9 @@ fn the_demotion_moves_the_state_along_the_tables_accepted_to_contested_edge_and_
 fn every_demotion_event_a_tightening_writes_is_a_move_the_lifecycle_table_admits() {
     for axis in ["sensitivity", "trust", "exportability"] {
         let f = fixture();
-        f.estate.mutate(&f.source.id, MutationKind::CorrectTrust(Trust::Canonical), None).unwrap();
+        f.estate.mutate_at(&f.source.id, MutationKind::CorrectTrust(Trust::Canonical), None, MUTATE_NOW).unwrap();
         if axis == "exportability" {
-            f.estate.mutate(&f.source.id, MutationKind::CorrectExportability(AdjectiveExportability::Public), None).unwrap();
+            f.estate.mutate_at(&f.source.id, MutationKind::CorrectExportability(AdjectiveExportability::Public), None, MUTATE_NOW).unwrap();
         }
         add_accepted(&f, ACCEPTED);
         let kind = match axis {
@@ -44,7 +44,7 @@ fn every_demotion_event_a_tightening_writes_is_a_move_the_lifecycle_table_admits
             "trust" => MutationKind::CorrectTrust(Trust::Derived),
             _ => MutationKind::CorrectExportability(AdjectiveExportability::Private),
         };
-        f.estate.mutate(&f.source.id, kind, None).unwrap();
+        f.estate.mutate_at(&f.source.id, kind, None, MUTATE_NOW).unwrap();
         let demotion = demotion_events(&f, ACCEPTED);
         assert_eq!(demotion.len(), 1, "{axis}");
         for event in demotion {

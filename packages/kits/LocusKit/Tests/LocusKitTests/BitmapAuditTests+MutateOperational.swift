@@ -12,9 +12,9 @@ extension BitmapAuditTests {
     @Test("mutateOperational updates operationalBitmap and round-trips on fetch")
     func mutateOperationalRoundTrip() async throws {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
 
-        try await store.addDrawer(sampleDrawer(id: "11111111-1111-4111-8111-111111111111"))
+        try await store.addDrawer(sampleDrawer(id: "11111111-1111-4111-8111-111111111111"), now: TestInstant.now)
         let newValue: Int64 = 0x102 // capture_channel=2 | content_kind=4, both legal
         try await store.mutateOperational(
             drawerId: "11111111-1111-4111-8111-111111111111",
@@ -35,10 +35,10 @@ extension BitmapAuditTests {
     @Test("mutateOperational writes exactly one bitmap_audit row with full fields")
     func mutateOperationalAuditRowFields() async throws {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
-
-        try await store.addDrawer(sampleDrawer(id: "11111111-1111-4111-8111-111111111111"))
         let when = t(1_700_000_200)
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: when)
+
+        try await store.addDrawer(sampleDrawer(id: "11111111-1111-4111-8111-111111111111"), now: when)
         try await store.mutateOperational(
             drawerId: "11111111-1111-4111-8111-111111111111",
             newOperational: 0x102,
@@ -58,15 +58,16 @@ extension BitmapAuditTests {
     @Test("mutateOperational on missing drawer throws drawerNotFound and writes no audit row")
     func mutateOperationalAtomicityOnMiss() async throws {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
 
-        try await store.addDrawer(sampleDrawer(id: "eeeeeeee-1111-4111-8111-111111111111", operationalBitmap: 0))
+        try await store.addDrawer(sampleDrawer(id: "eeeeeeee-1111-4111-8111-111111111111", operationalBitmap: 0), now: TestInstant.now)
 
         do {
             try await store.mutateOperational(
                 drawerId: "99999999-9999-4999-8999-999999999999",
                 newOperational: 0x102,
-                changedBy: "test"
+                changedBy: "test",
+                now: TestInstant.now
             )
             Issue.record("expected drawerNotFound for missing drawer")
         } catch let LocusKitError.drawerNotFound(id) {

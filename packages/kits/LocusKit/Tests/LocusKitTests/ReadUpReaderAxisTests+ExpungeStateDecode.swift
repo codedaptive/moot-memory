@@ -50,7 +50,7 @@ extension ReadUpReaderAxisTests {
     @Test("expunge state: every undeclared state raw 0...63 takes raw 32's outcome; raw 33 and the declared raws take their tabled outcomes")
     func expungeStateUndeclaredRawsTakeTheRaw32Outcome() async throws {
         let storage = TestStorage.sqlite(TestStorage.tempURL())
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: now)
         // The 64 targets have distinct lineages and are filed in one capture;
         // no case needs another case's rows.
         let targets = (Int64(0)...63).map { drawer("state target at raw \($0)") }

@@ -67,7 +67,7 @@ impl RecallTraceItem {
         Some(format!("{{{}}}", parts.join(",")))
     }
 
-    /// True when the two-source reward path has consumed this trace row.
+    /// True when this trace row has been marked used (bit 0 set).
     ///
     /// Backed by bit 0 of `operational_bitmap`; there is no stored bool
     /// field on this struct — all boolean state lives in bitmap fields.

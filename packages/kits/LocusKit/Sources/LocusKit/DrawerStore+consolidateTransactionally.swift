@@ -38,7 +38,7 @@ extension DrawerStore {
     ///
     /// PersistenceKit v1.0 constraint: no nested transactions.
     /// `gatedCaptureBody` returns a `@Sendable` closure that is executed
-    /// inside this method's one `sourceTransaction(isolation: .serializable)`,
+    /// inside this method's one `sourceTransaction(isolation: .serializable, now:)`,
     /// so the vague capture and the N side-effect writes land in ONE commit.
     public func consolidateTransactionally(
         vagueDrawer: Drawer,
@@ -102,7 +102,7 @@ extension DrawerStore {
         let vagueOperational = vagueDrawer.operationalBitmap
 
         // ── Atomic transaction: lineage check, then steps 2–4 ─────────────────
-        try await sourceTransaction(isolation: .serializable) { txn in
+        try await sourceTransaction(isolation: .serializable, now: now) { txn in
             try await Self.requireNoLivingDrawerInLineage(vagueDrawer.lineageID, rows: txn.rowStore)
 
             // The constituents' bitmaps and actors as this transaction sees

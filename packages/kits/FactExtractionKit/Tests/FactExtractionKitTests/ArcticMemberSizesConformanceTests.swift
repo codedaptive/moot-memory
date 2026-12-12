@@ -30,7 +30,7 @@ struct ArcticMemberSizesConformanceTests {
             guard let length = item.length else { continue }
             #expect(ArcticGraphForm.finderMember.entrypoint(length: length) == "main_l\(length)", "\(item.name)")
             #expect(ArcticGraphForm.standalone.entrypoint(length: length) == "main", "\(item.name)")
-            let inputs = try ArcticGraphForm.finderMember.inputs(tokens: item.tokens, padTokenID: item.pad_token_id, length: length)
+            let inputs = try ArcticIDForm.int16IDs.inputs(tokens: item.tokens, padTokenID: item.pad_token_id, length: length)
             let ids = try #require(inputs["input_ids"])
             let mask = try #require(inputs["attention_mask"])
             #expect(ids.shape == [1, length] && ids.scalarType == .int16, "\(item.name)")

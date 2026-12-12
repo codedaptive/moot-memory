@@ -11,7 +11,7 @@ use locus_kit::inbound_sync::InboundSyncStorage;
 use persistence_kit::*;
 
 use super::support::{
-    ACCEPTED, CONTESTED_RAW, add_accepted, bits, demotion_events, events, fixture, record,
+    ACCEPTED, CONTESTED_RAW, MUTATE_NOW, add_accepted, bits, demotion_events, events, fixture, record,
     regrade_events, row,
 };
 
@@ -19,7 +19,7 @@ use super::support::{
 fn a_peers_tightening_contests_accepted_copies_on_both_paths_and_a_mixed_change_takes_the_stricter_of_each_field() {
     for path in ["upsert_sync", "transaction"] {
         let f = fixture();
-        f.estate.mutate(&f.source.id, MutationKind::CorrectTrust(Trust::Canonical), None).unwrap();
+        f.estate.mutate_at(&f.source.id, MutationKind::CorrectTrust(Trust::Canonical), None, MUTATE_NOW).unwrap();
         let prior = add_accepted(&f, ACCEPTED);
         // The peer's row: sensitivity up (tightens), trust raw 3 -> 1 (relaxes).
         let mut drawer = record(&f.storage, "drawers", &f.source.id);
@@ -52,15 +52,15 @@ fn a_relaxation_withheld_from_an_accepted_fact_is_never_delivered_by_a_later_tig
     use locus_kit::fact_source_regrade::{backfill_accepted, is_public};
     for path in ["local", "peer", "backfill"] {
         let f = fixture();
-        f.estate.mutate(&f.source.id, MutationKind::CorrectTrust(Trust::Canonical), None).unwrap();
+        f.estate.mutate_at(&f.source.id, MutationKind::CorrectTrust(Trust::Canonical), None, MUTATE_NOW).unwrap();
         let prior = add_accepted(&f, ACCEPTED);
         // The source is made public (a relaxation: the accepted fact stays private) ...
-        f.estate.mutate(&f.source.id, MutationKind::CorrectExportability(AdjectiveExportability::Public), None).unwrap();
+        f.estate.mutate_at(&f.source.id, MutationKind::CorrectExportability(AdjectiveExportability::Public), None, MUTATE_NOW).unwrap();
         assert!(!is_public(bits(&row(&f.storage, "kg_facts", ACCEPTED), "adjectiveBitmap")));
         // ... then its trust falls one step (raw 3 -> 4: a tightening).
         let derived = |adjective: i64| (adjective & !(63 << 18)) | (Trust::Derived.raw_value() << 18);
         match path {
-            "local" => { f.estate.mutate(&f.source.id, MutationKind::CorrectTrust(Trust::Derived), None).unwrap(); }
+            "local" => { f.estate.mutate_at(&f.source.id, MutationKind::CorrectTrust(Trust::Derived), None, MUTATE_NOW).unwrap(); }
             "peer" => {
                 let mut drawer = record(&f.storage, "drawers", &f.source.id);
                 let adjective = derived(bits(&drawer, "adjectiveBitmap"));
@@ -86,8 +86,8 @@ fn a_relaxation_withheld_from_an_accepted_fact_is_never_delivered_by_a_later_tig
 #[test]
 fn a_peers_relaxation_leaves_accepted_copies_untouched() {
     let f = fixture();
-    f.estate.mutate(&f.source.id, MutationKind::CorrectTrust(Trust::Canonical), None).unwrap();
-    f.estate.mutate(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Elevated), None).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectTrust(Trust::Canonical), None, MUTATE_NOW).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Elevated), None, MUTATE_NOW).unwrap();
     add_accepted(&f, ACCEPTED);
     let before = row(&f.storage, "kg_facts", ACCEPTED);
     let mut drawer = record(&f.storage, "drawers", &f.source.id);

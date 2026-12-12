@@ -14,7 +14,7 @@ extension R122ReaderAgreementTests {
           arguments: [Int64(4), 15, 32])
     func publicationReadsUndeclaredAsInactive(_ raw: Int64) async throws {
         let storage = TestStorage.sqlite(TestStorage.tempURL())
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: filedAt)
         let recipes = FactExtractorModelStore(storage: storage)
         try await recipes.upsert(FactExtractorModelRow(
             recipeID: "recipe-l8", providerID: "test-provider", modelID: "test-model",
@@ -27,7 +27,7 @@ extension R122ReaderAgreementTests {
                             parentNodeId: TestStorage.tid("room-r122-l8"),
                             addedBy: "bilby", filedAt: filedAt,
                             embeddingModelID: "test-v1", udcCode: "001")
-        try await store.addDrawer(source)
+        try await store.addDrawer(source, now: filedAt)
         func claim(_ id: String) -> KGFact {
             KGFact(id: id, subject: "Jack", predicate: "birthday", object: "June 20th",
                    sourceDrawerID: sourceID, evidenceQuote: "Jack's birthday is June 20th",
@@ -80,7 +80,7 @@ extension R122ReaderAgreementTests {
           arguments: R122ReaderAgreementTests.liveRaws)
     func storedIdentityInheritanceFollowsTheLiveReading(_ raw: Int64) async throws {
         let storage = TestStorage.sqlite(TestStorage.tempURL())
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: filedAt)
         try await storage.open(schema: FactDerivationBindingStore.schemaDeclaration)
         let text = "Jack's birthday is June 20th."
         let sourceID = TestStorage.tid("r122-l8i-source")
@@ -88,7 +88,7 @@ extension R122ReaderAgreementTests {
                             parentNodeId: TestStorage.tid("room-r122-l8i"),
                             addedBy: "bilby", filedAt: filedAt,
                             embeddingModelID: "test-v1", udcCode: "001")
-        try await store.addDrawer(source)
+        try await store.addDrawer(source, now: filedAt)
         func claim(_ id: String, schemaVersion: String) -> KGFact {
             KGFact(id: id, subject: "Jack", predicate: "birthday", object: "June 20th",
                    sourceDrawerID: sourceID, evidenceQuote: "Jack's birthday is June 20th",

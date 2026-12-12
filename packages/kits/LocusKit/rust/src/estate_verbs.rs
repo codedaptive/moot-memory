@@ -11,10 +11,16 @@
 //!
 //! ## Deterministic clock rule
 //!
-//! `capture`, `recall`, and `withdraw` each take a `now: i64` parameter
-//! (epoch milliseconds). Those verbs take their clock as a parameter and never
-//! read the system clock, so they are deterministic and testable without
-//! mocking one. `mutate`, `reanchor` and `reanchor_anchor` read the system clock
+//! The verbs and the source writes take their clock as a `now: i64`
+//! parameter (epoch milliseconds) and never read the system clock, so each
+//! is deterministic and testable without mocking one: `capture`, `recall`,
+//! `withdraw`, `mutate_at`, `reanchor_at`, `reanchor_anchor_at`,
+//! `reanchor_anchor_if`, and the derived-column writes (`set_ssc_facts_at`,
+//! `set_span_indexed_at`, `set_facts_extracted`,
+//! `mark_fact_extraction_rejected_at`, `mark_fact_extraction_settled_at`,
+//! `insert_recall_traces_at`, and the `DrawerStore` methods they pass
+//! through to). None of them has a clockless form. This is the
+//! deterministic-engine rule (LOCUSKIT_SPEC I-6).
 //! Capture event timestamps report the supplied clock in epoch seconds,
 //! converted from epoch milliseconds at the telemetry boundary.
 //!
@@ -125,8 +131,10 @@ mod expunge_audit;
 mod dataset_handle;
 mod capture_dataset_handle;
 mod mutate_support;
-mod mutate;
-mod reanchor;
+mod mutate_at;
+mod reanchor_anchor_if;
+mod reanchor_at;
+mod reanchor_anchor_at;
 mod propose;
 mod associate;
 mod learn;

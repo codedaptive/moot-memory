@@ -26,7 +26,7 @@ extension KGFactStoreTests {
             embeddingModelID: "minilm-v6",
             operationalBitmap: 0
         )
-        try await store.addDrawer(drawer)
+        try await store.addDrawer(drawer, now: TestInstant.now)
 
         let tunnel = Tunnel(
             id: "tunnel-1",
@@ -60,11 +60,11 @@ extension KGFactStoreTests {
         let url = makeTempURL()
         let f = sampleFact(id: "f-persist", operationalBitmap: 0x3211)
         do {
-            let store1 = try await DrawerStore(storage: TestStorage.sqlite(url))
+            let store1 = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
             try await store1.addKGFact(f)
             _ = store1   // keep alive until end of scope
         }
-        let store2 = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store2 = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
         let loaded = try await store2.getKGFact(id: f.id)
         #expect(loaded == f)
     }

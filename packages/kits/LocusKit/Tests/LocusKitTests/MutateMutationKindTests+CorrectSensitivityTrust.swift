@@ -17,7 +17,7 @@ extension MutateMutationKindTests {
         let drawer = try await captureActive(in: estate, content: "sensitivity target")
         #expect(drawer.adjectiveSensitivity == .normal)
 
-        try await estate.mutate(rowID: drawer.id, kind: .correctSensitivity(.elevated))
+        try await estate.mutate(rowID: drawer.id, kind: .correctSensitivity(.elevated), now: TestInstant.now)
 
         let after = try await peek(estate, id: drawer.id)
         #expect(after.adjectiveSensitivity == .elevated,
@@ -30,8 +30,8 @@ extension MutateMutationKindTests {
         let estate = try await makeEstate()
         let drawer = try await captureActive(in: estate)
 
-        try await estate.mutate(rowID: drawer.id, kind: .correctSensitivity(.restricted))
-        try await estate.mutate(rowID: drawer.id, kind: .correctTrust(.imported))
+        try await estate.mutate(rowID: drawer.id, kind: .correctSensitivity(.restricted), now: TestInstant.now)
+        try await estate.mutate(rowID: drawer.id, kind: .correctTrust(.imported), now: TestInstant.now)
 
         let after = try await peek(estate, id: drawer.id)
         // Each axis settable independently — other axes must be unchanged.
@@ -48,7 +48,7 @@ extension MutateMutationKindTests {
         let drawer = try await captureActive(in: estate, content: "trust target")
         #expect(drawer.trust == .verbatim)
 
-        try await estate.mutate(rowID: drawer.id, kind: .correctTrust(.derived))
+        try await estate.mutate(rowID: drawer.id, kind: .correctTrust(.derived), now: TestInstant.now)
 
         let after = try await peek(estate, id: drawer.id)
         #expect(after.trust == .derived,

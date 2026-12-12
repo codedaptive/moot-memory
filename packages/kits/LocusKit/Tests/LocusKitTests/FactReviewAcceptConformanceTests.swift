@@ -24,7 +24,7 @@ struct FactReviewAcceptConformanceTests {
         #expect(vector.format == "fact-review-accept-v1")
         #expect(vector.accept.count == 4)
         let store = try await DrawerStore(storage: InMemoryStorage(configuration:
-            EstateConfiguration(estateID: UUID(), backend: .inMemory)))
+            EstateConfiguration(estateID: UUID(), backend: .inMemory)), now: TestInstant.now)
         for (index, item) in vector.accept.enumerated() {
             let id = "review-\(index)"
             try await store.addKGFact(KGFact(id: id, subject: "s", predicate: "p", object: "o",

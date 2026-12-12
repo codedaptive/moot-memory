@@ -71,7 +71,7 @@ struct HCACacheCoherenceTests {
             )
         }
 
-        // THETA rebuild: builds the HNSW graph in memory and persists it to
+        // Rebuild: builds the HNSW graph in memory and persists it to
         // the hnsw_graph table. After this call hnswIndices[modelID] is resident.
         try await store.rebuildHNSWIndex(for: Self.modelID)
 

@@ -14,7 +14,7 @@ extension R122ReaderAgreementTests {
           arguments: R122ReaderAgreementTests.liveRaws)
     func activationClearsTheFactBitOnlyWhenLive(_ raw: Int64) async throws {
         let storage = TestStorage.sqlite(TestStorage.tempURL())
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: filedAt)
         let registry = EncoderModelStore(storage: storage)
         try await registry.upsert(encoderRow("r122-encoder-a"))
         try await registry.upsert(encoderRow("r122-encoder-b"))

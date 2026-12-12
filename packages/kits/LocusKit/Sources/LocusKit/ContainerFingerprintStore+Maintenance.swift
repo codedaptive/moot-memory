@@ -25,7 +25,7 @@ extension ContainerFingerprintStore {
     /// edits) must call `andInOperational` directly; see that method.
     public func orIn(wing: String, room: String,
                      adjective: Int64, operational: Int64, provenance: Int64,
-                     now: Date = Date()) async throws {
+                     now: Date) async throws {
         // operationalAnd: pass the actual operational bitmap so the AND fold
         // is meaningful. For a capture (bit 19 clear) this lowers the AND;
         // for a distillation (bit 19 set) the AND is unchanged; only
@@ -55,7 +55,7 @@ extension ContainerFingerprintStore {
     /// causes the sweep to miss work.
     public func andInOperational(wing: String, room: String,
                                  operational: Int64,
-                                 now: Date = Date()) async throws {
+                                 now: Date) async throws {
         try await andIntoOperational(wing: wing, room: room, operational: operational, now: now)
         try await andIntoOperational(wing: wing, room: Self.wingRollupRoom,
                                      operational: operational, now: now)

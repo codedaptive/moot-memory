@@ -24,7 +24,8 @@
 //     identical content yields an identical graph across independent builds
 //     even though item UUIDs differ per provisioning. Incremental single-row
 //     inserts keep ARRIVAL order: only bulk rebuilds guarantee cross-run
-//     identity; the next THETA rebuild converges an incrementally-grown graph.
+//     identity; the next bulk rebuild (a retrain's post-publish rebuild, a shadow
+//     swap) or BETA compact() converges an incrementally-grown graph.
 //   - PARALLEL bulk build: every bulk rebuild goes through buildBulk, which
 //     links rows in fixed batches with the neighbour searches on worker
 //     threads and every graph write in a fixed sequential order. The graph is
@@ -45,8 +46,9 @@
 //   float queries through HNSWIndex; below it, FloatBruteForceIndex is used.
 //
 // Cadence duties:
-//   ALPHA  (30 s)  — extreme vocabulary drift clears the index; rebuild is lazy.
-//   THETA  (24 h)  — basis retrain → re-embed → graph rebuild, ONE operation.
+//   ALPHA  (30 s)  — extreme vocabulary drift starts a corpus reindex; no graph duty.
+//   THETA  (24 h)  — basis retrain → re-embed → publish; no graph duty. CorpusKit's
+//                    post-publish loop then calls rebuildHNSWIndex per trained model.
 //   BETA   (7 d)   — tombstone sweep + compact (wear, not staleness).
 //   OMEGA  (14 d)  — retires dreamed tunnels, not graph nodes.
 //

@@ -8,7 +8,7 @@ import Testing
 struct ModelRegistryActiveBitTests {
     @Test func encoderUpsertPreservesBitmap() async throws {
         let storage = TestStorage.sqlite(TestStorage.tempURL())
-        _ = try await DrawerStore(storage: storage)
+        _ = try await DrawerStore(storage: storage, now: TestInstant.now)
         let store = EncoderModelStore(storage: storage)
         try await store.upsert(ModelRegistryRows.encoder("a", 2))
         try await store.upsert(ModelRegistryRows.encoder("b", 3))
@@ -21,7 +21,7 @@ struct ModelRegistryActiveBitTests {
 
     @Test func encoderRawLegacyValuesDecode() async throws {
         let storage = TestStorage.sqlite(TestStorage.tempURL())
-        _ = try await DrawerStore(storage: storage)
+        _ = try await DrawerStore(storage: storage, now: TestInstant.now)
         let store = EncoderModelStore(storage: storage)
         try await store.upsert(ModelRegistryRows.encoder("a", 0))
         try await store.upsert(ModelRegistryRows.encoder("b", 0))
@@ -35,7 +35,7 @@ struct ModelRegistryActiveBitTests {
 
     @Test func encoderRawExtendedValuesDecode() async throws {
         let storage = TestStorage.sqlite(TestStorage.tempURL())
-        _ = try await DrawerStore(storage: storage)
+        _ = try await DrawerStore(storage: storage, now: TestInstant.now)
         let store = EncoderModelStore(storage: storage)
         try await store.upsert(ModelRegistryRows.encoder("a", 0))
         try await store.upsert(ModelRegistryRows.encoder("b", 0))
@@ -51,7 +51,7 @@ struct ModelRegistryActiveBitTests {
 
     @Test func recipeUpsertPreservesBitmap() async throws {
         let storage = TestStorage.sqlite(TestStorage.tempURL())
-        _ = try await DrawerStore(storage: storage)
+        _ = try await DrawerStore(storage: storage, now: TestInstant.now)
         let store = FactExtractorModelStore(storage: storage)
         try await store.upsert(ModelRegistryRows.recipe("a", 2))
         try await store.upsert(ModelRegistryRows.recipe("b", 3))
@@ -64,7 +64,7 @@ struct ModelRegistryActiveBitTests {
 
     @Test func recipeRawLegacyValuesDecode() async throws {
         let storage = TestStorage.sqlite(TestStorage.tempURL())
-        _ = try await DrawerStore(storage: storage)
+        _ = try await DrawerStore(storage: storage, now: TestInstant.now)
         let store = FactExtractorModelStore(storage: storage)
         try await store.upsert(ModelRegistryRows.recipe("a", 0))
         try await store.upsert(ModelRegistryRows.recipe("b", 0))
@@ -78,7 +78,7 @@ struct ModelRegistryActiveBitTests {
 
     @Test func recipeRawExtendedValuesDecode() async throws {
         let storage = TestStorage.sqlite(TestStorage.tempURL())
-        _ = try await DrawerStore(storage: storage)
+        _ = try await DrawerStore(storage: storage, now: TestInstant.now)
         let store = FactExtractorModelStore(storage: storage)
         try await store.upsert(ModelRegistryRows.recipe("a", 0))
         try await store.upsert(ModelRegistryRows.recipe("b", 0))
@@ -94,7 +94,7 @@ struct ModelRegistryActiveBitTests {
 
     @Test func activeRecipeUpsertDemotesOnlyActiveBit() async throws {
         let storage = TestStorage.sqlite(TestStorage.tempURL())
-        _ = try await DrawerStore(storage: storage)
+        _ = try await DrawerStore(storage: storage, now: TestInstant.now)
         let store = FactExtractorModelStore(storage: storage)
         try await store.upsert(ModelRegistryRows.recipe("a", 3))
         try await store.upsert(ModelRegistryRows.recipe("b", 1))
@@ -105,14 +105,14 @@ struct ModelRegistryActiveBitTests {
 
     @Test func unchangedActiveRecipeDoesNotInvalidateDebt() async throws {
         let storage = TestStorage.sqlite(TestStorage.tempURL())
-        let drawers = try await DrawerStore(storage: storage)
+        let drawers = try await DrawerStore(storage: storage, now: TestInstant.now)
         let store = FactExtractorModelStore(storage: storage)
         try await store.upsert(ModelRegistryRows.recipe("a", 3))
         let id = UUID().uuidString
         try await drawers.addDrawer(Drawer(id: id, content: "content", parentNodeId: UUID().uuidString,
             addedBy: "test", filedAt: Date(timeIntervalSince1970: 1_700_000_000),
-            embeddingModelID: "test", udcCode: "001"))
-        _ = try await drawers.setFactsExtracted(drawerId: id)
+            embeddingModelID: "test", udcCode: "001"), now: TestInstant.now)
+        _ = try await drawers.setFactsExtracted(drawerId: id, now: TestInstant.now)
         #expect(try await drawers.countFactExtractionDebt() == 0)
         try await store.upsert(ModelRegistryRows.recipe("a", 1))
         #expect(try await drawers.countFactExtractionDebt() == 0)

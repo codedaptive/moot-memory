@@ -19,7 +19,7 @@ extension InboundErasedDrawerGuardTests {
             let f = try await fixture()
             _ = try await fileAndExpunge(f)
             let other = "E8E8E8E8-E8E8-4E8E-8E8E-E8E8E8E8E8E8"
-            try await f.store.addDrawer(drawer(other))
+            try await f.store.addDrawer(drawer(other), now: TestInstant.now)
             var sent = try #require(try await f.raw.rowStore.query(
                 table: "drawers", where: .idEq(Column(table: "drawers", name: "id"), other),
                 orderBy: [], limit: 1, offset: nil).first).values.filter { !$0.key.hasPrefix("g_") }

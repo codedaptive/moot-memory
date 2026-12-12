@@ -47,7 +47,7 @@ struct InboundErasedDrawerGuardTests {
         let raw: any Storage = inMemory
             ? InMemoryStorage(configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
             : TestStorage.sqlite(url)
-        return Fixture(url: url, raw: raw, store: try await DrawerStore(storage: raw),
+        return Fixture(url: url, raw: raw, store: try await DrawerStore(storage: raw, now: TestInstant.now),
                        seam: InboundSyncStorage(wrapping: raw),
                        ceiling: SensitivityFilteredStorage(wrapping: raw))
     }
@@ -85,7 +85,7 @@ struct InboundErasedDrawerGuardTests {
     /// erase it through the real expunge path (row scrubbed in place,
     /// `tombstonedAt` stamped, ledger written).
     func fileAndExpunge(_ f: Fixture) async throws -> [String: TypedValue] {
-        try await f.store.addDrawer(drawer())
+        try await f.store.addDrawer(drawer(), now: TestInstant.now)
         let preErase = try #require(try await storedRows(f).first)
         _ = try await f.store.expungeGated(drawerId: Self.id, changedBy: "test", now: t(1_700_000_300))
         return preErase

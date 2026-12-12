@@ -10,7 +10,7 @@ use locus_kit::kg_fact::KGFact;
 use persistence_kit::*;
 
 use super::support::{
-    ACCEPTED, ACCESS, CONTESTED_RAW, REGRADED, SECRET, add_accepted, bits, file, fixture,
+    ACCEPTED, ACCESS, CONTESTED_RAW, MUTATE_NOW, REGRADED, SECRET, add_accepted, bits, file, fixture,
     regrade_source, row, with,
 };
 
@@ -19,7 +19,7 @@ fn a_demoted_fact_never_ends_looser_than_its_accepted_access() {
     use locus_kit::fact_source_regrade::{is_public, sensitivity_rank};
     for path in ["local", "peer"] {
         let f = fixture();
-        f.estate.mutate(&f.source.id, MutationKind::CorrectTrust(Trust::Canonical), None).unwrap();
+        f.estate.mutate_at(&f.source.id, MutationKind::CorrectTrust(Trust::Canonical), None, MUTATE_NOW).unwrap();
         let accepted = add_accepted(&f, ACCEPTED);
         let source = bits(&row(&f.storage, "drawers", &f.source.id), "adjectiveBitmap");
         let never_looser = |step: &str| {
@@ -54,7 +54,7 @@ fn a_regrade_counts_the_facts_whose_floor_stopped_a_relaxation_the_count_it_logs
     let f = fixture();
     let source = bits(&row(&f.storage, "drawers", &f.source.id), "adjectiveBitmap");
     file(&f, SECRET, with(source & !63, Some(48), None, None), 0);
-    f.estate.mutate(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Restricted), None).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Restricted), None, MUTATE_NOW).unwrap();
     let tightened = bits(&row(&f.storage, "drawers", &f.source.id), "adjectiveBitmap");
     // The relaxation back to normal, applied as the drawer write applies it.
     let mut outcome = Outcome::default();

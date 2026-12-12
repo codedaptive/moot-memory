@@ -17,7 +17,7 @@ extension MutateMutationKindTests {
         let drawer = try await captureActive(in: estate)
         #expect(drawer.state == .active)
 
-        try await estate.mutate(rowID: drawer.id, kind: .contest)
+        try await estate.mutate(rowID: drawer.id, kind: .contest, now: TestInstant.now)
 
         let after = try await peek(estate, id: drawer.id)
         #expect(after.state == .contested, "state should be .contested after .contest")
@@ -30,11 +30,11 @@ extension MutateMutationKindTests {
         let estate = try await makeEstate()
         let drawer = try await captureActive(in: estate)
         // Contest first so resolve has a valid source state.
-        try await estate.mutate(rowID: drawer.id, kind: .contest)
+        try await estate.mutate(rowID: drawer.id, kind: .contest, now: TestInstant.now)
         let contested = try await peek(estate, id: drawer.id)
         #expect(contested.state == .contested)
 
-        try await estate.mutate(rowID: drawer.id, kind: .resolve)
+        try await estate.mutate(rowID: drawer.id, kind: .resolve, now: TestInstant.now)
 
         let after = try await peek(estate, id: drawer.id)
         #expect(after.state == .active, "resolve should return a contested row to .active")
@@ -46,7 +46,7 @@ extension MutateMutationKindTests {
         let drawer = try await captureActive(in: estate)
         // Row is active — resolve is not valid from active state.
         let thrown = await #expect(throws: LocusKitError.self) {
-            try await estate.mutate(rowID: drawer.id, kind: .resolve)
+            try await estate.mutate(rowID: drawer.id, kind: .resolve, now: TestInstant.now)
         }
         if case .invalidContent(let msg)? = thrown {
             #expect(msg.contains("resolve"), "error should mention 'resolve'")
@@ -63,7 +63,7 @@ extension MutateMutationKindTests {
         let estate = try await makeEstate()
         let drawer = try await captureActive(in: estate)
 
-        try await estate.mutate(rowID: drawer.id, kind: .supersede)
+        try await estate.mutate(rowID: drawer.id, kind: .supersede, now: TestInstant.now)
 
         let after = try await peek(estate, id: drawer.id)
         #expect(after.state == .superseded, "state should be .superseded after .supersede")
@@ -73,12 +73,12 @@ extension MutateMutationKindTests {
     func mutate_supersede_from_contested_becomes_superseded_with_one_audit_row() async throws {
         let estate = try await makeEstate()
         let drawer = try await captureActive(in: estate)
-        try await estate.mutate(rowID: drawer.id, kind: .contest)
+        try await estate.mutate(rowID: drawer.id, kind: .contest, now: TestInstant.now)
         let contested = try await peek(estate, id: drawer.id)
         #expect(contested.state == .contested)
         let before = try await estate._auditEventCount(rowID: drawer.id)
 
-        try await estate.mutate(rowID: drawer.id, kind: .supersede)
+        try await estate.mutate(rowID: drawer.id, kind: .supersede, now: TestInstant.now)
 
         let after = try await peek(estate, id: drawer.id)
         #expect(after.state == .superseded, "state should be .superseded after .supersede from .contested")
@@ -94,11 +94,11 @@ extension MutateMutationKindTests {
         let drawer = try await captureActive(in: estate)
 
         // Lift trust to .canonical so the S-1 guard and gate both pass.
-        try await estate.mutate(rowID: drawer.id, kind: .correctTrust(.canonical))
+        try await estate.mutate(rowID: drawer.id, kind: .correctTrust(.canonical), now: TestInstant.now)
         let withTrust = try await peek(estate, id: drawer.id)
         #expect(withTrust.trust == .canonical)
 
-        try await estate.mutate(rowID: drawer.id, kind: .accept)
+        try await estate.mutate(rowID: drawer.id, kind: .accept, now: TestInstant.now)
 
         let after = try await peek(estate, id: drawer.id)
         #expect(after.state == .accepted, "state should be .accepted after .accept with canonical trust")
@@ -114,13 +114,13 @@ extension MutateMutationKindTests {
         let expected: State
         switch verb {
         case "contest":
-            try await estate.mutate(rowID: drawer.id, kind: .contest)
+            try await estate.mutate(rowID: drawer.id, kind: .contest, now: TestInstant.now)
             expected = .contested
         case "supersede":
-            try await estate.mutate(rowID: drawer.id, kind: .supersede)
+            try await estate.mutate(rowID: drawer.id, kind: .supersede, now: TestInstant.now)
             expected = .superseded
         default:
-            try await estate.withdraw(rowID: drawer.id, reason: "test")
+            try await estate.withdraw(rowID: drawer.id, reason: "test", now: TestInstant.now)
             expected = .withdrawn
         }
         let after = try await peek(estate, id: drawer.id)
@@ -134,7 +134,7 @@ extension MutateMutationKindTests {
         let estate = try await makeEstate()
         let drawer = try await captureAccepted(in: estate)
         await #expect(throws: LocusKitError.self) {
-            try await estate.mutate(rowID: drawer.id, kind: .reject)
+            try await estate.mutate(rowID: drawer.id, kind: .reject, now: TestInstant.now)
         }
         #expect(try await peek(estate, id: drawer.id).state == .accepted)
     }
@@ -147,7 +147,7 @@ extension MutateMutationKindTests {
         #expect(drawer.trust == .verbatim)
 
         let thrown = await #expect(throws: LocusKitError.self) {
-            try await estate.mutate(rowID: drawer.id, kind: .accept)
+            try await estate.mutate(rowID: drawer.id, kind: .accept, now: TestInstant.now)
         }
         if case .invalidContent(let msg)? = thrown {
             #expect(msg.contains("S-1") || msg.contains("canonical"), "error should mention S-1 or canonical trust")
@@ -165,7 +165,7 @@ extension MutateMutationKindTests {
         // reject is only legal from pending per cookbook §9.2.
         // An active row raises a gate discipline violation.
         await #expect(throws: LocusKitError.self) {
-            try await estate.mutate(rowID: drawer.id, kind: .reject)
+            try await estate.mutate(rowID: drawer.id, kind: .reject, now: TestInstant.now)
         }
     }
 }

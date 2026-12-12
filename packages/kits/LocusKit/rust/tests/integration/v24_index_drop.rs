@@ -2,18 +2,15 @@
 //! backends and native catalogs. Twins SchemaV24IndexDropIntegrationTests.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::process::Command;
 use locus_kit::schema;
 use persistence_kit::pg_test_support::TestDatabase;
 use persistence_kit::predicate::OrderClause;
 use persistence_kit::schema::SchemaDeclaration;
-use persistence_kit::sqlite::SqliteStorage;
-use persistence_kit::storage::{BackendConfiguration, EstateConfiguration};
 use persistence_kit::types::{Column, ColumnType, TypedValue};
-use persistence_kit::{sqlite_open_v2, PostgresStorage, Storage};
+use persistence_kit::{sqlite_open_v2, Storage};
 use rusqlite::OpenFlags;
+use crate::live_storage_fixture::{pg_strings, postgres, sqlite};
 use crate::scratch::ScratchDir;
-use uuid::Uuid;
 
 type Rows = BTreeMap<String, Vec<BTreeMap<String, TypedValue>>>;
 const NOW: i64 = 1_700_000_000_000;
@@ -32,8 +29,9 @@ const LEGACY: [(&str, &str, &str); 3] = [
 ];
 const PG_CATALOG: &str = "SELECT indexname::text FROM pg_indexes WHERE schemaname = 'moot' ORDER BY indexname";
 
-// v24 changes only indices, so these are the historical v23 tables. Stamping
-// uses no ladder, before the real current declaration performs the upgrade.
+// This index-drop fixture stamps 23 over the current table layout; the
+// historical indices are built separately (`legacy_ddl`). Stamping uses no
+// ladder, before the real current declaration performs the upgrade.
 fn schema_23() -> SchemaDeclaration {
     let mut declaration = schema::schema();
     declaration.version = 23;
@@ -45,19 +43,6 @@ fn legacy_ddl(prefix: &str) -> Vec<String> {
     LEGACY.iter().map(|(name, table, suffix)| {
         format!("CREATE INDEX \"{name}\" ON {prefix}\"{table}\" {suffix}")
     }).collect()
-}
-
-fn sqlite(path: &str) -> SqliteStorage {
-    SqliteStorage::new(EstateConfiguration::new(Uuid::new_v4(), BackendConfiguration::Sqlite {
-        path: path.into(), busy_timeout_secs: 5.0,
-    })).expect("SQLite fixture storage")
-}
-
-fn postgres(url: &str) -> PostgresStorage {
-    PostgresStorage::new(EstateConfiguration::new(Uuid::new_v4(), BackendConfiguration::Postgresql {
-        connection_string: url.into(), pool_size: 2,
-        connection_timeout_secs: 5.0, idle_timeout_secs: 30.0,
-    })).expect("PostgreSQL fixture storage")
 }
 
 fn seed(storage: &dyn Storage) {
@@ -138,18 +123,6 @@ fn sqlite_catalog(path: &str) -> BTreeSet<String> {
     names
 }
 
-// psql is the existing make pg-up fixture's client, not a new driver package.
-// --dbname accepts a connection URI; PGDATABASE would treat it as a literal
-// database name. -X ignores user rc files; SQL errors cannot become empty catalogs.
-fn pg_strings(url: &str, sql: &str) -> Vec<String> {
-    let output = Command::new("psql")
-        .args(["--dbname", url, "-X", "-q", "-A", "-t", "-v", "ON_ERROR_STOP=1", "-c", sql])
-        .output().expect("psql from the PostgreSQL fixture must be available");
-    assert!(output.status.success(), "psql catalog/fixture SQL failed: {}", String::from_utf8_lossy(&output.stderr));
-    String::from_utf8(output.stdout).expect("UTF-8 catalog output")
-        .lines().map(str::to_owned).collect()
-}
-
 fn require_before(names: &BTreeSet<String>) {
     for name in OLD.into_iter().chain(KEPT) { assert!(names.contains(name), "missing pre-state index {name}"); }
 }
@@ -164,7 +137,7 @@ fn require_after(names: &BTreeSet<String>, before: Option<&BTreeSet<String>>) {
 }
 
 #[test]
-fn sqlite_23_reopens_24_dropping_only_legacy_indices_and_preserving_rows() {
+fn sqlite_23_reopens_25_dropping_only_legacy_indices_and_preserving_rows() {
     let scratch = ScratchDir::new("v24-index-drop");
     let path = scratch.file("estate.sqlite");
     let before_rows = {
@@ -184,8 +157,8 @@ fn sqlite_23_reopens_24_dropping_only_legacy_indices_and_preserving_rows() {
     let before_names = sqlite_catalog(&path);
     require_before(&before_names);
     let storage = sqlite(&path);
-    storage.open(&schema::schema()).expect("real v23 to v24 SQLite open");
-    assert_eq!(storage.current_schema_version_for("LocusKit").unwrap(), 24);
+    storage.open(&schema::schema()).expect("real v23 to v25 SQLite open");
+    assert_eq!(storage.current_schema_version_for("LocusKit").unwrap(), 25);
     let after_rows = snapshot(&storage);
     require_populated(&after_rows);
     assert_eq!(after_rows, before_rows);
@@ -195,7 +168,10 @@ fn sqlite_23_reopens_24_dropping_only_legacy_indices_and_preserving_rows() {
 
 #[test]
 fn live_postgresql_23_drops_only_legacy_indices_and_preserves_rows() {
-    let Some(database) = TestDatabase::from_env("live_postgresql_23_drops_only_legacy_indices_and_preserves_rows") else { return; };
+    let Some(database) = TestDatabase::from_env("live_postgresql_23_drops_only_legacy_indices_and_preserves_rows") else {
+        eprintln!("SKIPPED live_postgresql_23_drops_only_legacy_indices_and_preserves_rows: no PostgreSQL URL");
+        return;
+    };
     let before_rows = {
         let storage = postgres(&database);
         storage.open(&schema_23()).unwrap();
@@ -210,8 +186,8 @@ fn live_postgresql_23_drops_only_legacy_indices_and_preserves_rows() {
     let before_names = pg_strings(&database, PG_CATALOG).into_iter().collect();
     require_before(&before_names);
     let storage = postgres(&database);
-    storage.open(&schema::schema()).expect("real v23 to v24 PostgreSQL open");
-    assert_eq!(storage.current_schema_version_for("LocusKit").unwrap(), 24);
+    storage.open(&schema::schema()).expect("real v23 to v25 PostgreSQL open");
+    assert_eq!(storage.current_schema_version_for("LocusKit").unwrap(), 25);
     let after_rows = snapshot(&storage);
     require_populated(&after_rows);
     assert_eq!(after_rows, before_rows);
@@ -221,14 +197,17 @@ fn live_postgresql_23_drops_only_legacy_indices_and_preserves_rows() {
 }
 
 #[test]
-fn live_postgresql_fresh_estate_replays_ladder_24_with_absent_legacy_indices() {
-    let Some(database) = TestDatabase::from_env("live_postgresql_fresh_estate_replays_ladder_24_with_absent_legacy_indices") else { return; };
+fn live_postgresql_fresh_estate_replays_ladder_25_with_absent_legacy_indices() {
+    let Some(database) = TestDatabase::from_env("live_postgresql_fresh_estate_replays_ladder_25_with_absent_legacy_indices") else {
+        eprintln!("SKIPPED live_postgresql_fresh_estate_replays_ladder_25_with_absent_legacy_indices: no PostgreSQL URL");
+        return;
+    };
     assert!(pg_strings(&database, PG_CATALOG).is_empty());
     let storage = postgres(&database);
-    // Fresh open applies all six real hops. The three IF EXISTS drops must
+    // Fresh open applies all seven real hops. The three IF EXISTS drops must
     // succeed even though the historical indices have never existed here.
-    storage.open(&schema::schema()).expect("fresh PostgreSQL six-hop ladder");
-    assert_eq!(storage.current_schema_version_for("LocusKit").unwrap(), 24);
+    storage.open(&schema::schema()).expect("fresh PostgreSQL seven-hop ladder");
+    assert_eq!(storage.current_schema_version_for("LocusKit").unwrap(), 25);
     let names = pg_strings(&database, PG_CATALOG).into_iter().collect();
     require_after(&names, None);
     seed(&storage);

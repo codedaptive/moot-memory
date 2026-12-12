@@ -17,12 +17,13 @@ extension EstateIdentityKeyStoreTests {
         let keyStore = InMemoryEstateIdentityKeyStore()
 
         // First open: generates the keypair.
-        _ = try await Estate.create(storage: storage, owner: testOwner)
+        _ = try await Estate.create(storage: storage, owner: testOwner, now: TestInstant.now)
         let first = try await Estate.open(
             storage: storage,
             owner: testOwner,
             identityKeyStore: keyStore,
-            federate: true
+            federate: true,
+            now: TestInstant.now
         )
         let pubKeyFirst = try await first.manifest.ed25519PublicKey
         let rawFirst = try await first.signingKey().rawRepresentation
@@ -33,7 +34,8 @@ extension EstateIdentityKeyStoreTests {
             storage: storage,
             owner: testOwner,
             identityKeyStore: keyStore,
-            federate: true
+            federate: true,
+            now: TestInstant.now
         )
         defer { Task { try? await second.close() } }
 
@@ -58,12 +60,13 @@ extension EstateIdentityKeyStoreTests {
         let firstKeyStore = InMemoryEstateIdentityKeyStore()
 
         // First open: generates the keypair, stores in firstKeyStore.
-        _ = try await Estate.create(storage: storage, owner: testOwner)
+        _ = try await Estate.create(storage: storage, owner: testOwner, now: TestInstant.now)
         let first = try await Estate.open(
             storage: storage,
             owner: testOwner,
             identityKeyStore: firstKeyStore,
-            federate: true
+            federate: true,
+            now: TestInstant.now
         )
         try await first.close()
 
@@ -74,7 +77,8 @@ extension EstateIdentityKeyStoreTests {
             storage: storage,
             owner: testOwner,
             identityKeyStore: emptyStore,
-            federate: true
+            federate: true,
+            now: TestInstant.now
         )
         defer { Task { try? await second.close() } }
 

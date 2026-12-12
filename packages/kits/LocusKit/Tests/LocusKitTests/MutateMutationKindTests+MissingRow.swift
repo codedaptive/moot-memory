@@ -15,7 +15,7 @@ extension MutateMutationKindTests {
     func contest_missingRow_throwsNotFound() async throws {
         let estate = try await makeEstate()
         let thrown = await #expect(throws: LocusKitError.self) {
-            try await estate.mutate(rowID: "no-such-id", kind: .contest)
+            try await estate.mutate(rowID: "no-such-id", kind: .contest, now: TestInstant.now)
         }
         if case .drawerNotFound? = thrown {
             // Correct error type.
@@ -34,7 +34,7 @@ extension MutateMutationKindTests {
     func confirm_missingRow_throwsNotFound() async throws {
         let estate = try await makeEstate()
         let thrown = await #expect(throws: LocusKitError.self) {
-            try await estate.mutate(rowID: "no-such-id", kind: .confirm)
+            try await estate.mutate(rowID: "no-such-id", kind: .confirm, now: TestInstant.now)
         }
         if case .drawerNotFound? = thrown {
             // Correct: confirm is drawer-bound; a non-drawer id cannot be confirmed.

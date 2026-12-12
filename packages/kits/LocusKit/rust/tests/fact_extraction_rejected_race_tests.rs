@@ -129,7 +129,7 @@ fn concurrent_activation_never_corrupts_the_settle_bits() {
         let settle_handle = thread::spawn(move || {
             settle_barrier.wait();
             settle_store
-                .mark_fact_extraction_rejected(DRAWER_ID, CONTENT, &settle_recipe)
+                .mark_fact_extraction_rejected(DRAWER_ID, CONTENT, &settle_recipe, NOW)
         });
 
         let activate_registry = FactExtractorModelStore::new(store.storage().expect("storage"));

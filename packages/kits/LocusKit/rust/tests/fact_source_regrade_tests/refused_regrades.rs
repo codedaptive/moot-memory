@@ -11,7 +11,7 @@ use locus_kit::frames::{CaptureFrame, MutationKind};
 use locus_kit::inbound_sync::InboundSyncStorage;
 use persistence_kit::*;
 
-use super::support::{NOW, OPEN, REGRADED, bits, file, fixture, record, regrade_events, row};
+use super::support::{MUTATE_NOW, NOW, OPEN, REGRADED, bits, file, fixture, record, regrade_events, row};
 
 #[test]
 fn a_correction_naming_the_held_value_on_a_withdrawn_drawer_is_refused() {
@@ -20,8 +20,8 @@ fn a_correction_naming_the_held_value_on_a_withdrawn_drawer_is_refused() {
         LatticeAnchor::udc("004"), "test-agent", "test-v1"), NOW).unwrap().id;
     f.estate.withdraw(&id, None, NOW).unwrap();
     // A captured drawer holds normal sensitivity and verbatim trust.
-    assert!(f.estate.mutate(&id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Normal), None).is_err());
-    assert!(f.estate.mutate(&id, MutationKind::CorrectTrust(Trust::Verbatim), None).is_err());
+    assert!(f.estate.mutate_at(&id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Normal), None, MUTATE_NOW).is_err());
+    assert!(f.estate.mutate_at(&id, MutationKind::CorrectTrust(Trust::Verbatim), None, MUTATE_NOW).is_err());
 }
 
 #[test]
@@ -30,7 +30,7 @@ fn a_refused_peer_regrade_leaves_nothing_written_on_both_paths() {
         let f = fixture();
         // The source made public: its facts follow it (no field floored), so a
         // secret and public source would file them secret and public.
-        f.estate.mutate(&f.source.id, MutationKind::CorrectExportability(AdjectiveExportability::Public), None).unwrap();
+        f.estate.mutate_at(&f.source.id, MutationKind::CorrectExportability(AdjectiveExportability::Public), None, MUTATE_NOW).unwrap();
         file(&f, OPEN, bits(&row(&f.storage, "drawers", &f.source.id), "adjectiveBitmap") & !63, 0);
         let before: BTreeMap<&str, _> = REGRADED.iter().chain([OPEN].iter())
             .map(|id| (*id, (row(&f.storage, "kg_facts", id), regrade_events(&f, id).len()))).collect();

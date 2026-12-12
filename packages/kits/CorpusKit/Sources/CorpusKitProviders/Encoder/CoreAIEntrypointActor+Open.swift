@@ -11,10 +11,10 @@ import CoreAI
 extension CoreAIEntrypointActor where Model == AIModel, Function == InferenceFunction {
 
     /// One load attempt: the model on `unit` (its Core AI options), the
-    /// shape ladder read from its function names, and the smallest shape's
-    /// entrypoint validated.
-    static func open(_ assetURL: URL, unit: ComputePlacement.Unit, inputNames: [String], outputName: String)
-        async throws -> (model: AIModel, ladder: ShapeLadder, probe: InferenceFunction) {
+    /// shape ladder read from its function names that start with
+    /// `functionPrefix`, and the smallest shape's entrypoint validated.
+    static func open(_ assetURL: URL, unit: ComputePlacement.Unit, functionPrefix: String, inputNames: [String],
+                     outputName: String) async throws -> (model: AIModel, ladder: ShapeLadder, probe: InferenceFunction) {
         let model: AIModel
         do {
             // The engine attempt under the Neural Engine rule's guard: a compile
@@ -38,12 +38,12 @@ extension CoreAIEntrypointActor where Model == AIModel, Function == InferenceFun
         }
         let ladder: ShapeLadder
         do {
-            ladder = try ShapeLadder(entrypointNames: model.functionNames)
+            ladder = try ShapeLadder(entrypointNames: model.functionNames, prefix: functionPrefix)
         } catch {
             throw EncoderError.loadFailed("\(assetURL.lastPathComponent): \(error)")
         }
         let probe = try validatedFunction(
-            model, named: ladder.smallest.entrypointName, inputNames: inputNames, outputName: outputName)
+            model, named: ladder.entrypointName(for: ladder.smallest), inputNames: inputNames, outputName: outputName)
         return (model, ladder, probe)
     }
 

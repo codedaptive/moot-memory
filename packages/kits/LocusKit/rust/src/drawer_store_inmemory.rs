@@ -35,9 +35,12 @@
 //! other thread's write joins it.
 //!
 //! Mutations that record a time take an explicit `i64` clock value, so the
-//! deterministic-clock rule is visible at each call. The derived-column writes
-//! (`set_ssc_facts`, `set_span_indexed`, `set_fact_vectors_indexed`,
-//! `set_anomalous_flag`) take no clock.
+//! deterministic-clock rule is visible at each call. Source writes pass the
+//! caller's instant to `source_transaction` (the caller's isolation level, a
+//! storage-error result) or `source_transaction_at` (serializable; a typed
+//! `LocusKitError` refusal from the block survives the rollback). Each hands
+//! the instant to the source-mutation observer, whose session finishes on the
+//! transaction's rows before commit (LOCUSKIT_SPEC I-6).
 //!
 //! Each projection write and its audit append run in one `storage.transaction()`,
 //! so an audit failure rolls back the row write (single-item write atomicity).
@@ -159,6 +162,7 @@ mod corpus_content_ids_page;
 mod query_by_id_chunks;
 mod was_ever_accepted_in;
 mod audit_event_conversion;
+mod update_dataset_content;
 
 use tables::*;
 use core_helpers::*;
@@ -1167,7 +1171,7 @@ impl DrawerStore for DrawerStoreCore {
         // (not found, gate rejection) cannot cross the `StorageResult`
         // closure, so it is threaded out through `failure` and returned as is.
         let mut failure: Option<LocusKitError> = None;
-        let result = self.source_transaction(IsolationLevel::Serializable, &mut |txn| {
+        let result = self.source_transaction(IsolationLevel::Serializable, now, &mut |txn| {
             match self.flip_state_in(txn, drawer_id, new_state, via, changed_by, reason, false, now) {
                 Ok(()) => Ok(()),
                 Err(e) => {
@@ -1263,7 +1267,7 @@ impl DrawerStore for DrawerStoreCore {
         // violation and rolls back.
         let mut refusal: Option<LocusKitError> = None;
         let mut outcome: Option<(Option<substrate_lib::verbs::AuditEvent>, Vec<String>, Vec<String>, usize, usize)> = None;
-        let result = self.source_transaction(IsolationLevel::Serializable, &mut |txn| {
+        let result = self.source_transaction(IsolationLevel::Serializable, now, &mut |txn| {
             refusal = None;
             outcome = None;
             let rows = txn.row_store();
@@ -1720,7 +1724,9 @@ impl DrawerStore for DrawerStoreCore {
     /// Program §6). A direct column write like the subject line: no audit
     /// event, no supersession cascade, no lifecycle/lineage field, no content
     /// digest bump. Returns the count of rows updated (0 = drawer not found).
-    fn set_ssc_facts(&self, drawer_id: &str, facts: Option<&str>) -> Result<usize, LocusKitError> {
+    /// The preferred row is read and written in one serializable source
+    /// transaction; `now` is the caller's instant for its derived rows.
+    fn set_ssc_facts(&self, drawer_id: &str, facts: Option<&str>, now: i64) -> Result<usize, LocusKitError> {
         if drawer_id.is_empty() {
             return Err(LocusKitError::InvalidContent(
                 "drawerId must not be empty".to_string(),
@@ -1731,31 +1737,32 @@ impl DrawerStore for DrawerStoreCore {
                 "ssc_facts must be None or non-empty".to_string(),
             ));
         }
-        let rows = self.storage.row_store();
-        let candidates = rows.query(T_DRAWERS, Some(&text_id_eq(Column::new(T_DRAWERS, "id"), drawer_id)), &[], None, None).map_err(LocusKitError::Storage)?;
-        let Some(row) = preferred_row(&candidates, "id", drawer_id) else { return Ok(0) };
-        let predicate = StoragePredicate::Eq(Column::new(T_DRAWERS, "id"), TypedValue::Text(storage_id_text(row.get("id")).unwrap_or_default())); // id-binding: stored-row key
-        let mut values = BTreeMap::new();
-        values.insert(
-            "ssc_facts".to_string(),
-            facts
-                .map(|f| TypedValue::Text(f.to_string()))
-                .unwrap_or(TypedValue::Null),
-        );
-        rows.update(
-                T_DRAWERS,
-                values,
-                &predicate,
-            )
-            .map_err(LocusKitError::Storage)
+        let id_pred = text_id_eq(Column::new(T_DRAWERS, "id"), drawer_id);
+        let mut updated_rows = 0usize;
+        self.source_transaction(IsolationLevel::Serializable, now, &mut |txn| {
+            let rows = txn.row_store();
+            updated_rows = 0;
+            let candidates = rows.query(T_DRAWERS, Some(&id_pred), &[], None, None)?;
+            let Some(row) = preferred_row(&candidates, "id", drawer_id) else { return Ok(()) };
+            let predicate = StoragePredicate::Eq(Column::new(T_DRAWERS, "id"), TypedValue::Text(storage_id_text(row.get("id")).unwrap_or_default())); // id-binding: stored-row key
+            let value = facts.map(|f| TypedValue::Text(f.to_string())).unwrap_or(TypedValue::Null);
+            updated_rows = rows.update(T_DRAWERS, BTreeMap::from([("ssc_facts".to_string(), value)]), &predicate)?;
+            Ok(())
+        }).map_err(LocusKitError::Storage)?;
+        Ok(updated_rows)
+    }
+
+    fn update_dataset_content(&self, drawer_id: &str, content: &str, now: i64) -> Result<usize, LocusKitError> {
+        self.update_dataset_content_core(drawer_id, content, now)
     }
 
     /// Set bit 27 (`SPAN_INDEXED`) on one drawer after its span rows were
     /// written under the active encoder model. A DERIVED SIGNAL write (the
     /// duty owns it): no audit event, no cascade, no digest bump.
     /// Read-modify-write like `set_anomalous_flag`; returns 0 when the
-    /// drawer is not found or the bit is already set.
-    fn set_span_indexed(&self, drawer_id: &str) -> Result<usize, LocusKitError> {
+    /// drawer is not found or the bit is already set. `now` is the caller's
+    /// instant for the source transaction's derived rows.
+    fn set_span_indexed_at(&self, drawer_id: &str, now: i64) -> Result<usize, LocusKitError> {
         if drawer_id.is_empty() {
             return Err(LocusKitError::InvalidContent(
                 "drawerId must not be empty".to_string(),
@@ -1766,7 +1773,7 @@ impl DrawerStore for DrawerStoreCore {
         // dropped (LOCUSKIT_SPEC § operationalBitmap bit 31: everAccepted).
         let id_pred = text_id_eq(Column::new(T_DRAWERS, "id"), drawer_id);
         let mut updated_rows = 0usize;
-        self.source_transaction(IsolationLevel::Serializable, &mut |txn| {
+        self.source_transaction(IsolationLevel::Serializable, now, &mut |txn| {
             let rows = txn.row_store();
             updated_rows = 0;
             let candidates = rows.query(T_DRAWERS, Some(&id_pred), &[], None, None)?;
@@ -1833,7 +1840,7 @@ impl DrawerStore for DrawerStoreCore {
     /// Set or clear bit 14 (`FACT_VECTORS_INDEXED_FLAG`) on one kg-fact
     /// row: set after the fact's two span vectors were written under the
     /// active encoder model, cleared after they were deleted. A DERIVED
-    /// SIGNAL write, the same class as drawer bit 27 (`set_span_indexed`):
+    /// SIGNAL write, the same class as drawer bit 27 (`set_span_indexed_at`):
     /// no audit event, no cascade. Read-modify-write in one serializable
     /// transaction so a concurrent gated write (a withdrawal) cannot
     /// interleave between the read and the write. Returns 0 when the fact
@@ -2025,7 +2032,7 @@ impl DrawerStore for DrawerStoreCore {
         Ok(indexed + below_b)
     }
 
-    fn set_facts_extracted(&self, drawer_id: &str) -> Result<usize, LocusKitError> {
+    fn set_facts_extracted_at(&self, drawer_id: &str, now: i64) -> Result<usize, LocusKitError> {
         if drawer_id.is_empty() {
             return Err(LocusKitError::InvalidContent("drawerId must not be empty".into()));
         }
@@ -2034,7 +2041,7 @@ impl DrawerStore for DrawerStoreCore {
         // set between the read and the write (bit 31 `EVER_ACCEPTED`) is never
         // dropped (LOCUSKIT_SPEC § operationalBitmap bit 31: everAccepted).
         let mut updated_rows = 0usize;
-        self.source_transaction(IsolationLevel::Serializable, &mut |txn| {
+        self.source_transaction(IsolationLevel::Serializable, now, &mut |txn| {
             let rows = txn.row_store();
             updated_rows = 0;
             let candidates = rows.query(T_DRAWERS, Some(&predicate), &[], None, None)?;
@@ -2053,7 +2060,7 @@ impl DrawerStore for DrawerStoreCore {
     }
 
     fn set_facts_extracted_if_content_matches(
-        &self, drawer_id: &str, expected_content: &str
+        &self, drawer_id: &str, expected_content: &str, now: i64
     ) -> Result<usize, LocusKitError> {
         if drawer_id.is_empty() {
             return Err(LocusKitError::InvalidContent("drawerId must not be empty".into()));
@@ -2064,7 +2071,7 @@ impl DrawerStore for DrawerStoreCore {
         // dropped (LOCUSKIT_SPEC § operationalBitmap bit 31: everAccepted). The
         // write is guarded by the compare-and-set predicate, and by bit 28 still being clear.
         let mut updated_rows = 0usize;
-        self.source_transaction(IsolationLevel::Serializable, &mut |txn| {
+        self.source_transaction(IsolationLevel::Serializable, now, &mut |txn| {
             let rows = txn.row_store();
             updated_rows = 0;
             let candidates = rows.query(T_DRAWERS, Some(&predicate), &[], None, None)?;
@@ -2102,7 +2109,7 @@ impl DrawerStore for DrawerStoreCore {
         // A gate refusal cannot cross the `StorageResult` closure: it is
         // threaded out through `failure` and returned as is.
         let mut failure: Option<LocusKitError> = None;
-        let transaction = self.source_transaction(IsolationLevel::Serializable, &mut |txn| {
+        let transaction = self.source_transaction(IsolationLevel::Serializable, now, &mut |txn| {
             let rs = txn.row_store();
             // Content and eligibility must not redirect a request to another copy.
             let source_predicate = text_id_eq(Column::new(T_DRAWERS, "id"), source_id);
@@ -2210,7 +2217,7 @@ impl DrawerStore for DrawerStoreCore {
         let stamp = crate::stamp::stamp(&mut self.hlc.lock().unwrap(), now)?;
         let mut result = None;
         let mut callback_error = None;
-        let transaction = self.source_transaction(IsolationLevel::Serializable, &mut |txn| {
+        let transaction = self.source_transaction(IsolationLevel::Serializable, now, &mut |txn| {
             let rs = txn.row_store();
             // Content and eligibility must not redirect a request to another copy.
             let source_predicate = text_id_eq(Column::new(T_DRAWERS, "id"), source_id);
@@ -2388,7 +2395,7 @@ impl DrawerStore for DrawerStoreCore {
         let stamp = crate::stamp::stamp(&mut self.hlc.lock().unwrap(), now)?;
         let mut result = None;
         let mut callback_error = None;
-        let transaction = self.source_transaction(IsolationLevel::Serializable, &mut |txn| {
+        let transaction = self.source_transaction(IsolationLevel::Serializable, now, &mut |txn| {
             let rs = txn.row_store();
             let sources = rs.query(T_DRAWERS, Some(&text_id_eq(Column::new(T_DRAWERS, "id"), source_id)), &[], None, None)?;
             let Some(source) = preferred_row(&sources, "id", source_id) else { return Ok(()) };
@@ -2488,12 +2495,12 @@ impl DrawerStore for DrawerStoreCore {
     // same read-check-write shape as `publish_extracted_facts`. Only bits 28|29
     // are OR'd, into the bitmap read in this transaction.
     fn mark_fact_extraction_rejected(&self, source_id: &str, expected_content: &str,
-        recipe_id: &str) -> Result<Option<usize>, LocusKitError> {
+        recipe_id: &str, now: i64) -> Result<Option<usize>, LocusKitError> {
         validate_non_empty(source_id, "sourceID")?;
         // Identity selects the copy before content and eligibility are checked.
         let predicate = text_id_eq(Column::new(T_DRAWERS, "id"), source_id);
         let mut result = None;
-        self.source_transaction(IsolationLevel::Serializable, &mut |txn| {
+        self.source_transaction(IsolationLevel::Serializable, now, &mut |txn| {
             let rs = txn.row_store();
             let rows = rs.query(T_DRAWERS, Some(&predicate), &[], None, None)?;
             let Some(row) = preferred_row(&rows, "id", source_id) else { return Ok(()) };
@@ -2527,12 +2534,12 @@ impl DrawerStore for DrawerStoreCore {
     /// alone), under the same transaction and guards as
     /// `mark_fact_extraction_rejected` above.
     fn mark_fact_extraction_settled(&self, source_id: &str, expected_content: &str,
-        recipe_id: &str) -> Result<Option<usize>, LocusKitError> {
+        recipe_id: &str, now: i64) -> Result<Option<usize>, LocusKitError> {
         validate_non_empty(source_id, "sourceID")?;
         // Identity selects the copy before content and eligibility are checked.
         let predicate = text_id_eq(Column::new(T_DRAWERS, "id"), source_id);
         let mut result = None;
-        self.source_transaction(IsolationLevel::Serializable, &mut |txn| {
+        self.source_transaction(IsolationLevel::Serializable, now, &mut |txn| {
             let rs = txn.row_store();
             let rows = rs.query(T_DRAWERS, Some(&predicate), &[], None, None)?;
             let Some(row) = preferred_row(&rows, "id", source_id) else { return Ok(()) };
@@ -2584,11 +2591,13 @@ impl DrawerStore for DrawerStoreCore {
     /// any stale AND bits.
     ///
     /// Returns 0 when the drawer is not found or the bit is already correct; 1
-    /// on a successful write.
+    /// on a successful write. `now` is the caller's instant for the source
+    /// transaction's derived rows.
     fn set_anomalous_flag(
         &self,
         drawer_id: &str,
         anomalous: bool,
+        now: i64,
     ) -> Result<usize, LocusKitError> {
         if drawer_id.is_empty() {
             return Err(LocusKitError::InvalidContent(
@@ -2600,7 +2609,7 @@ impl DrawerStore for DrawerStoreCore {
         // set between the read and the write (bit 31 `EVER_ACCEPTED`) is never
         // dropped (LOCUSKIT_SPEC § operationalBitmap bit 31: everAccepted).
         let mut updated_rows = 0usize;
-        self.source_transaction(IsolationLevel::Serializable, &mut |txn| {
+        self.source_transaction(IsolationLevel::Serializable, now, &mut |txn| {
             let rows = txn.row_store();
             updated_rows = 0;
             // Read the current operationalBitmap. Row not found → 0.
@@ -2757,7 +2766,7 @@ impl DrawerStore for DrawerStoreCore {
         // closure returns StorageResult<()>; errors are converted to
         // LocusKitError::Storage on the outer transaction() call.
         let mut updated: usize = 0;
-        self.source_transaction(IsolationLevel::Serializable, &mut |txn| {
+        self.source_transaction(IsolationLevel::Serializable, generated_at, &mut |txn| {
                 updated = txn.row_store().update(T_DRAWERS, values.clone(), &id_pred)?;
                 // The row can vanish between the read above and this
                 // transaction; a 0-row update seals no custody event.
@@ -2842,7 +2851,7 @@ impl DrawerStore for DrawerStoreCore {
             reason: Some(format!("session={unit_session_id} rows={row_count}")),
         };
         let audit_row = pk_audit_event_from(&event);
-        self.source_transaction(IsolationLevel::Serializable, &mut |txn| {
+        self.source_transaction(IsolationLevel::Serializable, completed_at, &mut |txn| {
                 txn.audit_log().append(audit_row.clone())
             })
             .map_err(LocusKitError::Storage)
@@ -2887,7 +2896,7 @@ impl DrawerStore for DrawerStoreCore {
             reason: Some(format!("session={unit_session_id} rows={row_count}")),
         };
         let audit_row = pk_audit_event_from(&event);
-        self.source_transaction(IsolationLevel::Serializable, &mut |txn| {
+        self.source_transaction(IsolationLevel::Serializable, completed_at, &mut |txn| {
                 txn.audit_log().append(audit_row.clone())
             })
             .map_err(LocusKitError::Storage)
@@ -2943,7 +2952,7 @@ impl DrawerStore for DrawerStoreCore {
             reason: Some(format!("session={unit_session_id}")),
         };
         let audit_row = pk_audit_event_from(&event);
-        self.source_transaction(IsolationLevel::Serializable, &mut |txn| {
+        self.source_transaction(IsolationLevel::Serializable, marked_at, &mut |txn| {
                 txn.audit_log().append(audit_row.clone())
             })
             .map_err(LocusKitError::Storage)
@@ -3095,7 +3104,7 @@ impl DrawerStore for DrawerStoreCore {
         values.insert("content_fingerprint".to_string(), fingerprint_value);
         let audit_row = pk_audit_event_from(&event);
         let mut updated: usize = 0;
-        self.source_transaction(IsolationLevel::Serializable, &mut |txn| {
+        self.source_transaction(IsolationLevel::Serializable, generated_at, &mut |txn| {
                 updated = txn.row_store().update(T_DRAWERS, values.clone(), &id_pred)?;
                 if updated > 0 {
                     txn.audit_log().append(audit_row.clone())?;
@@ -3259,7 +3268,7 @@ impl DrawerStore for DrawerStoreCore {
         // LocusKit error it is; the transaction itself sees a constraint
         // violation and rolls back.
         let mut refusal: Option<LocusKitError> = None;
-        let result = self.source_transaction(IsolationLevel::Serializable, &mut |txn| {
+        let result = self.source_transaction(IsolationLevel::Serializable, now, &mut |txn| {
             refusal = None;
             let rows = txn.row_store();
             let refuse = |refusal: &mut Option<LocusKitError>, error: LocusKitError| {
@@ -3348,7 +3357,7 @@ impl DrawerStore for DrawerStoreCore {
         // cross the `StorageResult` closure: it is threaded out through
         // `refusal` and returned as is.
         let mut refusal: Option<LocusKitError> = None;
-        let transaction = self.source_transaction(IsolationLevel::Serializable, &mut |txn| {
+        let transaction = self.source_transaction(IsolationLevel::Serializable, now, &mut |txn| {
             refusal = None;
             let rows = txn.row_store();
             let candidates = rows.query(T_DRAWERS, Some(&id_pred), &[], None, None)?;
@@ -4251,7 +4260,7 @@ impl DrawerStore for DrawerStoreCore {
         // threaded out via `validation_error` using the same pattern as
         // `atomic_file_conflict_proposals`.
         let mut validation_error: Option<LocusKitError> = None;
-        let tx_result = self.source_transaction(IsolationLevel::Serializable, &mut |txn| {
+        let tx_result = self.source_transaction(IsolationLevel::Serializable, now, &mut |txn| {
             let run = || -> Result<(), LocusKitError> {
                 let row_store = txn.row_store();
 
@@ -4392,7 +4401,7 @@ impl DrawerStore for DrawerStoreCore {
             .ok_or_else(|| LocusKitError::InvalidContent("operational feature_flags slot is not declared".into()))?;
         let stamp = crate::stamp::stamp(&mut self.hlc.lock().unwrap(), now)?;
         let mut validation_error: Option<LocusKitError> = None;
-        let tx_result = self.source_transaction(IsolationLevel::Serializable, &mut |txn| {
+        let tx_result = self.source_transaction(IsolationLevel::Serializable, now, &mut |txn| {
             let run = || -> Result<(), LocusKitError> {
                 let row_store = txn.row_store();
                 let fact_rows = row_store
@@ -4937,21 +4946,21 @@ impl DrawerStore for DrawerStoreCore {
         Ok(())
     }
 
-    fn insert_recall_traces(&self, items: &[RecallTraceItem]) -> Result<(), LocusKitError> {
-        // Batch-insert all trace rows. An empty slice is a no-op.
-        // Each item is inserted individually through the row_store interface
-        // (PersistenceKit's Rust RowStore has no multi-row insert primitive);
-        // the I/O advantage over the single-item loop is that errors from any
-        // row abort the rest immediately rather than continuing silently.
-        // For SQLite the real amortisation comes from the WAL — individual
-        // INSERTs inside the same write burst are batched by the WAL writer.
-        for item in items {
-            self.storage
-                .row_store()
-                .insert(T_RECALL_TRACE, recall_trace_values(item))
-                .map_err(LocusKitError::Storage)?;
-        }
-        Ok(())
+    fn insert_recall_traces(&self, items: &[RecallTraceItem], now: i64) -> Result<(), LocusKitError> {
+        // An empty slice is a no-op and opens no transaction. Otherwise every
+        // row is inserted inside one serializable source transaction at the
+        // caller's `now`, so the batch is all-or-nothing: the first failing
+        // insert (a duplicate id, say) rolls back the rows before it.
+        // PersistenceKit's Rust RowStore has no multi-row insert primitive, so
+        // each row is its own insert on the transaction's row store.
+        if items.is_empty() { return Ok(()); }
+        self.source_transaction(IsolationLevel::Serializable, now, &mut |txn| {
+            let rows = txn.row_store();
+            for item in items {
+                rows.insert(T_RECALL_TRACE, recall_trace_values(item))?;
+            }
+            Ok(())
+        }).map_err(LocusKitError::Storage)
     }
 
     fn get_recall_trace(&self, id: &str) -> Result<Option<RecallTraceItem>, LocusKitError> {
@@ -6003,7 +6012,7 @@ impl DrawerStore for DrawerStoreCore {
         let request = CaptureRequest::new(vague_drawer.clone());
         let mut failure = None;
         let mut captured = None;
-        let result = self.source_transaction(IsolationLevel::Serializable, &mut |txn| {
+        let result = self.source_transaction(IsolationLevel::Serializable, now, &mut |txn| {
             let consolidation_result = (|| -> Result<Drawer, LocusKitError> {
                 let row_store = txn.row_store();
                 let living_drawers = row_store
@@ -6239,7 +6248,7 @@ impl DrawerStore for DrawerStoreCore {
         request.fold_in_actor = Some(added_by.to_string());
         let mut failure = None;
         let mut captured = None;
-        let result = self.source_transaction(IsolationLevel::Serializable, &mut |txn| {
+        let result = self.source_transaction(IsolationLevel::Serializable, now, &mut |txn| {
             let fold_result = (|| -> Result<Drawer, LocusKitError> {
                 let row_store = txn.row_store();
                 let prior_rows = row_store

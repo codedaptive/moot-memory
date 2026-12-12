@@ -6,7 +6,7 @@ use persistence_kit::types::ColumnType;
 #[test]
 fn byte_order_indices_are_declared_on_locus_kits_own_tables() {
     let declaration = schema();
-    assert_eq!(declaration.version, 24);
+    assert_eq!(declaration.version, 25);
     for (name, table, columns) in [
         ("idx_drawers_span_debt_bytes", "drawers", &["tombstonedAt", "id"][..]),
         ("idx_kg_facts_vector_debt_bytes", "kg_facts", &["id"][..]),

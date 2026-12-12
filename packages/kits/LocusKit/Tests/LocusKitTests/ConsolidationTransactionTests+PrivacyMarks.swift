@@ -15,7 +15,7 @@ extension ConsolidationTransactionTests {
                            operationalBitmap: DrawerFeatureFlags.isVaultClass.rawValue)
         let d2 = episodicDrawer(id: "vc-2")
         let d3 = episodicDrawer(id: "vc-3")
-        for d in [vault, d2, d3] { try await store.addDrawer(d) }
+        for d in [vault, d2, d3] { try await store.addDrawer(d, now: TestInstant.now) }
         let ids = [vault.id, d2.id, d3.id]
         await #expect(throws: LocusKitError.self) {
             try await store.consolidateTransactionally(vagueDrawer: vagueDrawer(id: "vc-v1"), constituentIDs: ids,
@@ -36,7 +36,7 @@ extension ConsolidationTransactionTests {
                               operationalBitmap: Int64(CaptureChannel.importedFile.rawValue))
         let d5 = episodicDrawer(id: "vc-5")
         let d6 = episodicDrawer(id: "vc-6")
-        for d in [imported, d5, d6] { try await store.addDrawer(d) }
+        for d in [imported, d5, d6] { try await store.addDrawer(d, now: TestInstant.now) }
         #expect(try await store.getDrawer(id: imported.id)?.isVaultClass == false, "the constituent is unmarked")
         await #expect(throws: LocusKitError.self) {
             try await store.consolidateTransactionally(vagueDrawer: vagueDrawer(id: "vc-v3"),

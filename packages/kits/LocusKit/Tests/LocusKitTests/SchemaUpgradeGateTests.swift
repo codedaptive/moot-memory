@@ -1,6 +1,6 @@
 // SchemaUpgradeGateTests.swift
 //
-// The value-only schema upgrade checks: the schema-24 hop declaration and the upgradePath gate.
+// The value-only schema upgrade checks: the schema-24 and schema-25 hops and the upgradePath gate.
 // The file-backed ladder is SchemaUpgradeTests.
 
 import Testing
@@ -16,11 +16,8 @@ struct SchemaUpgradeGateTests {
 
     @Test("schema 24 declares the debt index drop hop")
     func schemaVersionIsTwentyFourWithDebtIndexDropHop() throws {
-        #expect(LocusKitSchema.version == 24)
-        #expect(LocusKitSchema.supportedUpgradeFloor == 10)
         let migrations = LocusKitSchema.schema.migrations
-        #expect(migrations.count == 6)
-        let hop = try #require(migrations.last)
+        let hop = try #require(migrations.first { $0.toVersion == 24 })
         #expect(hop.fromVersion == 23)
         #expect(hop.toVersion == 24)
         #expect(hop.operations.count == 3)
@@ -35,6 +32,28 @@ struct SchemaUpgradeGateTests {
         ])
     }
 
+    @Test("schema 25 adds the snapshot HLC columns in order")
+    func schemaVersionIsTwentyFiveWithSnapshotHLCHop() throws {
+        #expect(LocusKitSchema.version == 25)
+        #expect(LocusKitSchema.supportedUpgradeFloor == 10)
+        let migrations = LocusKitSchema.schema.migrations
+        #expect(migrations.count == 7)
+        let hop = try #require(migrations.last)
+        #expect(hop.fromVersion == 24)
+        #expect(hop.toVersion == 25)
+        #expect(hop.operations.count == 3)
+        let columns = hop.operations.compactMap { operation -> ColumnDeclaration? in
+            guard case let .addColumn(table, column) = operation, table == "snapshot_registry" else { return nil }
+            return column
+        }
+        #expect(columns.map(\.name) == ["physical_time", "logical_count", "node_id"])
+        for column in columns {
+            #expect(column.type == .int)
+            #expect(column.nullable == false)
+            #expect(column.defaultValue == .int(0))
+        }
+    }
+
     @Test("upgradePath refuses every version but fresh, floor and current")
     func upgradePathGate() {
         #expect(LocusKitSchema.upgradePath(storedVersion: 0) == .fresh)
@@ -44,8 +63,9 @@ struct SchemaUpgradeGateTests {
         #expect(LocusKitSchema.upgradePath(storedVersion: 21) == .upgrade(from: 21))
         #expect(LocusKitSchema.upgradePath(storedVersion: 22) == .upgrade(from: 22))
         #expect(LocusKitSchema.upgradePath(storedVersion: 23) == .upgrade(from: 23))
-        #expect(LocusKitSchema.upgradePath(storedVersion: 24) == .current)
-        for found in [1, 9] + Array(11...18) + [25] {
+        #expect(LocusKitSchema.upgradePath(storedVersion: 24) == .upgrade(from: 24))
+        #expect(LocusKitSchema.upgradePath(storedVersion: 25) == .current)
+        for found in [1, 9] + Array(11...18) + [26] {
             #expect(LocusKitSchema.upgradePath(storedVersion: found) == .unsupported(found: found))
         }
     }

@@ -18,7 +18,8 @@ struct ProposedTunnelLifecycleTests {
         let path = dir.appendingPathComponent("estate.sqlite3")
         return try await Estate.create(
             storage: TestStorage.sqlite(path),
-            owner: OwnerCredentials(ownerIdentifier: "test-owner")
+            owner: OwnerCredentials(ownerIdentifier: "test-owner"),
+            now: TestInstant.now
         )
     }
 

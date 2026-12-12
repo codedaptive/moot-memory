@@ -1,7 +1,5 @@
 //! The suite's seeded RNG (SplitMix64) and the random engrams and ids drawn from it.
 
-use super::*;
-
 // ── SplitMix64 RNG (local copy — avoids cross-suite seed collisions) ──────────
 
 pub(super) struct SplitMix64SW {

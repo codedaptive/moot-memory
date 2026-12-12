@@ -2,7 +2,7 @@
 # Publish Report
 
 Venue: `moot-memory`
-Source commit: `6dac17f03e3e033884300a31343af7db37e3df74`
+Source commit: `8c2f79240631437d40050dd0a45a9443931aba5c`
 
 ## Loaded Packages
 
@@ -113,7 +113,6 @@ Removed internal/process comment lines:
 - `packages/kits/CorpusKit/rust/tests/crash_recovery_reclaim_tests/reference_queue_restart.rs`: 1 line(s)
 - `packages/kits/CorpusKit/rust/tests/declared_reads_gate_tests/latch_errors.rs`: 1 line(s)
 - `packages/kits/CorpusKit/rust/tests/declared_reads_gate_tests/latch_fixtures.rs`: 1 line(s)
-- `packages/kits/CorpusKit/rust/tests/linked_sqlite_engine_tests.rs`: 1 line(s)
 - `packages/kits/CorpusKit/rust/tests/reindex_latch_tests.rs`: 2 line(s)
 - `packages/kits/FactExtractionKit/Sources/FactExtractionKitProviders/FactJudgePackage+Files.swift`: 1 line(s)
 - `packages/kits/FactExtractionKit/Tests/FactExtractionKitTestSupport/offPoolAsync.swift`: 1 line(s)
@@ -207,7 +206,7 @@ Removed internal/process comment lines:
 - `packages/kits/LocusKit/Sources/LocusKit/Estate+liveRows.swift`: 3 line(s)
 - `packages/kits/LocusKit/Sources/LocusKit/Estate+mutate.swift`: 1 line(s)
 - `packages/kits/LocusKit/Sources/LocusKit/Estate+propose.swift`: 2 line(s)
-- `packages/kits/LocusKit/Sources/LocusKit/Estate+recall.swift`: 5 line(s)
+- `packages/kits/LocusKit/Sources/LocusKit/Estate+recall.swift`: 4 line(s)
 - `packages/kits/LocusKit/Sources/LocusKit/Estate+seedWing.swift`: 1 line(s)
 - `packages/kits/LocusKit/Sources/LocusKit/EstateAudit.swift`: 1 line(s)
 - `packages/kits/LocusKit/Sources/LocusKit/EstateFingerprintFamilies.swift`: 1 line(s)
@@ -313,12 +312,12 @@ Removed internal/process comment lines:
 - `packages/kits/LocusKit/Tests/LocusKitTests/TunnelTests.swift`: 1 line(s)
 - `packages/kits/LocusKit/Tests/LocusKitTests/VaultImportRuleTests.swift`: 1 line(s)
 - `packages/kits/LocusKit/Tests/Validation/LocusKitValidationTests/TestScratch.swift`: 1 line(s)
-- `packages/kits/LocusKit/rust/Cargo.toml`: 4 line(s)
+- `packages/kits/LocusKit/rust/Cargo.toml`: 3 line(s)
 - `packages/kits/LocusKit/rust/src/diary_operational/diary_entry_accessors.rs`: 1 line(s)
 - `packages/kits/LocusKit/rust/src/drawer_state_validator.rs`: 1 line(s)
 - `packages/kits/LocusKit/rust/src/drawer_store.rs`: 1 line(s)
 - `packages/kits/LocusKit/rust/src/drawer_store_inmemory.rs`: 1 line(s)
-- `packages/kits/LocusKit/rust/src/estate_verbs.rs`: 2 line(s)
+- `packages/kits/LocusKit/rust/src/estate_verbs.rs`: 1 line(s)
 - `packages/kits/LocusKit/rust/src/estate_verbs/capture.rs`: 1 line(s)
 - `packages/kits/LocusKit/rust/src/estate_verbs/expunge_audit.rs`: 1 line(s)
 - `packages/kits/LocusKit/rust/src/estate_verbs/recall.rs`: 4 line(s)

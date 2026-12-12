@@ -1,6 +1,6 @@
 // Tests for ModelDirectoryResolver.
 //
-// Three discriminating tests:
+// Four discriminating tests:
 //
 //  1. resolverFindsFixtureBundle — resolver finds the test fixture directory
 //     via the test bundle and passes vocab.txt sha256 verification.
@@ -11,9 +11,14 @@
 //     and does not hand back a URL for the corrupted directory.
 //     Failure mode: a tampered or stale vocab silently passes verification.
 //
-//  3. missingDirectoryReturnsNil — a model ID with no matching directory
-//     in either slot returns nil without crashing or logging an error.
+//  3. unknownModelIDReturnsNil — an unrecognised model ID returns nil
+//     without crashing.
 //     Failure mode: resolver crashes or returns a non-existent URL.
+//
+//  4. crossEncoderSlotNeedsBothAssets — the cross encoder's slot passes only
+//     with both its embed and encode assets beside a matching vocab.txt.
+//     Failure mode: a slot missing one asset, or holding only the retired
+//     single asset, resolves and then fails to load.
 //
 // The test bundle fixture at Tests/Fixtures/encoder-models/minilm-l6-v2-w60/
 // contains the real vocab.txt (231 KB, sha256-pinned) and a placeholder
@@ -23,6 +28,7 @@
 
 import Testing
 import Foundation
+import CorpusKit
 @testable import CorpusKitProviders
 import CorpusKitTestSupport
 
@@ -122,5 +128,32 @@ struct ModelDirectoryResolverTests {
 
         #expect(result == nil,
                 "resolver must return nil for an unrecognised model ID")
+    }
+
+    /// The cross encoder's slot passes only with both Core AI assets, embed
+    /// and encode, beside a vocab.txt of the profile's hash; the retired
+    /// single asset does not satisfy it.
+    @Test func crossEncoderSlotNeedsBothAssets() throws {
+        // The fixture vocabulary is the same uncased BERT vocab the profile pins.
+        let vocab = try #require(Bundle.module.url(
+            forResource: "vocab", withExtension: "txt", subdirectory: "minilm-l6-v2-w60"))
+        let table: [(assets: [String], passes: Bool)] = [
+            (["MsMarcoMinilmL6CrossV1-embed.aimodel", "MsMarcoMinilmL6CrossV1-encode.aimodel"], true),
+            (["MsMarcoMinilmL6CrossV1-embed.aimodel"], false),
+            (["MsMarcoMinilmL6CrossV1-encode.aimodel"], false),
+            (["MsMarcoMinilmL6CrossV1.aimodel"], false),
+        ]
+        for row in table {
+            let dir = try emptyDataDirectory()
+            defer { try? FileManager.default.removeItem(at: dir) }
+            try FileManager.default.copyItem(at: vocab, to: dir.appendingPathComponent("vocab.txt"))
+            for asset in row.assets {
+                try FileManager.default.createDirectory(
+                    at: dir.appendingPathComponent(asset, isDirectory: true), withIntermediateDirectories: true)
+            }
+            let result = ModelDirectoryResolver.verified(
+                directory: dir, modelID: CrossEncoderProfile.minilmL6.modelID, source: "test")
+            #expect(result == (row.passes ? dir : nil), "assets: \(row.assets)")
+        }
     }
 }

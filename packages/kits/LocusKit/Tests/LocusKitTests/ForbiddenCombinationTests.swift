@@ -94,11 +94,11 @@ struct ForbiddenCombinationTests {
     @Test("capture (addDrawer) rejects a drawer with the forbidden adjective bitmap")
     func captureRejectsForbiddenAdjective() async throws {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
 
         let d = sampleDrawer(id: "d1", adjectiveBitmap: Self.forbidden)
         do {
-            try await store.addDrawer(d)
+            try await store.addDrawer(d, now: TestInstant.now)
             Issue.record("expected gate rejection for capture of forbidden bitmap")
         } catch LocusKitError.invalidContent {
             // The gate's prior==nil branch runs ForbiddenCombinations.check
@@ -113,17 +113,18 @@ struct ForbiddenCombinationTests {
     @Test("mutateAdjective rejects the forbidden bitmap, leaves prior state and audit table untouched")
     func mutateAdjectiveRejectsForbidden() async throws {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
 
         // Seed a drawer with a clean adjective bitmap so the rejection
         // assertion below can verify the prior value is preserved.
-        try await store.addDrawer(sampleDrawer(id: "11111111-1111-4111-8111-111111111111", adjectiveBitmap: 0))
+        try await store.addDrawer(sampleDrawer(id: "11111111-1111-4111-8111-111111111111", adjectiveBitmap: 0), now: TestInstant.now)
 
         do {
             try await store.mutateAdjective(
                 drawerId: "11111111-1111-4111-8111-111111111111",
                 newAdjective: Self.forbidden,
-                changedBy: "test"
+                changedBy: "test",
+                now: TestInstant.now
             )
             Issue.record("expected gate rejection for mutateAdjective with forbidden bitmap")
         } catch LocusKitError.invalidContent {
@@ -141,9 +142,9 @@ struct ForbiddenCombinationTests {
     @Test("mutateAdjective allows elevated + exportable")
     func mutateAdjectiveAllowsElevatedExportable() async throws {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
 
-        try await store.addDrawer(sampleDrawer(id: "11111111-1111-4111-8111-111111111111", adjectiveBitmap: 0))
+        try await store.addDrawer(sampleDrawer(id: "11111111-1111-4111-8111-111111111111", adjectiveBitmap: 0), now: TestInstant.now)
         // elevated (sensitivity raw 16 at bits 6–11) + exportable
         // (exportability raw 32 at bits 12–17). Allowed: only secret +
         // exportable is forbidden.
@@ -151,7 +152,8 @@ struct ForbiddenCombinationTests {
         try await store.mutateAdjective(
             drawerId: "11111111-1111-4111-8111-111111111111",
             newAdjective: allowed,
-            changedBy: "test"
+            changedBy: "test",
+            now: TestInstant.now
         )
 
         let loaded = try await store.getDrawer(id: "11111111-1111-4111-8111-111111111111")

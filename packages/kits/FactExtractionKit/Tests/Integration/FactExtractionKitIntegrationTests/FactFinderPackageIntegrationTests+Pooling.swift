@@ -22,7 +22,7 @@ extension FactFinderPackageIntegrationTests {
             #expect(shape.classTokenPooling == manifest.classTokenPooling, "\(item.name)")
             let window = GliclassWindow(ids: item.window.ids,
                 labelSpans: item.window.label_spans.map { $0[0]..<$0[1] }, separator: item.window.separator)
-            let pool = try GliclassWindowInputs(window: window, shape: shape).pool
+            let pool = try GliclassWindowInputs(window: window, shape: shape, pad: 50_283, textFeatures: manifest.textFeatures).pool
             #expect(pool.count == shape.labelCapacity * shape.sequenceLength, "\(item.name)")
             #expect(item.hidden.count == window.ids.count)
             #expect(item.hidden.allSatisfy { $0.count == item.text.count })
@@ -42,7 +42,7 @@ extension FactFinderPackageIntegrationTests {
             #expect(scores == item.expected.scores, "\(item.name)")
             scoresByCase[item.name] = scores
             let sparse = GliclassWindow(ids: window.ids, labelSpans: Array(window.labelSpans.prefix(1)), separator: window.separator)
-            let sparsePool = try GliclassWindowInputs(window: sparse, shape: shape).pool
+            let sparsePool = try GliclassWindowInputs(window: sparse, shape: shape, pad: 50_283, textFeatures: manifest.textFeatures).pool
             #expect(sparsePool.dropFirst(shape.sequenceLength).allSatisfy { $0 == 0 }, "\(item.name) unused rows")
         }
         #expect(scoresByCase["first_two_and_four_token_spans"] != scoresByCase["average_two_and_four_token_spans"])

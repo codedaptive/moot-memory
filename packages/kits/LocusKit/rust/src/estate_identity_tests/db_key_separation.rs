@@ -7,7 +7,8 @@ use crate::estate_types::{EstateError, IdentityKeyUnavailableReason};
 use crate::test_scratch::ScratchDir;
 use ed25519_dalek::SigningKey;
 use persistence_kit::{ensure_install_key, install_key_path};
-use rand_core::OsRng;
+use getrandom::SysRng;
+use rand_core::UnwrapErr;
 use std::sync::Arc;
 
 // MARK: - C1: db.key bytes are never an identity key
@@ -102,7 +103,7 @@ fn db_key_holding_identity_bytes_is_refused_at_open() {
         Estate::create(store, owner(), None).expect("create");
     }
 
-    let identity_seed = SigningKey::generate(&mut OsRng).to_bytes();
+    let identity_seed = SigningKey::generate(&mut UnwrapErr(SysRng)).to_bytes();
     std::fs::write(install_key_path(&estate_dir), identity_seed)
         .expect("overwrite db.key with identity bytes");
     let db_before = std::fs::read(&db).expect("database file");

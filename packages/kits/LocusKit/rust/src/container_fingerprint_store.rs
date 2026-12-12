@@ -45,7 +45,7 @@
 //! transaction, not from this type. Methods return `Result<T, LocusKitError>`.
 //!
 //! Mutating methods take an explicit `now: i64` argument in epoch milliseconds, the
-//! unit of the estate verbs' `now_ms`. Every computation
+//! unit of every estate verb's `now`. Every computation
 //! passes `now` as a parameter and never reads a clock.
 
 use crate::drawer::Drawer;

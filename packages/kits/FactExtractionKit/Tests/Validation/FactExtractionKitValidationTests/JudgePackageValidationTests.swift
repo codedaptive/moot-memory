@@ -9,8 +9,10 @@ import Testing
 /// gate, then the test set's accuracy at the package's cut against the lab
 /// figures it shipped with, within the bound its run-B scores give.
 /// `packageActivation` runs the activation step on its own. Inputs: `MOOT_JUDGE_SHIP_DIR` (the folder holding the
-/// package folders) and `MOOT_JUDGE_TEST_SET` (the test.jsonl file); either
-/// unset or empty, it skips. Serialized because model placements are
+/// package folders) and `MOOT_JUDGE_TEST_SET` (the test.jsonl file), either
+/// unset or empty skips; `MOOT_JUDGE_PACKAGES` (comma-separated package folder
+/// names, default the int4 pair: `ShippedJudgePackage.names`) picks the
+/// packages both tests run over. Serialized because model placements are
 /// process-global and keep only the newest load per model. Rust twin: the onnx
 /// pair in `rust-providers/tests/validation/`.
 @Suite(.serialized) struct JudgePackageValidationTests {
@@ -18,13 +20,13 @@ import Testing
     /// throw, its peak equals the package receipt's `measured_peak_bytes`, and
     /// is at least its installed bytes. Runs alone with
     /// `--filter packageActivation`, without the accuracy run.
-    @Test(arguments: ["J-v23-int4-coreai", "J-v30-int4-coreai"])
+    @Test(arguments: ShippedJudgePackage.names)
     func packageActivation(name: String) throws {
         guard let shipped = try ShippedJudgePackage.load(name: name) else { return }
         _ = try JudgeActivation.check(shipped.package, name: name)
     }
 
-    @Test(arguments: ["J-v23-int4-coreai", "J-v30-int4-coreai"])
+    @Test(arguments: ShippedJudgePackage.names)
     func packageAccuracy(name: String) async throws {
         guard let shipped = try ShippedJudgePackage.load(name: name) else { return }
         let testSet = try JudgeTestSet(url: shipped.testSetURL)

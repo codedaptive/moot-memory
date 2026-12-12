@@ -12,8 +12,8 @@ extension ExpungeTests {
     @Test("expungeGated: active row → tombstoned + bit 26 set + content zeroed + tombstonedAt set + audit event appended")
     func expungeGatedHappyPath() async throws {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
-        try await store.addDrawer(sampleDrawer(id: Self.idActive))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
+        try await store.addDrawer(sampleDrawer(id: Self.idActive), now: TestInstant.now)
 
         // Before: active, content non-empty, no tombstone, bit 26 clear.
         let before = try await store.getDrawer(id: Self.idActive)
@@ -43,12 +43,12 @@ extension ExpungeTests {
     @Test("expungeGated: bits 24 and 25 of prior flags are preserved when bit 26 is set")
     func expungeGatedPreservesOtherFlagBits() async throws {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
         // Capture an active row with bit 24 (state_extension) and bit 25
         // (lineage_clustering) already set. Expunge must preserve both
         // and add bit 26 on top.
         let withFlags: Int64 = (1 << 24) | (1 << 25)
-        try await store.addDrawer(sampleDrawer(id: Self.idActive, adjectiveBitmap: withFlags))
+        try await store.addDrawer(sampleDrawer(id: Self.idActive, adjectiveBitmap: withFlags), now: TestInstant.now)
 
         try await store.expungeGated(
             drawerId: Self.idActive,
@@ -69,13 +69,13 @@ extension ExpungeTests {
     @Test("expungeGated: accepted row is refused (S-3: a drawer that was ever accepted is never expunged)")
     func expungeGatedRejectsAccepted() async throws {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
         // Capture as active with trust=canonical baked in (raw 3 at
         // shift 18 = 3 << 18 = 0x0C0000). S-1 (cookbook §9.5) admits an
         // accepted row only at trust canonical, derived or proposed (raw 3-5),
         // so the promote transition would otherwise be refused with a
         // basisViolation.
-        try await store.addDrawer(sampleDrawer(id: Self.idAccepted, adjectiveBitmap: 3 << 18))
+        try await store.addDrawer(sampleDrawer(id: Self.idAccepted, adjectiveBitmap: 3 << 18), now: TestInstant.now)
         try await store.mutateState(
             drawerId: Self.idAccepted,
             to: .accepted,
@@ -110,7 +110,7 @@ extension ExpungeTests {
     @Test("expungeGated: non-existent row throws drawerNotFound")
     func expungeGatedRejectsAbsent() async throws {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
 
         await #expect(throws: LocusKitError.self) {
             try await store.expungeGated(

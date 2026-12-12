@@ -9,6 +9,7 @@
 //   "SynapseKit performs NO Hamming math itself — route the distance/top-k
 //    through the substrate kernel (EngramLib.findNearest /
 //    SubstrateTypes HammingNN), which is already four-way conformance-gated."
+//   (HammingNN lives in SubstrateKernel, not SubstrateTypes.)
 //
 // What this index does: it calls EngramLib.distances (which routes to
 // SubstrateKernel.hammingDistanceBatch) for every distance and orders the

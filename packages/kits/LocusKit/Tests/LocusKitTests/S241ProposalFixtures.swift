@@ -46,7 +46,7 @@ enum S241Fixture {
 
     static func pair(_ backend: Backend) async throws -> Pair {
         let storage = makeStorage(backend)
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: base)
         return try await seed(storage: storage, store: store)
     }
 
@@ -55,7 +55,8 @@ enum S241Fixture {
         let dir = TestScratch.directory.appendingPathComponent("s241-estate-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let storage = TestStorage.sqlite(dir.appendingPathComponent("estate.sqlite3"))
-        let estate = try await Estate.create(storage: storage, owner: OwnerCredentials(ownerIdentifier: "test-owner"))
+        let estate = try await Estate.create(storage: storage, owner: OwnerCredentials(ownerIdentifier: "test-owner"),
+            now: base)
         let pair = try await seed(storage: storage, store: await estate.store)
         return (estate, pair)
     }

@@ -20,7 +20,8 @@ extension CascadeRollbackTests {
     private func namedSuccess(_ backend: String, state: State, matching: Bool = false,
                               batch: Bool = false) async throws {
         let base = storage(backend)
-        let estate = try await Estate.create(storage: base, owner: OwnerCredentials(ownerIdentifier: "cascade-owner"))
+        let estate = try await Estate.create(storage: base, owner: OwnerCredentials(ownerIdentifier: "cascade-owner"),
+                                             now: TestInstant.now)
         let old = try await estate.capture(frame("named predecessor", lineage: UUID()), now: Date(timeIntervalSince1970: 1_700_000_000))
         try await setState(state, drawer: old, storage: base)
         let input = namedFrame(old.id, lineage: matching ? old.lineageID : nil)

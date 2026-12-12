@@ -59,7 +59,7 @@ extension MerkleRollupTests {
     func lineageExpungeRollsUpEveryScrubbedRoom() async throws {
         let url = TestStorage.tempURL()
         let storage = TestStorage.sqlite(url)
-        let estate = try await Estate.create(storage: storage, owner: testOwner)
+        let estate = try await Estate.create(storage: storage, owner: testOwner, now: TestInstant.now)
         let head = try await estate.capture(captureFrame(content: "head in W0", room: "R0", wing: "W0"), now: Date(timeIntervalSince1970: 1_700_000_000))
         let sibling = try await estate.capture(captureFrame(content: "sibling in W1", room: "R1", wing: "W1"), now: Date(timeIntervalSince1970: 1_700_000_000))
         let byID = { (id: String) in StoragePredicate.eq(Column(table: "drawers", name: "id"), .text(id)) }

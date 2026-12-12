@@ -13,17 +13,17 @@ use persistence_kit::*;
 use substrate_types::RowState;
 
 use super::support::{
-    ACCEPTED, ACCESS, ACTIVE, CONTESTED_RAW, add_accepted, bits, demotion_events, events, fixture,
+    ACCEPTED, ACCESS, ACTIVE, CONTESTED_RAW, MUTATE_NOW, add_accepted, bits, demotion_events, events, fixture,
     fixture_named, record, regrade_events, row,
 };
 
 #[test]
 fn accepted_facts_that_arrive_before_their_drawer_are_contested_when_a_stricter_drawer_arrives() {
     let a = fixture();
-    a.estate.mutate(&a.source.id, MutationKind::CorrectTrust(Trust::Canonical), None).unwrap();
+    a.estate.mutate_at(&a.source.id, MutationKind::CorrectTrust(Trust::Canonical), None, MUTATE_NOW).unwrap();
     add_accepted(&a, ACCEPTED);
     let mut fact = record(&a.storage, "kg_facts", ACCEPTED);
-    a.estate.mutate(&a.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Elevated), None).unwrap();
+    a.estate.mutate_at(&a.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Elevated), None, MUTATE_NOW).unwrap();
     let drawer = record(&a.storage, "drawers", &a.source.id);
     let b = fixture_named("b");
     let id = ACCEPTED.replace("0000f0", "0000e0");
@@ -42,7 +42,7 @@ fn accepted_facts_that_arrive_before_their_drawer_are_contested_when_a_stricter_
 #[test]
 fn an_accepted_fact_arriving_under_a_stricter_held_source_is_filed_contested_and_under_a_laxer_one_as_sent() {
     let f = fixture();
-    f.estate.mutate(&f.source.id, MutationKind::CorrectTrust(Trust::Canonical), None).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectTrust(Trust::Canonical), None, MUTATE_NOW).unwrap();
     add_accepted(&f, ACCEPTED);
     let tightened = "00000000-0000-4000-8000-00000000f009";
     let relaxed = "00000000-0000-4000-8000-00000000f00a";
@@ -51,7 +51,7 @@ fn an_accepted_fact_arriving_under_a_stricter_held_source_is_filed_contested_and
     let mut sent_lax = sent_tight.clone();
     sent_lax.insert("id".into(), TypedValue::Text(relaxed.into()));
     let sent_bits = bits(&sent_tight, "adjectiveBitmap");
-    f.estate.mutate(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Elevated), None).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Elevated), None, MUTATE_NOW).unwrap();
     let in_block = "00000000-0000-4000-8000-00000000f00f";
     let mut sent_in_block = sent_tight.clone();
     sent_in_block.insert("id".into(), TypedValue::Text(in_block.into()));
@@ -71,8 +71,8 @@ fn an_accepted_fact_arriving_under_a_stricter_held_source_is_filed_contested_and
     }
     // The held source relaxes on trust only (raw 3 -> 1): the accepted fact
     // is filed as sent, never widened.
-    f.estate.mutate(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Normal), None).unwrap();
-    f.estate.mutate(&f.source.id, MutationKind::CorrectTrust(Trust::Observed), None).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Normal), None, MUTATE_NOW).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectTrust(Trust::Observed), None, MUTATE_NOW).unwrap();
     InboundSyncStorage::new(f.storage.clone()).row_store().upsert_sync("kg_facts", sent_lax, &["id".into()]).unwrap();
     assert_eq!(bits(&row(&f.storage, "kg_facts", relaxed), "adjectiveBitmap"), sent_bits);
     assert!(events(&f, relaxed).is_empty());
@@ -82,7 +82,7 @@ fn an_accepted_fact_arriving_under_a_stricter_held_source_is_filed_contested_and
 fn the_upgrade_backfill_contests_each_accepted_fact_laxer_than_its_source_once() {
     use locus_kit::fact_source_regrade::{backfill_accepted, UPGRADE_ACTOR};
     let f = fixture();
-    f.estate.mutate(&f.source.id, MutationKind::CorrectTrust(Trust::Canonical), None).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectTrust(Trust::Canonical), None, MUTATE_NOW).unwrap();
     let prior = add_accepted(&f, ACCEPTED);
     let current = "00000000-0000-4000-8000-00000000f00c";
     // Raise the source behind the re-grade's back, as an estate written before

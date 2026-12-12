@@ -36,7 +36,7 @@ struct LineageTests {
 
     private func makeStore() async throws -> (DrawerStore, URL) {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
         return (store, url)
     }
 
@@ -45,7 +45,7 @@ struct LineageTests {
     private func makeFixture(wingName: String = "w", roomName: String = "r") async throws -> TestFixture {
         let url = makeTempURL()
         let storage = TestStorage.sqlite(url)
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: TestInstant.now)
         let nodeStore = NodeStore(storage: storage)
         let root = try await nodeStore.createRoot(displayName: "Estate", now: t(0))
         let wing = try await nodeStore.createNode(displayName: wingName, parentId: root.id, now: t(1))
@@ -82,7 +82,7 @@ struct LineageTests {
         let (store, url) = try await makeStore()
         let lineage = UUID()
         let d = sampleDrawer(id: "11111111-1111-4111-8111-111111111111", lineageID: lineage)
-        try await store.addDrawer(d)
+        try await store.addDrawer(d, now: TestInstant.now)
         let loaded = try await store.getDrawer(id: "11111111-1111-4111-8111-111111111111")
         #expect(loaded?.lineageID == lineage)
     }
@@ -108,8 +108,8 @@ struct LineageTests {
     func cascadeSetsPriorStateSuperseded() async throws {
         let (store, url) = try await makeStore()
         let lineage = UUID()
-        try await store.addDrawer(sampleDrawer(id: "11111111-1111-4111-8111-111111111111", lineageID: lineage))
-        try await store.addDrawer(sampleDrawer(id: "22222222-2222-4222-8222-222222222222", lineageID: lineage))
+        try await store.addDrawer(sampleDrawer(id: "11111111-1111-4111-8111-111111111111", lineageID: lineage), now: TestInstant.now)
+        try await store.addDrawer(sampleDrawer(id: "22222222-2222-4222-8222-222222222222", lineageID: lineage), now: TestInstant.now)
         let d1 = try await store.getDrawer(id: "11111111-1111-4111-8111-111111111111")
         #expect((d1?.adjectiveBitmap ?? -1) & 0x3F == Int64(State.superseded.rawValue))
     }
@@ -122,8 +122,8 @@ struct LineageTests {
         let fixture = try await makeFixture(wingName: "w", roomName: "r")
         let lineage = UUID()
         let roomId = fixture.roomNode.id.uuidString
-        try await fixture.store.addDrawer(sampleDrawer(id: "11111111-1111-4111-8111-111111111111", parentNodeId: roomId, lineageID: lineage))
-        try await fixture.store.addDrawer(sampleDrawer(id: "22222222-2222-4222-8222-222222222222", parentNodeId: roomId, lineageID: lineage))
+        try await fixture.store.addDrawer(sampleDrawer(id: "11111111-1111-4111-8111-111111111111", parentNodeId: roomId, lineageID: lineage), now: TestInstant.now)
+        try await fixture.store.addDrawer(sampleDrawer(id: "22222222-2222-4222-8222-222222222222", parentNodeId: roomId, lineageID: lineage), now: TestInstant.now)
         let tunnels = try await fixture.store.tunnelsFrom(wing: "w", room: "r")
         let supersedes = tunnels.filter { $0.label == "supersedes" }
         #expect(supersedes.count == 1)
@@ -137,8 +137,8 @@ struct LineageTests {
     func cascadeLeavesNewDrawerActive() async throws {
         let (store, url) = try await makeStore()
         let lineage = UUID()
-        try await store.addDrawer(sampleDrawer(id: "11111111-1111-4111-8111-111111111111", lineageID: lineage))
-        try await store.addDrawer(sampleDrawer(id: "22222222-2222-4222-8222-222222222222", lineageID: lineage))
+        try await store.addDrawer(sampleDrawer(id: "11111111-1111-4111-8111-111111111111", lineageID: lineage), now: TestInstant.now)
+        try await store.addDrawer(sampleDrawer(id: "22222222-2222-4222-8222-222222222222", lineageID: lineage), now: TestInstant.now)
         let d2 = try await store.getDrawer(id: "22222222-2222-4222-8222-222222222222")
         #expect(d2?.state == .active)
     }
@@ -159,13 +159,14 @@ struct LineageTests {
         try await fixture.store.addDrawer(sampleDrawer(
             id: "11111111-1111-4111-8111-111111111111", parentNodeId: roomId,
             lineageID: lineage
-        ))
+        ), now: TestInstant.now)
         try await fixture.store.mutateState(
             drawerId: "11111111-1111-4111-8111-111111111111",
             to: .withdrawn, via: .retract,
-            changedBy: "test"
+            changedBy: "test",
+            now: TestInstant.now
         )
-        try await fixture.store.addDrawer(sampleDrawer(id: "22222222-2222-4222-8222-222222222222", parentNodeId: roomId, lineageID: lineage))
+        try await fixture.store.addDrawer(sampleDrawer(id: "22222222-2222-4222-8222-222222222222", parentNodeId: roomId, lineageID: lineage), now: TestInstant.now)
         let d1 = try await fixture.store.getDrawer(id: "11111111-1111-4111-8111-111111111111")
         // D1's state is still withdrawn after D2's insert (no cascade).
         #expect((d1?.adjectiveBitmap ?? -1) & 0x3F == Int64(State.withdrawn.rawValue))
@@ -180,8 +181,8 @@ struct LineageTests {
     func nonSupersessionLeavesBothActive() async throws {
         let fixture = try await makeFixture(wingName: "w", roomName: "r")
         let roomId = fixture.roomNode.id.uuidString
-        try await fixture.store.addDrawer(sampleDrawer(id: "11111111-1111-4111-8111-111111111111", parentNodeId: roomId, lineageID: UUID()))
-        try await fixture.store.addDrawer(sampleDrawer(id: "22222222-2222-4222-8222-222222222222", parentNodeId: roomId, lineageID: UUID()))
+        try await fixture.store.addDrawer(sampleDrawer(id: "11111111-1111-4111-8111-111111111111", parentNodeId: roomId, lineageID: UUID()), now: TestInstant.now)
+        try await fixture.store.addDrawer(sampleDrawer(id: "22222222-2222-4222-8222-222222222222", parentNodeId: roomId, lineageID: UUID()), now: TestInstant.now)
         let d1 = try await fixture.store.getDrawer(id: "11111111-1111-4111-8111-111111111111")
         let d2 = try await fixture.store.getDrawer(id: "22222222-2222-4222-8222-222222222222")
         #expect(d1?.state == .active)
@@ -204,9 +205,9 @@ struct LineageTests {
 
         // Insert the predecessor, then the successor in the same lineage.
         try await fixture.store.addDrawer(
-            sampleDrawer(id: "cc001111-0000-4000-8000-000000000001", parentNodeId: roomId, lineageID: lineage))
+            sampleDrawer(id: "cc001111-0000-4000-8000-000000000001", parentNodeId: roomId, lineageID: lineage), now: TestInstant.now)
         try await fixture.store.addDrawer(
-            sampleDrawer(id: "cc002222-0000-4000-8000-000000000002", parentNodeId: roomId, lineageID: lineage))
+            sampleDrawer(id: "cc002222-0000-4000-8000-000000000002", parentNodeId: roomId, lineageID: lineage), now: TestInstant.now)
 
         // Invariant 1: successor is present and active.
         let successor = try await fixture.store.getDrawer(id: "cc002222-0000-4000-8000-000000000002")

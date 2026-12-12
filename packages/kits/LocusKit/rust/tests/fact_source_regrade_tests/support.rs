@@ -23,6 +23,9 @@ use uuid::Uuid;
 use crate::scratch::ScratchDir;
 
 pub(super) const NOW: i64 = 1_790_000_000_000;
+/// The instant (epoch ms) of every source correction: after `NOW` and every
+/// `NOW`-relative write, and before the `1_800_000_000_000` the repairs run at.
+pub(super) const MUTATE_NOW: i64 = 1_797_000_000_000;
 pub(super) const ACTIVE: &str = "00000000-0000-4000-8000-00000000f001";
 pub(super) const REVIEW: &str = "00000000-0000-4000-8000-00000000f002";
 pub(super) const CONTESTED: &str = "00000000-0000-4000-8000-00000000f003";
@@ -172,14 +175,14 @@ pub(super) fn regrade_source(f: &Fixture, path: &str, adjective: i64) {
     if path != "local" { return deliver_source(f, adjective); }
     let held = bits(&row(&f.storage, "drawers", &f.source.id), "adjectiveBitmap");
     if (held >> 6) & 63 != (adjective >> 6) & 63 {
-        f.estate.mutate(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::from_raw((adjective >> 6) & 63)), None).unwrap();
+        f.estate.mutate_at(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::from_raw((adjective >> 6) & 63)), None, MUTATE_NOW).unwrap();
     }
     if (held >> 12) & 63 != (adjective >> 12) & 63 {
         let exportability = if (adjective >> 12) & 63 == 32 { AdjectiveExportability::Public } else { AdjectiveExportability::Private };
-        f.estate.mutate(&f.source.id, MutationKind::CorrectExportability(exportability), None).unwrap();
+        f.estate.mutate_at(&f.source.id, MutationKind::CorrectExportability(exportability), None, MUTATE_NOW).unwrap();
     }
     if (held >> 18) & 63 != (adjective >> 18) & 63 {
-        f.estate.mutate(&f.source.id, MutationKind::CorrectTrust(Trust::from_raw((adjective >> 18) & 63)), None).unwrap();
+        f.estate.mutate_at(&f.source.id, MutationKind::CorrectTrust(Trust::from_raw((adjective >> 18) & 63)), None, MUTATE_NOW).unwrap();
     }
 }
 
@@ -192,8 +195,8 @@ pub(super) fn file_at(f: &Fixture, id: &str, adjective: i64, filed_ms: i64) {
 }
 
 /// The physical time (ms) of the fixture source's last audit event. The store
-/// stamps a capture at the `now` it is given and a correction at the wall
-/// clock, so a fact filed after this is filed after the whole trail.
+/// stamps a capture at `NOW` and a correction at `MUTATE_NOW`, so a fact filed
+/// after this is filed after the whole trail.
 pub(super) fn trail_end(f: &Fixture) -> i64 {
     f.storage.audit_log().events_for_row(row_key_derivation::deterministic_row_key(&f.source.id)).unwrap()
         .iter().map(|event| event.hlc.physical_time).max().unwrap()

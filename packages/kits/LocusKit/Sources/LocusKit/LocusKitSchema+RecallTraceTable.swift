@@ -5,10 +5,11 @@ import PersistenceKit
 extension LocusKitSchema {
     // MARK: - recall_trace
     //
-    // RecallTraceItem persistence per NEURONKIT_SPEC §3.1. One row per
+    // RecallTraceItem persistence per NEURONKIT_SPEC § 12.2. One row per
     // drawer returned by a recall operation. The `used` flag (bit 0 of
-    // operationalBitmap) is flipped to 1 when the reward path consumes
-    // the row; Bradley-Terry uses this distinction when computing
+    // operationalBitmap) is set by `markRecallTraceUsed(id:now:)` and
+    // `markRecallTracesUsed(target:since:now:)`, and the reward source reads
+    // it (NEURONKIT_SPEC § 9 C-15); Bradley-Terry uses this distinction when computing
     // tournament weights (cookbook §8.12).
     //
     // operationalBitmap reservation:

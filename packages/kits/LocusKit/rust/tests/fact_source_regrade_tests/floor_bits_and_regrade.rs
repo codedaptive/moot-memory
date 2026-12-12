@@ -8,7 +8,7 @@ use locus_kit::frames::MutationKind;
 use locus_kit::kg_fact::KGFact;
 
 use super::support::{
-    ACCESS, ACTIVE, NOW, REVIEW_BITS, SECRET, bits, file, fixture, regrade_events, regrade_source,
+    ACCESS, ACTIVE, MUTATE_NOW, NOW, REVIEW_BITS, SECRET, bits, file, fixture, regrade_events, regrade_source,
     row, with,
 };
 
@@ -113,14 +113,14 @@ fn tightening_above_the_floor_tightens_the_fact_and_relaxing_back_lowers_it_only
     let source = bits(&row(&f.storage, "drawers", &f.source.id), "adjectiveBitmap");
     let filed = with(source & !63, Some(16), None, None);
     file(&f, SECRET, filed, REVIEW_BITS);
-    f.estate.mutate(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Secret), None).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Secret), None, MUTATE_NOW).unwrap();
     let fact = row(&f.storage, "kg_facts", SECRET);
     assert_eq!((bits(&fact, "adjectiveBitmap") >> 6) & 63, 48, "tightened to secret");
     assert_eq!(bits(&fact, "operationalBitmap") & !KGFact::ACCESS_FLOOR_MASK, REVIEW_BITS, "other operational bits kept");
     let first = regrade_events(&f, SECRET).remove(0);
     assert_eq!(first.before_bitmaps.map(|b| b.1), Some(REVIEW_BITS));
     assert_eq!(first.after_bitmaps.1, bits(&fact, "operationalBitmap"), "the event records the floor it wrote");
-    f.estate.mutate(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Normal), None).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Normal), None, MUTATE_NOW).unwrap();
     assert_eq!(bits(&row(&f.storage, "kg_facts", SECRET), "adjectiveBitmap"), filed, "lowered only to its floor (elevated)");
     // A fact filed under the source's own access goes all the way back.
     assert_eq!(bits(&row(&f.storage, "kg_facts", ACTIVE), "adjectiveBitmap") & ACCESS, source & ACCESS);

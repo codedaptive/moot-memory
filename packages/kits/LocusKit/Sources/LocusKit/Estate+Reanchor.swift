@@ -35,11 +35,14 @@ public extension Estate {
     ///   - rowID: the drawer's `id`.
     ///   - toRoom: optional new room name.
     ///   - toLattice: optional new lattice anchor.
+    ///   - now: the instant the verb stamps on the placement write and its
+    ///     audit event.
     func reanchor(
         rowID: RowID,
         toRoom: RoomID? = nil,
         toWing: String? = nil,
-        toLattice: LatticeAnchor? = nil
+        toLattice: LatticeAnchor? = nil,
+        now: Date
     ) async throws {
         guard toRoom != nil || toWing != nil || toLattice != nil else {
             throw LocusKitError.invalidContent(
@@ -82,7 +85,7 @@ public extension Estate {
             toLattice: toLattice,
             changedBy: changedBy.isEmpty ? "estate" : changedBy,
             reason: "reanchored via Estate.reanchor",
-            now: Date()
+            now: now
         )
     }
 

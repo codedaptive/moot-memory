@@ -26,7 +26,7 @@ impl VectorStore {
         }
     }
 
-    // MARK: - HNSW graph maintenance (dreaming cadence duties)
+    // MARK: - HNSW graph maintenance (rebuild and BETA compaction)
 
     /// Rebuild the HNSW graph for one modelID partition from current float records.
     ///
@@ -37,10 +37,9 @@ impl VectorStore {
     /// falling back to exact scan. Increments `hnsw_build_count` — a LOAD
     /// (via `load_hnsw_graph_if_present`) does NOT increment this counter.
     ///
-    /// `rebuild_all_hnsw_indices` runs it for every resident graph. A swap
-    /// (`publish_shadow_generation`) runs the same rebuild for every model it
-    /// swaps once its flip commits, so the graph matches the new generation's
-    /// vectors, and retries it when the install guard abandons it.
+    /// A swap (`publish_shadow_generation`) runs the same rebuild for every
+    /// model it swaps once its flip commits, so the graph matches the new
+    /// generation's vectors, and retries it when the install guard abandons it.
     ///
     /// If the table has no float rows for `model_id`, any existing graph entry
     /// is removed and the `hnsw_graph` rows for this partition are deleted.
@@ -59,29 +58,6 @@ impl VectorStore {
     pub fn rebuild_hnsw_index(&self, model_id: &str) -> Result<(), SynapseKitError> {
         let _permit = self.admission.ordinary()?;
         self.rebuild_hnsw_index_attempt(model_id).map(|_| ())
-    }
-
-    /// Rebuild HNSW graphs for all modelIDs that currently have an active graph (THETA duty).
-    ///
-    /// Iterates over all active HNSW graph keys and calls `rebuild_hnsw_index` for
-    /// each. ModelIDs with no entry in `hnsw_indices` are skipped: they have no
-    /// graph to rebuild. A first graph is built by a shadow swap, not inline on
-    /// the query path (SYNAPSEKIT_SPEC B-13h); until a swap builds it, exact
-    /// search answers. The product caller is the Rust `VectorStoreHNSWAdapter` in
-    /// AriaMcpKit (`rebuild_float_index`, `dream_runner.rs`), reached from
-    /// DreamingDaemon's THETA cycle through NeuronKit's `HNSWGraphMaintenance` seam.
-    pub fn rebuild_all_hnsw_indices(&self) -> Result<(), SynapseKitError> {
-        let _permit = self.admission.ordinary()?;
-        // Snapshot the keys before mutation to avoid HashMap-during-iteration.
-        let model_ids: Vec<String> = {
-            let state = self.state.lock()
-                .map_err(|e| SynapseKitError::StoreUnavailable(e.to_string()))?;
-            state.hnsw_indices.keys().cloned().collect()
-        };
-        for model_id in &model_ids {
-            self.rebuild_hnsw_index(model_id)?;
-        }
-        Ok(())
     }
 
     /// Compact HNSW tombstones for one modelID partition (BETA duty).

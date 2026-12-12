@@ -37,7 +37,7 @@ impl DrawerStoreCore {
         // The store-level trust rule is SubstrateLib's S-1: an accepted row admits
         // only trust raw 3, 4 and 5 (canonical, derived, proposed) and refuses
         // raws 0-2, 6 (ambient) and 7-63. The estate accept pre-check
-        // (`estate_verbs/mutate.rs`) enforces the same set.
+        // (`estate_verbs/mutate_at.rs`) enforces the same set.
         let prior = BitmapFields {
             adjective: i64_value_of(row.get("adjectiveBitmap")) as u64,
             operational: i64_value_of(row.get("operationalBitmap")) as u64,

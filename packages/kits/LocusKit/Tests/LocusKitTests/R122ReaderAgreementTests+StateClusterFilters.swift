@@ -44,7 +44,7 @@ extension R122ReaderAgreementTests {
         var mismatches: [String] = []
         for (name, filter, admits) in Self.clusterFilters() {
             // The frame's own chain holds the cluster filter, so no state default is inserted.
-            let rows = await drain(estate.recall(RecallFrame(filterChain: [filter])))
+            let rows = await drain(estate.recall(RecallFrame(filterChain: [filter]), now: TestInstant.now))
             let admitted = rows.contains { $0.id == drawer.id }
             if admitted != admits.contains(raw) {
                 mismatches.append("\(name) admitted=\(admitted), expected \(admits.contains(raw))")

@@ -12,7 +12,7 @@ extension TemplateMaskTests {
 
     private func registry(_ url: URL) async throws -> (FactExtractorModelStore, any Storage) {
         let storage = TestStorage.sqlite(url)
-        _ = try await DrawerStore(storage: storage)
+        _ = try await DrawerStore(storage: storage, now: TestInstant.now)
         return (FactExtractorModelStore(storage: storage), storage)
     }
 

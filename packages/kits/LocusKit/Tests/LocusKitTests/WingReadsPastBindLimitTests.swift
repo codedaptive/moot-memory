@@ -25,7 +25,7 @@ struct WingReadsPastBindLimitTests {
         let url = TestScratch.directory
             .appendingPathComponent("locuskit-wing-bind-\(UUID().uuidString).sqlite")
         let storage = TestStorage.sqlite(url)
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: TestInstant.now)
         let nodeStore = NodeStore(storage: storage)
         let root = try await nodeStore.createRoot(displayName: "Estate", now: t(0))
         let wing = try await nodeStore.createNode(displayName: "big", parentId: root.id, now: t(1))

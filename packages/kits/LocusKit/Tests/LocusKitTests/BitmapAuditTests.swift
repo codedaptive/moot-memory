@@ -51,18 +51,6 @@ struct BitmapAuditTests {
 
     private static let SQLITE_TRANSIENT_TEST = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
-    /// ISO8601 formatter matching `DrawerStore.iso` so the test can
-    /// assert `changed_at` bit-for-bit against the value the store
-    /// would have written. `nonisolated(unsafe)` mirrors the
-    /// production-side annotation: `ISO8601DateFormatter` is
-    /// documented thread-safe for `string(from:)` and we never mutate
-    /// the formatter after init.
-    nonisolated(unsafe) private static let iso: ISO8601DateFormatter = {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return f
-    }()
-
     /// Audit-log events for a row, in append order. The audit_log table is the
     /// source of truth; there is no separate bitmap_audit table.
     func auditEvents(_ store: DrawerStore, _ id: String) async throws -> [AuditEvent] {

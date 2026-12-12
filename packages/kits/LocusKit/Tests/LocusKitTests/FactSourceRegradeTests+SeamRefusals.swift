@@ -9,7 +9,7 @@ extension FactSourceRegradeTests {
     @Test("a kg_facts row whose id or sourceDrawerID is not text is refused at the seam, naming the column, and nothing is written")
     func aNonTextFactIdentityIsRefused() async throws {
         let f = try await fixture()
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.restricted))
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.restricted), now: filedAt)
         let base = try await record(f.storage, "kg_facts", Self.active)
         for column in ["id", "sourceDrawerID"] {
             var sent = base
@@ -31,7 +31,7 @@ extension FactSourceRegradeTests {
     @Test("a governed column sent under another letter case is refused at the seam, on kg_facts and drawers, and nothing is written")
     func aCaseVariantColumnIsRefused() async throws {
         let f = try await fixture()
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.restricted))
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.restricted), now: filedAt)
         let fact = try await record(f.storage, "kg_facts", Self.active)
         let drawer = try await record(f.storage, "drawers", f.source.id)
         let seam = InboundSyncStorage(wrapping: f.storage)

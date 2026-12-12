@@ -48,10 +48,10 @@ public struct BundleMaterializer {
     /// accepted). `drawersIn` returns ALL non-tombstoned rows including
     /// superseded / withdrawn / decayed / expired / rejected, so the filter
     /// to `State.isClusterA` runs here before folding. It is applied here,
-    /// not by the caller, so callers pass only the wing and room.
+    /// not by the caller, so callers pass no state filter.
     @discardableResult
     public func materializeRoom(wing: String, room: String,
-                                now: Date = Date()) async throws -> CountVector256 {
+                                now: Date) async throws -> CountVector256 {
         let all = try await drawers.drawersIn(wing: wing, room: room)
         let active = all.filter { $0.state.isClusterA }
         let fingerprints = active.map { families.fingerprint(of: $0) }
@@ -66,7 +66,7 @@ public struct BundleMaterializer {
     /// may materialize rooms in any order and roll up afterward.
     /// Returns the wing-level count-vector.
     @discardableResult
-    public func rollUpWing(wing: String, now: Date = Date()) async throws -> CountVector256 {
+    public func rollUpWing(wing: String, now: Date) async throws -> CountVector256 {
         let roomBundles = try await bundles.rooms(forWing: wing, kind: .activeA)
         var acc = CountVector256()
         for entry in roomBundles {

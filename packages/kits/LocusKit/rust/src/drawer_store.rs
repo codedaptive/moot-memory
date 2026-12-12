@@ -511,7 +511,7 @@ pub trait DrawerStore: Send + Sync {
     /// the lineage head: the row that superseded the
     /// excluded predecessor (or a later link in the chain).
     ///
-    /// The revive guard (`Estate::mutate` with `Revive`) consults this to
+    /// The revive guard (`Estate::mutate_at` with `Revive`) consults this to
     /// decide whether reviving a superseded row would create two active
     /// rows claiming the same lineage position — a domain contradiction
     /// (cookbook §6.2). The predicate is the Cluster-A set, wider than the
@@ -798,7 +798,8 @@ pub trait DrawerStore: Send + Sync {
     ///
     /// Silently succeeds on an empty slice. On storage error, returns the
     /// first `LocusKitError` encountered; partial inserts are rolled back.
-    fn insert_recall_traces(&self, _items: &[RecallTraceItem]) -> Result<(), LocusKitError> {
+    /// `now` is the caller's instant for the source transaction's derived rows.
+    fn insert_recall_traces(&self, _items: &[RecallTraceItem], _now: i64) -> Result<(), LocusKitError> {
         Err(LocusKitError::DatabaseUnavailable(
             "insert_recall_traces not implemented for this DrawerStore impl".to_string(),
         ))
@@ -1007,10 +1008,12 @@ pub trait DrawerStore: Send + Sync {
     ///
     /// - `drawer_id`: target drawer identifier.
     /// - `anomalous`: `true` sets bit 26; `false` clears it.
+    /// - `now`: the caller's instant for the source transaction's derived rows.
     fn set_anomalous_flag(
         &self,
         _drawer_id: &str,
         _anomalous: bool,
+        _now: i64,
     ) -> Result<usize, LocusKitError> {
         Err(LocusKitError::DatabaseUnavailable(
             "set_anomalous_flag not implemented for this DrawerStore impl".to_string(),
@@ -1026,10 +1029,23 @@ pub trait DrawerStore: Send + Sync {
     /// or lineage field touched, no content digest bump. The enrichment
     /// stage calls this after the drawer write; every content write NULLs
     /// the column again. Returns the count of rows updated (0 = drawer not
-    /// found; 1 = success).
-    fn set_ssc_facts(&self, _drawer_id: &str, _facts: Option<&str>) -> Result<usize, LocusKitError> {
+    /// found; 1 = success). `now` is the caller's instant for the source
+    /// transaction's derived rows.
+    fn set_ssc_facts(&self, _drawer_id: &str, _facts: Option<&str>, _now: i64) -> Result<usize, LocusKitError> {
         Err(LocusKitError::DatabaseUnavailable(
             "set_ssc_facts not implemented for this DrawerStore impl".to_string(),
+        ))
+    }
+
+    /// Overwrite a dataset handle drawer's `content` in place, clearing its
+    /// content-derived bits and columns in the same UPDATE, inside one
+    /// serializable source transaction at the caller's instant `now`. No audit
+    /// event, no supersession cascade. Rust twin of Swift's internal
+    /// `DrawerStore.updateDatasetContent`. Returns the count of rows updated
+    /// (0 = drawer not found).
+    fn update_dataset_content(&self, _drawer_id: &str, _content: &str, _now: i64) -> Result<usize, LocusKitError> {
+        Err(LocusKitError::DatabaseUnavailable(
+            "update_dataset_content not implemented for this DrawerStore impl".to_string(),
         ))
     }
 
@@ -1037,10 +1053,11 @@ pub trait DrawerStore: Send + Sync {
     /// written under the active encoder model. A DERIVED SIGNAL write (the
     /// duty owns it): no audit event, no cascade, no digest bump.
     /// Read-modify-write like `set_anomalous_flag`. Returns 0 when the
-    /// drawer is not found or the bit is already set; 1 on a write.
-    fn set_span_indexed(&self, _drawer_id: &str) -> Result<usize, LocusKitError> {
+    /// drawer is not found or the bit is already set; 1 on a write. `now` is
+    /// the caller's instant for the source transaction's derived rows.
+    fn set_span_indexed_at(&self, _drawer_id: &str, _now: i64) -> Result<usize, LocusKitError> {
         Err(LocusKitError::DatabaseUnavailable(
-            "set_span_indexed not implemented for this DrawerStore impl".to_string(),
+            "set_span_indexed_at not implemented for this DrawerStore impl".to_string(),
         ))
     }
 
@@ -1070,7 +1087,7 @@ pub trait DrawerStore: Send + Sync {
     /// Set or clear kg-fact bit 14 (`FACT_VECTORS_INDEXED_FLAG`) on one
     /// fact row: set after the fact's two span vectors were written under
     /// the active encoder model, cleared after they were deleted. A DERIVED
-    /// SIGNAL write, the same class as drawer bit 27 (`set_span_indexed`):
+    /// SIGNAL write, the same class as drawer bit 27 (`set_span_indexed_at`):
     /// no audit event, no cascade. Returns 0 when the fact is not found or
     /// the bit already had the requested value; 1 on a write.
     fn set_fact_vectors_indexed(&self, _fact_id: &str, _indexed: bool) -> Result<usize, LocusKitError> {
@@ -1121,16 +1138,18 @@ pub trait DrawerStore: Send + Sync {
         ))
     }
 
-    /// Mark one drawer settled for the active distilled-fact recipe.
-    fn set_facts_extracted(&self, _drawer_id: &str) -> Result<usize, LocusKitError> {
+    /// Mark one drawer settled for the active distilled-fact recipe. `now` is
+    /// the caller's instant for the source transaction's derived rows.
+    fn set_facts_extracted_at(&self, _drawer_id: &str, _now: i64) -> Result<usize, LocusKitError> {
         Err(LocusKitError::DatabaseUnavailable(
-            "set_facts_extracted not implemented for this DrawerStore impl".to_string()))
+            "set_facts_extracted_at not implemented for this DrawerStore impl".to_string()))
     }
 
     /// Compare-and-set settlement: writes bit 28 only if the drawer remains
-    /// live and its content equals the inference snapshot.
+    /// live and its content equals the inference snapshot. `now` is the
+    /// caller's instant for the source transaction's derived rows.
     fn set_facts_extracted_if_content_matches(
-        &self, _drawer_id: &str, _expected_content: &str
+        &self, _drawer_id: &str, _expected_content: &str, _now: i64
     ) -> Result<usize, LocusKitError> {
         Err(LocusKitError::DatabaseUnavailable(
             "set_facts_extracted_if_content_matches not implemented for this DrawerStore impl".to_string()))
@@ -1196,9 +1215,10 @@ pub trait DrawerStore: Send + Sync {
     /// Settle one source as REJECTED by the active recipe: bits 28 and 29
     /// together, only while the drawer is a fact-extraction source, its content
     /// equals the inference snapshot, and `recipe_id` is active. `None` refuses
-    /// a changed source/recipe; `Some(0)` is already settled.
+    /// a changed source/recipe; `Some(0)` is already settled. `now` is the
+    /// caller's instant for the source transaction's derived rows.
     fn mark_fact_extraction_rejected(&self, _source_id: &str, _expected_content: &str,
-        _recipe_id: &str) -> Result<Option<usize>, LocusKitError> {
+        _recipe_id: &str, _now: i64) -> Result<Option<usize>, LocusKitError> {
         Err(LocusKitError::DatabaseUnavailable(
             "mark_fact_extraction_rejected not implemented for this DrawerStore impl".to_string()))
     }
@@ -1210,9 +1230,10 @@ pub trait DrawerStore: Send + Sync {
     /// transaction (the guard `mark_fact_extraction_rejected` uses, so a recipe
     /// activation landing first leaves the source owed). Returns `None` when
     /// the source or recipe changed, `Some(0)` when already settled,
-    /// `Some(1)` when written.
+    /// `Some(1)` when written. `now` is the caller's instant for the source
+    /// transaction's derived rows.
     fn mark_fact_extraction_settled(&self, _source_id: &str, _expected_content: &str,
-        _recipe_id: &str) -> Result<Option<usize>, LocusKitError> {
+        _recipe_id: &str, _now: i64) -> Result<Option<usize>, LocusKitError> {
         Err(LocusKitError::DatabaseUnavailable(
             "mark_fact_extraction_settled not implemented for this DrawerStore impl".to_string()))
     }

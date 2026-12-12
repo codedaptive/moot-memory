@@ -14,7 +14,7 @@ struct RegistryActiveBitTests {
 
     @Test func encoderActivationPreservesOtherBits() async throws {
         let storage = TestStorage.sqlite(TestStorage.tempURL())
-        _ = try await DrawerStore(storage: storage)
+        _ = try await DrawerStore(storage: storage, now: TestInstant.now)
         let registry = EncoderModelStore(storage: storage)
         try await registry.upsert(ModelRegistryRows.encoder("a"))
         try await registry.upsert(ModelRegistryRows.encoder("b"))
@@ -27,7 +27,7 @@ struct RegistryActiveBitTests {
 
     @Test func recipeActivationPreservesOtherBits() async throws {
         let storage = TestStorage.sqlite(TestStorage.tempURL())
-        _ = try await DrawerStore(storage: storage)
+        _ = try await DrawerStore(storage: storage, now: TestInstant.now)
         let registry = FactExtractorModelStore(storage: storage)
         try await registry.upsert(ModelRegistryRows.recipe("a"))
         try await registry.upsert(ModelRegistryRows.recipe("b"))
@@ -59,7 +59,7 @@ struct RegistryActiveBitTests {
     ])
     func factExtractionReadersAcceptRecipeWithOtherBits(_ row: FactExtractionCase) async throws {
         let storage = TestStorage.sqlite(TestStorage.tempURL())
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: TestInstant.now)
         let registry = FactExtractorModelStore(storage: storage)
         try await registry.upsert(ModelRegistryRows.recipe("a"))
         try await ModelRegistryRows.setStoredBitmap(storage, table: "fact_extractor_models", key: "recipe_id",
@@ -67,7 +67,7 @@ struct RegistryActiveBitTests {
         let id = UUID().uuidString
         let filedAt = Date(timeIntervalSince1970: 1_700_000_000)
         try await store.addDrawer(Drawer(id: id, content: "test content", parentNodeId: UUID().uuidString,
-                                         addedBy: "test", filedAt: filedAt, embeddingModelID: "test", udcCode: "001"))
+                                         addedBy: "test", filedAt: filedAt, embeddingModelID: "test", udcCode: "001"), now: filedAt)
         let result: Int?
         switch row.reader {
         case .publishExtractedFacts:
@@ -78,10 +78,10 @@ struct RegistryActiveBitTests {
                                                            recipeID: "a", facts: [fact], now: filedAt)
         case .markFactExtractionRejected:
             result = try await store.markFactExtractionRejected(sourceID: id, expectedContent: "test content",
-                                                                recipeID: "a")
+                                                                recipeID: "a", now: filedAt)
         case .markFactExtractionSettled:
             result = try await store.markFactExtractionSettled(sourceID: id, expectedContent: "test content",
-                                                               recipeID: "a")
+                                                               recipeID: "a", now: filedAt)
         }
         #expect(result == row.result)
         #expect(try await store.getDrawer(id: id)?.areFactsExtracted == row.settled)

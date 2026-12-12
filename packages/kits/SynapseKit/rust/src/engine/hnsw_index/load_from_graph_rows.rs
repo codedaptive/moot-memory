@@ -56,7 +56,7 @@ impl HNSWIndex {
         // is a compact array index, so a crafted row must never reach the
         // allocation phases. One invalid row rejects the WHOLE persisted
         // graph — the index stays empty (`has_graph()` → false) and the
-        // caller falls back to exact scan until the next THETA rebuild —
+        // caller falls back to exact scan until the next rebuild —
         // rather than reconstructing a partial topology from corrupt state.
         // `query_hnsw_graph_rows` applies the same bounds at the store layer;
         // this check also covers direct engine callers.

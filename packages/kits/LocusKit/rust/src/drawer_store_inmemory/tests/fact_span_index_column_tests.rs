@@ -20,7 +20,7 @@ fn fresh_row_has_no_facts_and_is_span_index_debt() {
     assert_eq!(debt.iter().map(|x| x.id.as_str()).collect::<Vec<_>>(), vec![d.id.as_str()]);
 }
 
-/// set_ssc_facts writes the column; set_span_indexed sets bit 27 once
+/// set_ssc_facts writes the column; set_span_indexed_at sets bit 27 once
 /// and leaves the debt queue. Failure mode: a port that stores facts
 /// but never clears them, or that sets a different bit.
 #[test]
@@ -28,9 +28,9 @@ fn ssc_facts_and_span_index_write_and_read_back() {
     let store = open_store();
     let d = sample_drawer("dr2", "w", "k", "meeting moved thursday");
     store.add_drawer(&d, NOW).unwrap();
-    assert_eq!(store.set_ssc_facts(&d.id, Some("kind: meeting, when: thursday")).unwrap(), 1);
-    assert_eq!(store.set_span_indexed(&d.id).unwrap(), 1);
-    assert_eq!(store.set_span_indexed(&d.id).unwrap(), 0, "already set: no write");
+    assert_eq!(store.set_ssc_facts(&d.id, Some("kind: meeting, when: thursday"), NOW).unwrap(), 1);
+    assert_eq!(store.set_span_indexed_at(&d.id, NOW).unwrap(), 1);
+    assert_eq!(store.set_span_indexed_at(&d.id, NOW).unwrap(), 0, "already set: no write");
     let loaded = store.get_drawer(&d.id).unwrap().unwrap();
     assert_eq!(loaded.ssc_facts.as_deref(), Some("kind: meeting, when: thursday"));
     assert!(loaded.is_span_indexed());
@@ -40,11 +40,11 @@ fn ssc_facts_and_span_index_write_and_read_back() {
     assert_eq!(loaded.content, "meeting moved thursday");
     assert!(loaded.tombstoned_at.is_none());
     // Clearing the facts is an explicit None write.
-    assert_eq!(store.set_ssc_facts(&d.id, None).unwrap(), 1);
+    assert_eq!(store.set_ssc_facts(&d.id, None, NOW).unwrap(), 1);
     assert!(store.get_drawer(&d.id).unwrap().unwrap().ssc_facts.is_none());
-    assert!(store.set_ssc_facts(&d.id, Some("")).is_err(), "empty facts are a caller bug");
+    assert!(store.set_ssc_facts(&d.id, Some(""), NOW).is_err(), "empty facts are a caller bug");
     assert_eq!(
-        store.set_ssc_facts("99999999-9999-4999-8999-999999999999", Some("x")).unwrap(),
+        store.set_ssc_facts("99999999-9999-4999-8999-999999999999", Some("x"), NOW).unwrap(),
         0
     );
 }
@@ -57,9 +57,9 @@ fn expunge_clears_facts_and_span_index_with_content() {
     let store = open_store();
     let d = sample_drawer("dr4", "w", "k", "derivable content");
     store.add_drawer(&d, NOW).unwrap();
-    store.set_ssc_facts(&d.id, Some("kind: note")).unwrap();
-    store.set_span_indexed(&d.id).unwrap();
-    store.set_facts_extracted(&d.id).unwrap();
+    store.set_ssc_facts(&d.id, Some("kind: note"), NOW).unwrap();
+    store.set_span_indexed_at(&d.id, NOW).unwrap();
+    store.set_facts_extracted_at(&d.id, NOW).unwrap();
     store
         .expunge_gated(&d.id, "alice", Some("erasure covers derived columns"), NOW + 500, true, crate::adjectives::AdjectiveSensitivity::Secret, false)
         .unwrap();
@@ -77,7 +77,7 @@ fn content_write_helper_clears_facts() {
     let store = open_store();
     let d = sample_drawer("dr5", "w", "k", "{\"orig\":true}");
     store.add_drawer(&d, NOW).unwrap();
-    store.set_ssc_facts(&d.id, Some("kind: dataset")).unwrap();
+    store.set_ssc_facts(&d.id, Some("kind: dataset"), NOW).unwrap();
     let row_store = store.storage().row_store();
     let mut values = BTreeMap::new();
     values.insert(

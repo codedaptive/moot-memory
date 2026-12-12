@@ -20,7 +20,8 @@ extension SensitivityInheritanceTests {
         // Capture a restricted drawer and propose against it.
         let estate = try await Estate.create(
             storage: TestStorage.sqlite(path),
-            owner: OwnerCredentials(ownerIdentifier: "test-owner")
+            owner: OwnerCredentials(ownerIdentifier: "test-owner"),
+            now: TestInstant.now
         )
         let frame = CaptureFrame(
             content: "restricted knowledge",
@@ -59,7 +60,8 @@ extension SensitivityInheritanceTests {
 
         let estate = try await Estate.create(
             storage: TestStorage.sqlite(path),
-            owner: OwnerCredentials(ownerIdentifier: "test-owner")
+            owner: OwnerCredentials(ownerIdentifier: "test-owner"),
+            now: TestInstant.now
         )
         let frame = CaptureFrame(
             content: "normal knowledge",
@@ -89,7 +91,8 @@ extension SensitivityInheritanceTests {
 
         let estate = try await Estate.create(
             storage: TestStorage.sqlite(path),
-            owner: OwnerCredentials(ownerIdentifier: "test-owner")
+            owner: OwnerCredentials(ownerIdentifier: "test-owner"),
+            now: TestInstant.now
         )
         let frame = CaptureFrame(
             content: "secret knowledge",

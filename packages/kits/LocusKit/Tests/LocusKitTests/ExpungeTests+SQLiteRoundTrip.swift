@@ -26,8 +26,8 @@ extension ExpungeTests {
         // Write and expunge in one store lifetime, then let it go out of scope
         // so the WAL is checkpointed to the main file.
         do {
-            let store = try await DrawerStore(storage: TestStorage.sqlite(url))
-            try await store.addDrawer(sampleDrawer(id: Self.idActive))
+            let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: expungeNow)
+            try await store.addDrawer(sampleDrawer(id: Self.idActive), now: expungeNow)
             try await store.expungeGated(
                 drawerId: Self.idActive,
                 changedBy: "round-trip-test",
@@ -67,9 +67,9 @@ extension ExpungeTests {
         let expungeId = Self.idActive  // aaaaaaaa-...
 
         do {
-            let store = try await DrawerStore(storage: TestStorage.sqlite(url))
-            try await store.addDrawer(sampleDrawer(id: liveId))
-            try await store.addDrawer(sampleDrawer(id: expungeId))
+            let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
+            try await store.addDrawer(sampleDrawer(id: liveId), now: TestInstant.now)
+            try await store.addDrawer(sampleDrawer(id: expungeId), now: TestInstant.now)
             try await store.expungeGated(
                 drawerId: expungeId,
                 changedBy: "filter-test",
@@ -105,8 +105,8 @@ extension ExpungeTests {
         let drawerId = Self.idActive
 
         do {
-            let store = try await DrawerStore(storage: TestStorage.sqlite(url))
-            try await store.addDrawer(sampleDrawer(id: drawerId))
+            let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
+            try await store.addDrawer(sampleDrawer(id: drawerId), now: TestInstant.now)
             try await store.expungeGated(
                 drawerId: drawerId,
                 changedBy: "format-test",

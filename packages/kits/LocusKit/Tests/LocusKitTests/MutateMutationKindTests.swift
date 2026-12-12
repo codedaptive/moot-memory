@@ -27,7 +27,8 @@ struct MutateMutationKindTests {
         let storage: any Storage = TestStorage.sqlite(path)
         let estate = try await Estate.create(
             storage: storage,
-            owner: OwnerCredentials(ownerIdentifier: "test-owner")
+            owner: OwnerCredentials(ownerIdentifier: "test-owner"),
+            now: TestInstant.now
         )
         return (estate, storage)
     }
@@ -52,8 +53,8 @@ struct MutateMutationKindTests {
     /// An accepted drawer at canonical trust.
     func captureAccepted(in estate: Estate) async throws -> Drawer {
         let drawer = try await captureActive(in: estate)
-        try await estate.mutate(rowID: drawer.id, kind: .correctTrust(.canonical))
-        try await estate.mutate(rowID: drawer.id, kind: .accept)
+        try await estate.mutate(rowID: drawer.id, kind: .correctTrust(.canonical), now: TestInstant.now)
+        try await estate.mutate(rowID: drawer.id, kind: .accept, now: TestInstant.now)
         #expect(try await peek(estate, id: drawer.id).state == .accepted)
         return drawer
     }

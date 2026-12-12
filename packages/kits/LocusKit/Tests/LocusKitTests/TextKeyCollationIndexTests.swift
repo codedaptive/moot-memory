@@ -12,7 +12,7 @@ struct TextKeyCollationIndexTests {
     ]
 
     @Test func byteOrderIndicesAreDeclaredOnLocusKitsOwnTables() {
-        #expect(LocusKitSchema.schema.version == 24)
+        #expect(LocusKitSchema.schema.version == 25)
         for expected in Self.expected {
             for declarations in [LocusKitSchema.indices, LocusKitSchema.schema.indices] {
                 let matches = declarations.filter { $0.name == expected.name }

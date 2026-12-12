@@ -1,4 +1,4 @@
-// One function of 197 lines; stays whole under the small-files conversion's no-logic-change rule.
+// One function of 214 lines; stays whole under the small-files conversion's no-logic-change rule.
 use super::*;
 
 /// Build the complete LocusKit schema as a `SchemaDeclaration`.
@@ -26,8 +26,8 @@ pub fn schema() -> SchemaDeclaration {
             keys_table(),
             nodes_table(),
             erasure_ledger_table(),
-            snapshot_registry_table(),
-            snapshot_attestations_table(),
+            persistence_kit::snapshot_registry::registry_table_declaration(),
+            persistence_kit::snapshot_registry::attestations_table_declaration(),
             // The span-encoder registry (Encoder Rerank Program, v19).
             encoder_models_table(),
             // Distilled Fact Extraction provider/model registry (v20).
@@ -35,17 +35,20 @@ pub fn schema() -> SchemaDeclaration {
         ],
         indices: indices(),
         migrations: vec![
-            // SIX hops: v10 → v19, v19 → v20, v20 → v21, v21 → v22,
-            // v22 → v23 and v23 → v24. A v10 estate (CE 1.0.35/1.0.37)
-            // traverses all six; an estate at 19, 20, 21, 22 or 23 receives
-            // only the hops above it. Every operation is idempotent —
+            // SEVEN hops: v10 → v19, v19 → v20, v20 → v21, v21 → v22,
+            // v22 → v23, v23 → v24 and v24 → v25. A v10 estate (CE
+            // 1.0.35/1.0.37) traverses all seven; an estate at 19, 20, 21, 22,
+            // 23 or 24 receives only the hops above it. Every operation is idempotent —
             // AddColumn skips a present column (PRAGMA table_info probe),
             // CreateTable and AddIndex are IF NOT EXISTS, DropIndex is IF
             // EXISTS, a rebuild of a table already at its declaration changes
-            // nothing — so a fresh estate, which the runner creates at the
-            // current layout before replaying the ladder, is unchanged by
-            // every hop. Populated estates exist at 10, 19, 20, 21, 22 or 23;
-            // nothing else is supported here (see `upgrade_path`).
+            // nothing. A fresh estate is created at the current layout before
+            // the ladder replays, so a hop changes nothing where the declared
+            // layout already holds what it adds; the v24 → v25 hop adds the
+            // three snapshot HLC columns wherever they are absent: every
+            // populated v24 estate, and a fresh estate whose registry
+            // declaration does not list them. Populated estates exist at 10, 19, 20, 21, 22, 23 or
+            // 24; nothing else is supported here (see `upgrade_path`).
             // Must stay identical to the other port's declaration.
             Migration {
                 from_version: SUPPORTED_UPGRADE_FLOOR,
@@ -198,6 +201,20 @@ pub fn schema() -> SchemaDeclaration {
                     SchemaOperation::DropIndex { name: "idx_drawers_span_debt".to_string() },
                     SchemaOperation::DropIndex { name: "idx_kg_facts_vector_debt".to_string() },
                     SchemaOperation::DropIndex { name: "idx_kg_facts_vector_holders".to_string() },
+                ],
+            },
+            // v25: the snapshot HLC at full precision (PERSISTENCEKIT_SPEC B-28).
+            // Explicit AddColumn, so the hop does not depend on which columns
+            // PersistenceKit's `registry_table_declaration` lists. AddColumn skips
+            // a present column: idempotent, and a no-op where the declaration
+            // already has them. No backfill: a pre-hop row reads 0 in each.
+            Migration {
+                from_version: 24,
+                to_version: 25,
+                operations: vec![
+                    SchemaOperation::AddColumn { table: "snapshot_registry".to_string(), column: ColumnDeclaration::int("physical_time").with_default(TypedValue::Int(0)) },
+                    SchemaOperation::AddColumn { table: "snapshot_registry".to_string(), column: ColumnDeclaration::int("logical_count").with_default(TypedValue::Int(0)) },
+                    SchemaOperation::AddColumn { table: "snapshot_registry".to_string(), column: ColumnDeclaration::int("node_id").with_default(TypedValue::Int(0)) },
                 ],
             },
         ],

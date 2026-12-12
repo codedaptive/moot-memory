@@ -10,7 +10,7 @@ extension FactSourceRegradeTests {
     func exportabilityAloneRegrades() async throws {
         let f = try await fixture()
         // An accepted fact needs a canonical source (S-1).
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.canonical))
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.canonical), now: filedAt)
         let canonical = try await row(f.storage, "drawers", f.source.id)
         let accepted = "00000000-0000-4000-8000-00000000f00b"
         try await f.estate.store.addKGFact(KGFact(id: accepted, subject: "s", predicate: "p", object: "o",
@@ -28,7 +28,7 @@ extension FactSourceRegradeTests {
         // public with one event (LOCUSKIT_SPEC § FACT_SOURCE_REGRADE, Floor);
         // the accepted fact stays as it is (LOCUSKIT_SPEC § FACT_SOURCE_REGRADE,
         // Scope, Accepted facts), and retired facts are not re-graded.
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctExportability(.public_))
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctExportability(.public_), now: filedAt)
         let source = try await row(f.storage, "drawers", f.source.id)
         #expect(FactSourceRegrade.isPublic(bits(source, "adjectiveBitmap")), "the source is public")
         for id in Self.regraded {
@@ -47,7 +47,7 @@ extension FactSourceRegradeTests {
         let open = "00000000-0000-4000-8000-00000000f011"
         try await file(f, open, adjective: bits(source, "adjectiveBitmap") & ~63)
         let openBefore = try await row(f.storage, "kg_facts", open)
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctExportability(.private_))
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctExportability(.private_), now: filedAt)
         let privateSource = try await row(f.storage, "drawers", f.source.id)
         let fact = try await row(f.storage, "kg_facts", open)
         #expect(bits(fact, "adjectiveBitmap") & FactSourceRegrade.accessMask
@@ -71,7 +71,7 @@ extension FactSourceRegradeTests {
         // The same correction again writes nothing: no drawer row or event, no fact row or event.
         let drawerEvents = try await events(f.estate, f.source.id).count
         let factEvents = try await events(f.estate, open).count
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctExportability(.private_))
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctExportability(.private_), now: filedAt)
         #expect(try await events(f.estate, f.source.id).count == drawerEvents, "no drawer event")
         #expect(try await row(f.storage, "drawers", f.source.id).values == privateSource.values, "no drawer write")
         #expect(try await events(f.estate, open).count == factEvents, "no fact event")

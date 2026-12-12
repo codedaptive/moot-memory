@@ -1,7 +1,5 @@
 //! `distance_from_bytes`: the three float metrics read straight from payload bytes.
 
-use super::*;
-
 /// Distance between `probe` and the stored vector `bytes` (little-endian
 /// f32, `probe.len()` lanes) under `metric`, lower meaning closer for all
 /// three metrics:

@@ -3,7 +3,8 @@ use crate::estate_identity_key_store::{EstateIdentityKeyStore, FileEstateIdentit
 use crate::estate_types::EstateError;
 use crate::test_scratch::ScratchDir;
 use ed25519_dalek::SigningKey;
-use rand_core::OsRng;
+use getrandom::SysRng;
+use rand_core::UnwrapErr;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use uuid::Uuid;
@@ -17,7 +18,7 @@ fn file_store_file_is_created_mode_0600() {
     let scratch = ScratchDir::new("file-store-mode-file");
     let folder = scratch.path().join("identity");
     let id = Uuid::new_v4();
-    let key = SigningKey::generate(&mut OsRng);
+    let key = SigningKey::generate(&mut UnwrapErr(SysRng));
     FileEstateIdentityKeyStore::new(folder.clone())
         .store_private_key(&key, id)
         .expect("store");
@@ -36,7 +37,7 @@ fn file_store_folder_is_created_mode_0700() {
     let folder = scratch.path().join("identity");
     assert!(!folder.exists(), "the folder starts absent");
     let id = Uuid::new_v4();
-    let key = SigningKey::generate(&mut OsRng);
+    let key = SigningKey::generate(&mut UnwrapErr(SysRng));
     FileEstateIdentityKeyStore::new(folder.clone())
         .store_private_key(&key, id)
         .expect("store creates the folder");
@@ -54,8 +55,8 @@ fn file_store_second_store_is_refused_and_bytes_unchanged() {
     let folder = scratch.path().join("identity");
     let id = Uuid::new_v4();
     let store = FileEstateIdentityKeyStore::new(folder.clone());
-    let first = SigningKey::generate(&mut OsRng);
-    let second = SigningKey::generate(&mut OsRng);
+    let first = SigningKey::generate(&mut UnwrapErr(SysRng));
+    let second = SigningKey::generate(&mut UnwrapErr(SysRng));
     store.store_private_key(&first, id).expect("first store");
     let before = std::fs::read(key_file(&folder, id)).expect("key file");
 
@@ -102,7 +103,7 @@ fn file_store_symlinked_key_is_refused() {
     let folder = scratch.path().join("identity");
     private_folder(&folder);
     let target = scratch.path().join("elsewhere.bin");
-    let seed = SigningKey::generate(&mut OsRng).to_bytes();
+    let seed = SigningKey::generate(&mut UnwrapErr(SysRng)).to_bytes();
     std::fs::write(&target, seed).expect("target file");
     let id = Uuid::new_v4();
     std::os::unix::fs::symlink(&target, key_file(&folder, id)).expect("symlink");
@@ -129,7 +130,7 @@ fn file_store_symlinked_folder_is_refused() {
     let link = scratch.path().join("link");
     std::os::unix::fs::symlink(&real, &link).expect("symlink");
     let id = Uuid::new_v4();
-    let key = SigningKey::generate(&mut OsRng);
+    let key = SigningKey::generate(&mut UnwrapErr(SysRng));
     let store = FileEstateIdentityKeyStore::new(link.clone());
 
     assert!(
@@ -157,7 +158,7 @@ fn file_store_folder_with_group_or_other_bits_is_refused() {
         std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(mode))
             .expect("chmod folder");
         let id = Uuid::new_v4();
-        let key = SigningKey::generate(&mut OsRng);
+        let key = SigningKey::generate(&mut UnwrapErr(SysRng));
         let store = FileEstateIdentityKeyStore::new(folder.clone());
 
         assert!(
@@ -184,7 +185,7 @@ fn file_store_non_regular_entry_is_refused() {
     private_folder(&folder);
     let id = Uuid::new_v4();
     std::fs::create_dir(key_file(&folder, id)).expect("directory named like a key");
-    let key = SigningKey::generate(&mut OsRng);
+    let key = SigningKey::generate(&mut UnwrapErr(SysRng));
     let store = FileEstateIdentityKeyStore::new(folder.clone());
 
     assert!(
@@ -233,7 +234,7 @@ fn file_store_delete_is_idempotent() {
     let id = Uuid::new_v4();
     let store = FileEstateIdentityKeyStore::new(folder.clone());
     store
-        .store_private_key(&SigningKey::generate(&mut OsRng), id)
+        .store_private_key(&SigningKey::generate(&mut UnwrapErr(SysRng)), id)
         .expect("store");
 
     store.delete_private_key(id).expect("first delete");

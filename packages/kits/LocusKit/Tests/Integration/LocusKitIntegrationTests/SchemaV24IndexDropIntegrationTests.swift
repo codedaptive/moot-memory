@@ -11,8 +11,8 @@ import Testing
 
 @Suite("Locus v24 index-drop integration")
 struct SchemaV24IndexDropIntegrationTests {
-    @Test("Locus ladder + SQLite: populated file23 reopens24, drops only old indices and preserves every row")
-    func sqlite23Reopens24DroppingOnlyLegacyIndicesAndPreservingRows() async throws {
+    @Test("Locus ladder + SQLite: populated file23 reopens25, drops only old indices and preserves every row")
+    func sqlite23Reopens25DroppingOnlyLegacyIndicesAndPreservingRows() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("locus-v24-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let outcome: Result<Void, any Error>
@@ -31,7 +31,7 @@ struct SchemaV24IndexDropIntegrationTests {
             requireBefore(beforeNames)
             try await withStorage(try sqlite(url)) { storage in
                 try await storage.open(schema: LocusKitSchema.schema)
-                #expect(try await storage.currentSchemaVersion(for: "LocusKit") == 24)
+                #expect(try await storage.currentSchemaVersion(for: "LocusKit") == 25)
                 let afterRows = try await snapshot(storage)
                 try requirePopulated(afterRows)
                 #expect(afterRows == beforeRows)
@@ -60,7 +60,7 @@ struct SchemaV24IndexDropIntegrationTests {
         requireBefore(beforeNames)
         try await withStorage(postgres(url)) { storage in
             try await storage.open(schema: LocusKitSchema.schema)
-            #expect(try await storage.currentSchemaVersion(for: "LocusKit") == 24)
+            #expect(try await storage.currentSchemaVersion(for: "LocusKit") == 25)
             let afterRows = try await snapshot(storage)
             try requirePopulated(afterRows)
             #expect(afterRows == beforeRows)
@@ -69,16 +69,15 @@ struct SchemaV24IndexDropIntegrationTests {
         }
     }
 
-    @Test("Locus ladder + live PostgreSQL: fresh estate replays through24 with absent legacy indices", .freshPostgreSQLDatabase)
-    func livePostgreSQLFreshEstateReplaysLadder24WithAbsentLegacyIndices() async throws {
+    @Test("Locus ladder + live PostgreSQL: fresh estate replays through25 with absent legacy indices", .freshPostgreSQLDatabase)
+    func livePostgreSQLFreshEstateReplaysLadder25WithAbsentLegacyIndices() async throws {
         let url = try #require(PostgreSQLTestDatabase.url)
         let initialNames = try await PostgreSQLTestDatabase.strings(Self.postgresCatalog, in: url)
         #expect(initialNames.isEmpty)
         try await withStorage(postgres(url)) { storage in
-            // Fresh open runs all six real hops; the final three IF EXISTS
-            // drops must succeed despite none of those indices ever existing.
+            // The index-drop hop must succeed despite none of those indices ever existing.
             try await storage.open(schema: LocusKitSchema.schema)
-            #expect(try await storage.currentSchemaVersion(for: "LocusKit") == 24)
+            #expect(try await storage.currentSchemaVersion(for: "LocusKit") == 25)
             let names = Set(try await PostgreSQLTestDatabase.strings(Self.postgresCatalog, in: url))
             requireAfter(names)
             try await seed(storage)

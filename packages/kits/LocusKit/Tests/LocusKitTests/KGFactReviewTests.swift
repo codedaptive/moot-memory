@@ -24,7 +24,8 @@ struct KGFactReviewTests {
     private let otherBits: Int64 = (2 << 0) | (1 << 4) | (4 << 7) | (6 << 10) | (1 << 13) | (1 << 14) | KGFact.judgedByJevMask
 
     private func makeStore() async throws -> DrawerStore {
-        try await DrawerStore(storage: InMemoryStorage(configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory)))
+        try await DrawerStore(storage: InMemoryStorage(configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory)),
+            now: filedAt)
     }
 
     private func fact(_ id: String, operational: Int64, adjective: Int64 = 0) -> KGFact {

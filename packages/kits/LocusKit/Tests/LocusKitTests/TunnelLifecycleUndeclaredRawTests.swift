@@ -69,9 +69,9 @@ struct TunnelLifecycleUndeclaredRawTests {
 
     static func makeFixture(_ backend: Backend) async throws -> Fixture {
         let storage = makeStorage(backend)
-        let store = try await DrawerStore(storage: storage)
-        let nodes = NodeStore(storage: storage)
         let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let store = try await DrawerStore(storage: storage, now: now)
+        let nodes = NodeStore(storage: storage)
         let root = try await nodes.createRoot(displayName: "Estate", now: now)
         let wing = try await nodes.createNode(displayName: "Wing", parentId: root.id, now: now)
         let room = try await nodes.createNode(displayName: "Room", parentId: wing.id, now: now)
@@ -150,7 +150,7 @@ struct TunnelLifecycleUndeclaredRawTests {
     @Test("active-edge view and traversal exclude undeclared lifecycle raws")
     func activeEdgeViewExcludesUndeclaredLifecycleRaws() async throws {
         for backend in Backend.allCases {
-            let store = try await DrawerStore(storage: Self.makeStorage(backend))
+            let store = try await DrawerStore(storage: Self.makeStorage(backend), now: Self.base)
             try await store.addTunnel(Self.tunnel(id: "active-0", raw: 0, source: "d-hub", target: "d-x-0"))
             for raw in Self.undeclaredRaws {
                 try await store.addTunnel(
@@ -265,7 +265,7 @@ struct TunnelLifecycleUndeclaredRawTests {
     @Test("respondToTunnel refuses an undeclared lifecycle raw and leaves its bitmap unchanged")
     func respondToTunnelGuardRefusesUndeclaredLifecycleRaw() async throws {
         for backend in Backend.allCases {
-            let store = try await DrawerStore(storage: Self.makeStorage(backend))
+            let store = try await DrawerStore(storage: Self.makeStorage(backend), now: Self.base)
             for raw in Self.undeclaredRaws {
                 let id = "guard-\(raw)"
                 try await store.addTunnel(Self.tunnel(id: id, raw: raw))

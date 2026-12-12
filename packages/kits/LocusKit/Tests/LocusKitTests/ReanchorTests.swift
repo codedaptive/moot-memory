@@ -46,7 +46,8 @@ struct ReanchorTests {
         let url = makeTempURL()
         let estate = try await Estate.create(
             storage: TestStorage.sqlite(url),
-            owner: OwnerCredentials(ownerIdentifier: "test-owner")
+            owner: OwnerCredentials(ownerIdentifier: "test-owner"),
+            now: TestInstant.now
         )
         return (estate, url)
     }

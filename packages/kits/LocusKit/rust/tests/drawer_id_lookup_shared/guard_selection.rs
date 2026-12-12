@@ -66,9 +66,9 @@ fn guard_pair(backend: Backend, caller_tombstoned: bool) -> Lookup {
 fn guard_failure_does_not_select_another_uuid_copy() {
     let mut checks = Checks::default();
     let marks: [(&str, fn(&Lookup) -> bool); 3] = [
-        ("CAS", |h| h.store.set_facts_extracted_if_content_matches(VECTOR_UPPER, EXTRACTED).ok() == Some(0)),
-        ("reject", |h| h.store.mark_fact_extraction_rejected(VECTOR_UPPER, EXTRACTED, RECIPE).ok() == Some(None)),
-        ("settle", |h| h.store.mark_fact_extraction_settled(VECTOR_UPPER, EXTRACTED, RECIPE).ok() == Some(None)),
+        ("CAS", |h| h.store.set_facts_extracted_if_content_matches(VECTOR_UPPER, EXTRACTED, NOW).ok() == Some(0)),
+        ("reject", |h| h.store.mark_fact_extraction_rejected(VECTOR_UPPER, EXTRACTED, RECIPE, NOW).ok() == Some(None)),
+        ("settle", |h| h.store.mark_fact_extraction_settled(VECTOR_UPPER, EXTRACTED, RECIPE, NOW).ok() == Some(None)),
     ];
     for backend in BACKENDS {
         for tombstoned in [false, true] {

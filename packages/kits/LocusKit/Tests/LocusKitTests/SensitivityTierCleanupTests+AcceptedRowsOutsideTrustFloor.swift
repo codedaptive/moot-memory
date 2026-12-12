@@ -108,8 +108,9 @@ extension SensitivityTierCleanupTests {
     @Test("the repair does not count undeclared state raws 7, 20 and 35 as accepted (S-41), writes nothing, and leaves every row unchanged")
     func anUndeclaredStateIsNotCountedAsAccepted() async throws {
         let storage = TestStorage.sqlite(TestStorage.tempURL())
-        let estate = try await Estate.create(storage: storage, owner: OwnerCredentials(ownerIdentifier: "tier-owner"))
         let now = Date(timeIntervalSince1970: 1_790_000_000)
+        let estate = try await Estate.create(storage: storage, owner: OwnerCredentials(ownerIdentifier: "tier-owner"),
+            now: now)
         var ids: [String] = []
         for raw in [Int64(7), 20, 35] {
             let drawer = try await estate.capture(CaptureFrame(content: "undeclared state \(raw)", channel: .typed,

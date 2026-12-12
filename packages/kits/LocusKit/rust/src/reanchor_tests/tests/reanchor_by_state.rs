@@ -47,7 +47,7 @@ fn reanchor_on_accepted_drawer_keeps_bitmaps_and_writes_one_mutate() {
     assert_eq!(adjective_state_raw(&estate, &id), State::Accepted.raw_value(), "still Accepted");
 }
 
-/// A withdrawn drawer: the gate refuses `Mutate` on Withdrawn, so `Estate::reanchor`
+/// A withdrawn drawer: the gate refuses `Mutate` on Withdrawn, so `Estate::reanchor_at`
 /// returns `InvalidContent` with the "reanchor rejected by gate: " prefix and writes
 /// nothing. The UDC anchor, the three bitmaps and the audit count are all unchanged.
 #[test]
@@ -59,7 +59,7 @@ fn reanchor_on_withdrawn_drawer_is_refused_and_writes_nothing() {
     assert_eq!(adjective_state_raw(&estate, &id), State::Withdrawn.raw_value(), "fixture: drawer is withdrawn");
     let count_before = audit_event_count(estate.store.as_ref(), &id);
 
-    match estate.reanchor(&id, None, None, Some(LatticeAnchor::udc("003.000"))) {
+    match estate.reanchor_at(&id, None, None, Some(LatticeAnchor::udc("003.000")), 1_700_000_500) {
         Err(LocusKitError::InvalidContent(message)) => {
             assert!(message.starts_with("reanchor rejected by gate: "), "{message}");
         }

@@ -25,4 +25,5 @@ mod recall_pruning;
 mod recall_degraded_stages;
 mod charter_hints;
 mod timestamp_units;
+mod verb_now;
 mod audit_verb_validation;

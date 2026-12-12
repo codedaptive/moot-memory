@@ -2,10 +2,10 @@ use super::support::*;
 
 // --- supersession cascade from a contested predecessor (LOCUSKIT_SPEC § B-2, Implicit) ---
 
-/// Capture `v1` in `lineage` and move it to contested through `mutate`.
+/// Capture `v1` in `lineage` and move it to contested through `mutate_at`.
 fn contested_predecessor(estate: &Estate, lineage: Uuid) -> Drawer {
     let v1 = capture_in_lineage(estate, "v1", lineage, 1_700_000_001);
-    estate.mutate(&v1.id, MutationKind::Contest, None).unwrap();
+    estate.mutate_at(&v1.id, MutationKind::Contest, None, MUTATE_NOW).unwrap();
     assert_eq!(state_of(estate, &v1.id), State::Contested);
     v1
 }

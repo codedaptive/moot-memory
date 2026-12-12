@@ -8,9 +8,9 @@ struct AtomicConflictProposalTests {
     private func makeFixture() async throws -> (DrawerStore, any Storage, URL, Drawer, Drawer) {
         let url = TestStorage.tempURL()
         let storage = TestStorage.sqlite(url)
-        let store = try await DrawerStore(storage: storage)
-        let nodes = NodeStore(storage: storage)
         let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let store = try await DrawerStore(storage: storage, now: now)
+        let nodes = NodeStore(storage: storage)
         let root = try await nodes.createRoot(displayName: "Estate", now: now)
         let wing = try await nodes.createNode(displayName: "Wing", parentId: root.id, now: now)
         let room = try await nodes.createNode(displayName: "Room", parentId: wing.id, now: now)
@@ -22,8 +22,8 @@ struct AtomicConflictProposalTests {
             id: TestStorage.tid("atomic-target"), content: "target evidence",
             parentNodeId: room.id.uuidString, addedBy: "test", filedAt: now,
             embeddingModelID: "test-model")
-        try await store.addDrawer(source)
-        try await store.addDrawer(target)
+        try await store.addDrawer(source, now: now)
+        try await store.addDrawer(target, now: now)
         return (store, storage, url, source, target)
     }
 
@@ -70,8 +70,8 @@ struct AtomicConflictProposalTests {
         let inChestTarget = Drawer(
             id: TestStorage.tid("chest-target"), content: "the service is not enabled",
             parentNodeId: chest.id.uuidString, addedBy: "test", filedAt: now, embeddingModelID: "test-model")
-        try await store.addDrawer(inChestSource)
-        try await store.addDrawer(inChestTarget)
+        try await store.addDrawer(inChestSource, now: now)
+        try await store.addDrawer(inChestTarget, now: now)
         _ = target
         let created = try await store.fileAtomicConflictProposal(
             try request(source: inChestSource, target: inChestTarget), now: Self.filedAt)
@@ -108,7 +108,8 @@ struct AtomicConflictProposalTests {
             drawerId: source.id,
             to: .withdrawn,
             via: .retract,
-            changedBy: "test"
+            changedBy: "test",
+            now: TestInstant.now
         )
 
         if case .stale = try await store.fileAtomicConflictProposal(selected, now: Self.filedAt) {

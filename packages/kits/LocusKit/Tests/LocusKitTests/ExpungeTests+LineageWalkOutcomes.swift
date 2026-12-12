@@ -12,7 +12,7 @@ extension ExpungeTests {
     @Test("expungeGated: lineage with no accepted members scrubs all and reports zero refusals")
     func expungeOutcomeEmptyForCleanLineage() async throws {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
 
         let lineage = UUID()
         let predecessorId = "55555555-5555-4555-8555-555555555555"
@@ -27,7 +27,7 @@ extension ExpungeTests {
             adjectiveBitmap: 0,
             operationalBitmap: 0,
             lineageID: lineage
-        ))
+        ), now: TestInstant.now)
         try await store.addDrawer(Drawer(
             id: headId,
             content: "head-content",
@@ -38,7 +38,7 @@ extension ExpungeTests {
             adjectiveBitmap: 0,
             operationalBitmap: 0,
             lineageID: lineage
-        ))
+        ), now: TestInstant.now)
 
         let outcome = try await store.expungeGated(
             drawerId: headId,
@@ -82,7 +82,7 @@ extension ExpungeTests {
             adjectiveBitmap: 3 << 18,
             operationalBitmap: 0,
             lineageID: lineage
-        ))
+        ), now: TestInstant.now)
         try await estate.store.mutateState(
             drawerId: protectedId,
             to: .accepted,
@@ -112,7 +112,8 @@ extension ExpungeTests {
         let outcome = try await estate.expunge(
             rowID: attackerRow.id,
             reason: "attacker-initiated expunge",
-            confirmation: true
+            confirmation: true,
+            now: TestInstant.now
         )
         #expect(outcome.refusedSiblingIDs == [protectedId],
                 "Estate.expunge must surface the S-3-refused accepted sibling to its caller")

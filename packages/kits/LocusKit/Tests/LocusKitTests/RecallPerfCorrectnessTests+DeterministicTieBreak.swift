@@ -47,7 +47,7 @@ extension RecallPerfCorrectnessTests {
                 hydrationLevel: .full,
                 limit: 10
             )
-            let stream = await estate.recall(frame)
+            let stream = await estate.recall(frame, now: TestInstant.now)
             var rows: [Drawer] = []
             for await page in stream { rows.append(contentsOf: page.rows) }
             return rows.map(\.content)
@@ -91,7 +91,7 @@ extension RecallPerfCorrectnessTests {
             hydrationLevel: .full,
             limit: 100
         )
-        let stream = await estate.recall(frame)
+        let stream = await estate.recall(frame, now: TestInstant.now)
         var descRecall: [Drawer] = []
         for await page in stream { descRecall.append(contentsOf: page.rows) }
 

@@ -60,10 +60,13 @@ impl Estate {
 
     /// Insert recall-trace rows directly: the GLK recall path's trace write
     /// and maintenance/test seeding for the D3 quiet clock. Each `recalled_at`
-    /// is stored in the millisecond form ([`canonical_recall_time`]).
-    pub fn insert_recall_traces(
+    /// is stored in the millisecond form ([`canonical_recall_time`]). `now`
+    /// is the caller's instant (epoch milliseconds), passed to the store's
+    /// source transaction.
+    pub fn insert_recall_traces_at(
         &self,
         items: &[crate::recall_trace_item::RecallTraceItem],
+        now: i64,
     ) -> Result<(), LocusKitError> {
         let canonical = items
             .iter()
@@ -73,7 +76,7 @@ impl Estate {
                 Ok(item)
             })
             .collect::<Result<Vec<_>, LocusKitError>>()?;
-        self.store.insert_recall_traces(&canonical)
+        self.store.insert_recall_traces(&canonical, now)
     }
 
     /// Write one `recall_ratings` row per rating (insert or replace on

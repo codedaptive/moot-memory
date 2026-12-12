@@ -12,7 +12,7 @@ extension KGFactIdentityBackfillTests {
     func multiMatchStaysPut() async throws {
         let url = makeTempURL()
         let storage = TestStorage.sqlite(url)
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: TestInstant.now)
 
         // "t_ambiguous_0001" is BOTH a temporal subject (rule C) and — via
         // this test's resolver — a key resolving to an existing lineage
@@ -20,7 +20,7 @@ extension KGFactIdentityBackfillTests {
         try await store.addDrawer(Drawer(
             id: TestStorage.tid("imported-drawer"), content: "imported",
             parentNodeId: "test-parent", addedBy: "bilby", filedAt: t(1_000),
-            embeddingModelID: "test-v1", lineageID: Self.palaceLineage))
+            embeddingModelID: "test-v1", lineageID: Self.palaceLineage), now: TestInstant.now)
         try await store.addKGFact(KGFact(
             id: "f-ambiguous", subject: "s", predicate: "p", object: "o",
             sourceDrawerID: "t_ambiguous_0001", filedAt: t(1_700_000_000)))
@@ -33,7 +33,7 @@ extension KGFactIdentityBackfillTests {
             key == "t_ambiguous_0001" ? Self.palaceLineage : Self.nullResolver(key)
         }
         let report = try await KGFactIdentityBackfill.run(
-            storage: storage, resolveForeignKey: ambiguousResolver)
+            storage: storage, resolveForeignKey: ambiguousResolver, now: TestInstant.now)
 
         #expect(report.scanned == 1)
         #expect(report.unclassified == 1)
@@ -47,7 +47,7 @@ extension KGFactIdentityBackfillTests {
     func nonzeroBitmapsAreNeverClobbered() async throws {
         let url = makeTempURL()
         let storage = TestStorage.sqlite(url)
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: TestInstant.now)
 
         let anchorID = TestStorage.tid("anchor-drawer")
         // Restricted sensitivity (scale-gapped raw 32) at bits 6–11 —
@@ -56,7 +56,7 @@ extension KGFactIdentityBackfillTests {
             id: anchorID, content: "anchor", parentNodeId: "test-parent",
             addedBy: "bilby", filedAt: t(1_000), embeddingModelID: "test-v1",
             provenance: 7,
-            adjectiveBitmap: Int64(AdjectiveSensitivity.restricted.rawValue) << 6))
+            adjectiveBitmap: Int64(AdjectiveSensitivity.restricted.rawValue) << 6), now: TestInstant.now)
         // A retired fact (RowState withdrawn raw = 18): its bitmap is real
         // state, not a zero default, so inheritance must not touch it.
         try await store.addKGFact(KGFact(
@@ -65,7 +65,7 @@ extension KGFactIdentityBackfillTests {
             filedAt: t(1_700_000_000)))
 
         let report = try await KGFactIdentityBackfill.run(
-            storage: storage, resolveForeignKey: Self.nullResolver)
+            storage: storage, resolveForeignKey: Self.nullResolver, now: TestInstant.now)
 
         #expect(report.localDrawerIDs == 1)
         #expect(report.inheritanceApplied == 0)
@@ -79,7 +79,7 @@ extension KGFactIdentityBackfillTests {
     func retiredFactsAreMigrated() async throws {
         let url = makeTempURL()
         let storage = TestStorage.sqlite(url)
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: TestInstant.now)
 
         try await store.addKGFact(KGFact(
             id: "f-retired-host", subject: "s", predicate: "p", object: "o",
@@ -87,7 +87,7 @@ extension KGFactIdentityBackfillTests {
         try await store.withdrawKGFact(id: "f-retired-host", changedBy: "test-actor", reason: nil, now: Date(timeIntervalSince1970: 1_700_000_000))
 
         let report = try await KGFactIdentityBackfill.run(
-            storage: storage, resolveForeignKey: Self.nullResolver)
+            storage: storage, resolveForeignKey: Self.nullResolver, now: TestInstant.now)
 
         #expect(report.hostIdentities == 1)
         let f = try #require(try await store.getKGFact(id: "f-retired-host"))

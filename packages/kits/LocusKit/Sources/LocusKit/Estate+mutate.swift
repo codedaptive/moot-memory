@@ -1,4 +1,4 @@
-// One function of 337 lines (`mutate`, 372 with its doc comment): it stays
+// One function of 338 lines (`mutate`, 377 with its doc comment): it stays
 // whole under the small-files conversion's no-logic-change rule.
 import EngramLib
 import Foundation
@@ -48,13 +48,17 @@ public extension Estate {
     /// re-grading the drawer's facts in the same transaction
     /// (`FactSourceRegrade`).
     ///
-    /// `Date()` is called at each case arm (once per logical mutation).
+    /// Every case arm stamps the caller's `now` on its one logical mutation.
     /// The prior state is read before any store write, so the timestamp
     /// is scoped to the single bitmap operation it audits.
+    ///
+    /// - Parameter now: the instant the verb stamps on the write and its
+    ///   audit event.
     func mutate(
         rowID: RowID,
         kind: MutationKind,
-        payload: String? = nil
+        payload: String? = nil,
+        now: Date
     ) async throws {
         switch kind {
         case .confirm:
@@ -75,7 +79,7 @@ public extension Estate {
                 newProvenance: newProvenance,
                 changedBy: changedBy.isEmpty ? "estate" : changedBy,
                 reason: "confirmed via Estate.mutate",
-                now: Date()
+                now: now
             )
 
         case .reject:
@@ -96,7 +100,7 @@ public extension Estate {
                 via: .reject,
                 changedBy: changedBy.isEmpty ? "estate" : changedBy,
                 reason: payload ?? "rejected via Estate.mutate",
-                now: Date()
+                now: now
             )
 
         case .contest:
@@ -111,7 +115,7 @@ public extension Estate {
                 via: .contest,
                 changedBy: changedBy.isEmpty ? "estate" : changedBy,
                 reason: payload ?? "contested via Estate.mutate",
-                now: Date()
+                now: now
             )
 
         case .resolve:
@@ -133,7 +137,7 @@ public extension Estate {
                 via: .resolveContest,
                 changedBy: changedBy.isEmpty ? "estate" : changedBy,
                 reason: payload ?? "resolved via Estate.mutate",
-                now: Date()
+                now: now
             )
 
         case .accept:
@@ -164,7 +168,7 @@ public extension Estate {
                 via: .promote,
                 changedBy: changedBy.isEmpty ? "estate" : changedBy,
                 reason: payload ?? "accepted via Estate.mutate",
-                now: Date()
+                now: now
             )
 
         case .supersede:
@@ -181,7 +185,7 @@ public extension Estate {
                 via: .supersede,
                 changedBy: changedBy.isEmpty ? "estate" : changedBy,
                 reason: payload ?? "superseded via Estate.mutate",
-                now: Date()
+                now: now
             )
 
         case .revive:
@@ -269,7 +273,7 @@ public extension Estate {
                 via: .observe,
                 changedBy: changedBy.isEmpty ? "estate" : changedBy,
                 reason: payload ?? "revived via Estate.mutate",
-                now: Date()
+                now: now
             )
 
         case .correctSensitivity(let sensitivity):
@@ -298,7 +302,7 @@ public extension Estate {
                 newAdjective: newAdjective,
                 changedBy: changedBy.isEmpty ? "estate" : changedBy,
                 reason: payload ?? "sensitivity corrected via Estate.mutate",
-                now: Date()
+                now: now
             )
 
         case .correctTrust(let trust):
@@ -327,7 +331,7 @@ public extension Estate {
                 newAdjective: newAdjective,
                 changedBy: changedBy.isEmpty ? "estate" : changedBy,
                 reason: payload ?? "trust corrected via Estate.mutate",
-                now: Date()
+                now: now
             )
 
         case .correctExportability(let exportability):
@@ -360,7 +364,7 @@ public extension Estate {
                 newAdjective: newAdjective,
                 changedBy: changedBy.isEmpty ? "estate" : changedBy,
                 reason: payload ?? "exportability corrected via Estate.mutate",
-                now: Date()
+                now: now
             )
 
         case .setSubject(let subject):
@@ -382,7 +386,7 @@ public extension Estate {
                 drawerId: rowID,
                 subject: subject,
                 pipelineVersion: DrawerStore.subjectPipelineAIV1,
-                at: Date(),
+                at: now,
                 changedBy: subjectChangedBy.isEmpty ? "estate" : subjectChangedBy,
                 reason: payload
             )

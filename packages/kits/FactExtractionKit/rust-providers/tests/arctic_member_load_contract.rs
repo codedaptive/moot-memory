@@ -47,10 +47,12 @@ fn direct_deserialize_yields_effective_sequence_lengths() {
 }
 
 #[test]
-fn member_refuses_nomic_bert_model_type() {
-    let dir = member(1, None, Some("nomic_bert"), 512);
-    let error = CandleArcticSelector::load_member(dir.path()).err().expect("nomic_bert must be refused");
-    assert!(error.contains("invalid Arctic finder member") && error.contains("nomic_bert"), "{error}");
+fn member_refuses_non_bert_model_type() {
+    for model_type in ["nomic_bert", "xlm-roberta"] {
+        let dir = member(1, None, Some(model_type), 512);
+        let error = CandleArcticSelector::load_member(dir.path()).err().expect(model_type);
+        assert!(error.contains("invalid Arctic finder member") && error.contains(model_type), "{model_type}: {error}");
+    }
 }
 
 #[test]

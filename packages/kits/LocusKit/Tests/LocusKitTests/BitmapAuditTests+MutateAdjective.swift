@@ -12,9 +12,9 @@ extension BitmapAuditTests {
     @Test("mutateAdjective updates adjectiveBitmap and round-trips on fetch")
     func mutateAdjectiveRoundTrip() async throws {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
 
-        try await store.addDrawer(sampleDrawer(id: "11111111-1111-4111-8111-111111111111"))
+        try await store.addDrawer(sampleDrawer(id: "11111111-1111-4111-8111-111111111111"), now: TestInstant.now)
         let newValue: Int64 = 0xC0400 // trust=3 (bits18-23) | sensitivity=16 (bits6-11), both legal
         try await store.mutateAdjective(
             drawerId: "11111111-1111-4111-8111-111111111111",
@@ -33,10 +33,10 @@ extension BitmapAuditTests {
     @Test("mutateAdjective writes exactly one bitmap_audit row with full fields")
     func mutateAdjectiveAuditRowFields() async throws {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
-
-        try await store.addDrawer(sampleDrawer(id: "11111111-1111-4111-8111-111111111111"))
         let when = t(1_700_000_200)
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: when)
+
+        try await store.addDrawer(sampleDrawer(id: "11111111-1111-4111-8111-111111111111"), now: when)
         try await store.mutateAdjective(
             drawerId: "11111111-1111-4111-8111-111111111111",
             newAdjective: 0xC0400,
@@ -55,17 +55,18 @@ extension BitmapAuditTests {
     @Test("mutateAdjective on missing drawer throws drawerNotFound and writes no audit row")
     func mutateAdjectiveAtomicityOnMiss() async throws {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
 
         // Pre-seed an unrelated drawer so we can confirm its
         // adjectiveBitmap stays at 0 after the failed call.
-        try await store.addDrawer(sampleDrawer(id: "eeeeeeee-1111-4111-8111-111111111111", adjectiveBitmap: 0))
+        try await store.addDrawer(sampleDrawer(id: "eeeeeeee-1111-4111-8111-111111111111", adjectiveBitmap: 0), now: TestInstant.now)
 
         do {
             try await store.mutateAdjective(
                 drawerId: "99999999-9999-4999-8999-999999999999",
                 newAdjective: 0xC0400,
-                changedBy: "test"
+                changedBy: "test",
+                now: TestInstant.now
             )
             Issue.record("expected drawerNotFound for missing drawer")
         } catch let LocusKitError.drawerNotFound(id) {

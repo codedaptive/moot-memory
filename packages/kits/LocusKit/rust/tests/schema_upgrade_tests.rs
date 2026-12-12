@@ -1,4 +1,4 @@
-//! The v10 → v19 → v20 → v21 → v22 → v23 → v24 ladder against a
+//! The v10 → v19 → v20 → v21 → v22 → v23 → v24 → v25 ladder against a
 //! schema-10 SQLite file.
 //!
 //! The fixture is built in `schema_10_estates.rs` from the CE v1.0.37 schema-10 declaration shape (no subject

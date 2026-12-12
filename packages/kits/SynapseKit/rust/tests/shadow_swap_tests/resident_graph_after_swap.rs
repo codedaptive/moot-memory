@@ -1,4 +1,4 @@
-//! The resident graph after a swap: a batch write under DiskBacked, and a THETA rebuild.
+//! The resident graph after a swap: a batch write under DiskBacked, and a standalone rebuild.
 
 use super::*;
 
@@ -63,9 +63,9 @@ fn batch_write_after_swap_keeps_resident_graph_under_disk_backed() {
     assert!(!old_bytes_served, "the replaced row's old bytes must not be served");
 }
 
-// ── Rebuild after a swap (THETA cadence) ─────────────────────────────────────
+// ── Rebuild after a swap ─────────────────────────────────────
 
-/// Rebuild after a shadow swap: calling rebuild_hnsw_index (the THETA cadence rebuild) after a shadow swap
+/// Rebuild after a shadow swap: calling rebuild_hnsw_index (a standalone rebuild) after a shadow swap
 /// must advance hnsw_build_count and produce a graph stamped with the current
 /// serving generation.
 ///
@@ -87,8 +87,8 @@ fn interrupt_theta_after_swap_rebuild() {
         insert_float_vectors_prefixed(&store, HNSW_THRESHOLD as usize + 2, 81, "theta");
         store.publish_shadow_generation(&[MODEL_A]).expect("publish");
 
-        // THETA duty: explicit rebuild after swap.
-        // build count should advance (publish already rebuilds once inside; THETA is a second build).
+        // Explicit rebuild after swap.
+        // build count should advance (publish already rebuilds once inside; this is a second build).
         let count_before_theta = store.hnsw_build_count_for(MODEL_A);
         store.rebuild_hnsw_index(MODEL_A).expect("THETA rebuild after swap");
         let count_after_theta = store.hnsw_build_count_for(MODEL_A);

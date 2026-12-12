@@ -8,8 +8,9 @@ import Testing
 extension EvaluatorOrderingTests {
     private func tieFixture() async throws -> (Estate, TieReadStorage, [Drawer]) {
         let storage = TieReadStorage(TestStorage.sqlite(TestStorage.tempURL()))
-        let estate = try await Estate.create(storage: storage, owner: OwnerCredentials(ownerIdentifier: "tie-test"))
         let instant = Date(timeIntervalSince1970: 1_700_000_000)
+        let estate = try await Estate.create(storage: storage, owner: OwnerCredentials(ownerIdentifier: "tie-test"),
+            now: instant)
         let specs: [(String, TimeInterval, AdjectiveSensitivity)] = [
             ("zeta", 0, .normal), ("alpha", 0, .normal),
             ("charlie", 1, .normal), ("delta", 1, .normal),
@@ -58,14 +59,14 @@ extension EvaluatorOrderingTests {
         #expect(storage.probe.reads.count == 1)
         storage.probe.start(fail: true)
         let stream = await estate.recall(RecallFrame(filterChain: [], hydrationLevel: .structured,
-                                                     ordering: .byEventTimeAsc))
+                                                     ordering: .byEventTimeAsc), now: TestInstant.now)
         #expect(stream.degradedStages.contains("locus.bitmapEval.failed"))
         #expect(storage.probe.reads.count == 1)
     }
 
     @Test func absentTiedRowSortsOnHeldContent() async throws {
         let storage = TieReadStorage(TestStorage.sqlite(TestStorage.tempURL()))
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: TestInstant.now)
         let rows = [drawer("z-id", ""), drawer("a-id", "")]
         for (ordering, expected) in [(Ordering.byEventTimeAsc, ["a-id", "z-id"]),
                                      (Ordering.byEventTimeDesc, ["z-id", "a-id"])] {

@@ -1,4 +1,4 @@
-// Over 150 lines: one function (`captureDatasetHandle`) with its doc comment (lines 12-157); it stays whole, with no logic edit.
+// Over 150 lines: one function (`captureDatasetHandle`) with its doc comment (lines 12-160); it stays whole, with no logic edit.
 
 import Foundation
 import SubstrateTypes
@@ -42,6 +42,8 @@ public extension Estate {
     /// - sensitivity: Adjective sensitivity tier for the handle and its rows.
     /// - latticeAnchor: UDC classification anchor. `udcCode` must be
     ///   non-empty (invariant I-5).
+    /// - now: The instant the verb stamps as `filedAt`, `eventTime` and on the
+    ///   wing and room nodes it creates.
     ///
     /// - Returns: The stored `Drawer` with generated id and all bitmap
     ///   fields populated.
@@ -54,7 +56,8 @@ public extension Estate {
         room: String,
         addedBy: String,
         sensitivity: AdjectiveSensitivity = .normal,
-        latticeAnchor: LatticeAnchor
+        latticeAnchor: LatticeAnchor,
+        now: Date
     ) async throws -> Drawer {
         guard !room.isEmpty else {
             throw LocusKitError.invalidContent(
@@ -113,7 +116,6 @@ public extension Estate {
             into: 0, shift: 0, width: 6
         )
 
-        let now = Date()
         // Use the caller-supplied wing or the estate default.
         // `defaultWingName` is a module-level public constant (defaultWingName.swift);
         // `defaultWing()` in Estate+Internals.swift returns the same value.

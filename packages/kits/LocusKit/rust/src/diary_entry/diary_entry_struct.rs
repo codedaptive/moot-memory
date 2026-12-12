@@ -50,11 +50,11 @@ pub struct DiaryEntry {
     pub operational_bitmap: i64,
 
     /// Explicit quality signal assigned at write time — the
-    /// `DiaryEntry.reward` field that satisfies NEURONKIT_SPEC § 3.1
-    /// step 1a. When `Some(v)`, `v` is a score in `[0, 1]` supplied by
-    /// the caller (user rating, model confidence, etc.). When `None` the
-    /// dreaming daemon falls back to the implicit `RecallTraceItem.used`
-    /// source (step 1b). Stored as REAL nullable in SQLite.
+    /// `DiaryEntry.reward` field behind the explicit reward source of
+    /// NEURONKIT_SPEC § 9 C-15. When `Some(v)`, `v` is a score in `[0, 1]`
+    /// supplied by the caller (user rating, model confidence, etc.). When
+    /// `None` the dreaming daemon falls back to the implicit
+    /// `RecallTraceItem.used` source. Stored as REAL nullable in SQLite.
     pub reward: Option<f64>,
 
     /// Human-readable provenance tag for how `reward` was derived.

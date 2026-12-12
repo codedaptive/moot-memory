@@ -68,8 +68,8 @@ extension FactSourceRegradeTests {
     @Test("a second identical re-grade is a no-op: no write and no event")
     func identicalRegradeIsANoOp() async throws {
         let f = try await fixture()
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.elevated))
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.observed))
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.elevated), now: filedAt)
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.observed), now: filedAt)
         let sourceEvents = try await events(f.estate, f.source.id).count
         var facts: [String: StorageRow] = [:]
         var factEvents: [String: Int] = [:]
@@ -79,8 +79,8 @@ extension FactSourceRegradeTests {
         }
         let drawer = try await row(f.storage, "drawers", f.source.id)
 
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.elevated))
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.observed))
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.elevated), now: filedAt)
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.observed), now: filedAt)
 
         #expect(try await events(f.estate, f.source.id).count == sourceEvents, "no drawer event")
         #expect(try await row(f.storage, "drawers", f.source.id).values == drawer.values, "no drawer write")

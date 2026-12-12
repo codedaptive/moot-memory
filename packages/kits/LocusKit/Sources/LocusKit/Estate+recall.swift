@@ -1,4 +1,4 @@
-// One function of 125 lines (`recall`, 168 with its doc comment): it stays
+// One function of 123 lines (`recall`, 169 with its doc comment): it stays
 // whole under the small-files conversion's no-logic-change rule.
 import EngramLib
 import Foundation
@@ -58,10 +58,11 @@ public extension Estate {
     ///    scans. When set, at most `min(traceLimit, filtered.count)` rows are
     ///    traced — the reward sweep cares only about what was returned to the
     ///    caller. One batch insert; never one INSERT per row.
-    func recall(_ frame: RecallFrame) async -> RecallStream {
-        // deterministic-engine rule. The trace rows record recalledAt
-        // so the reward sweep can group rows by recall session.
-        let now = Date()
+    ///
+    /// - Parameter now: the instant the verb stamps on its trace rows.
+    func recall(_ frame: RecallFrame, now: Date) async -> RecallStream {
+        // The caller's `now` stamps every trace row's recalledAt, so the
+        // reward sweep can group rows by recall session.
 
         // Internal-read failures are SURFACED, not silently swallowed.
         // A failed read produces an empty `rows` for a reason OTHER than
@@ -139,10 +140,10 @@ public extension Estate {
         // reward cycle and must not accumulate trace rows.
         //
         // When traceLimit is set, write at most min(traceLimit, filtered.count)
-        // rows for the rows surfaced to the caller. This is the "later two-source
-        // reward" hook from NEURONKIT_SPEC §3.1: the reward path later sets
-        // used = true for rows the caller acted on, enabling Bradley-Terry to
-        // distinguish acted-on rows from ignored ones (cookbook §8.12).
+        // rows for the rows surfaced to the caller. The reward source reads
+        // `RecallTraceItem.used` (NEURONKIT_SPEC § 9 C-15), set through
+        // `markRecallTraceUsed` / `markRecallTracesUsed`, enabling Bradley-Terry
+        // to distinguish acted-on rows from ignored ones (cookbook §8.12).
         // One transaction for the batch — never one INSERT per row.
         //
         // FAIL-CLOSED: a trace-write fault does NOT throw and does NOT empty the
@@ -166,7 +167,7 @@ public extension Estate {
                 if forcedRead == .traceWrite {
                     throw RecallInternalReadFailure(stage: RecallStage.traceWriteFailed)
                 }
-                try await store.insertRecallTraces(Array(traceItems))
+                try await store.insertRecallTraces(Array(traceItems), now: now)
             } catch {
                 degradedStages.append(RecallStage.traceWriteFailed)
             }

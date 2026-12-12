@@ -27,7 +27,7 @@ extension InboundErasedDrawerGuardTests {
         for entry in Entry.allCases {
             let label = "\(inMemory ? "in-memory" : "sqlite") \(entry)"
             let f = try await fixture(inMemory: inMemory)
-            try await f.store.addDrawer(drawer())
+            try await f.store.addDrawer(drawer(), now: TestInstant.now)
             let preErase = try #require(try await storedRows(f).first)
             try await tombstoneBelowSeam(f, drawerKey)
             #expect(try await ledgerRows(f).isEmpty, "\(label): no ledger entry before the delete")
@@ -67,7 +67,7 @@ extension InboundErasedDrawerGuardTests {
         for entry in Entry.allCases {
             let label = "\(inMemory ? "in-memory" : "sqlite") \(entry)"
             let f = try await fixture(inMemory: inMemory)
-            try await f.store.addDrawer(drawer(lower))
+            try await f.store.addDrawer(drawer(lower), now: TestInstant.now)
             let held = try #require(try await f.raw.rowStore.query(table: "drawers", where: .eq(column, .text(lower)),
                                                                   orderBy: [], limit: 1, offset: nil).first)
             let adjective: Int64
@@ -94,7 +94,7 @@ extension InboundErasedDrawerGuardTests {
         for entry in Entry.allCases {
             let label = "\(inMemory ? "in-memory" : "sqlite") \(entry)"
             let f = try await fixture(inMemory: inMemory)
-            try await f.store.addDrawer(drawer())
+            try await f.store.addDrawer(drawer(), now: TestInstant.now)
             try await tombstoneBelowSeam(f, drawerKey)
             try await ErasureLedgerOps.recordErasure(rowStore: f.raw.rowStore, drawerId: Self.id.lowercased(),
                                                      erasedHlc: HLC(physicalTime: 1, logicalCount: 0, nodeID: 1))
@@ -109,7 +109,7 @@ extension InboundErasedDrawerGuardTests {
         for entry in Entry.allCases {
             let label = "\(inMemory ? "in-memory" : "sqlite") \(entry)"
             let f = try await fixture(inMemory: inMemory)
-            try await f.store.addDrawer(drawer())
+            try await f.store.addDrawer(drawer(), now: TestInstant.now)
             #expect(try await deleteSync(f, entry) == 1, "\(label): the peer's delete removed the row")
             #expect(try await storedRows(f).isEmpty, "\(label): no drawers row")
             #expect(try await ledgerRows(f).isEmpty, "\(label): no ledger entry")
@@ -126,7 +126,7 @@ extension InboundErasedDrawerGuardTests {
         for entry in Entry.allCases {
             let label = "\(inMemory ? "in-memory" : "sqlite") \(entry)"
             let f = try await fixture(inMemory: inMemory)
-            for id in gone + live { try await f.store.addDrawer(drawer(id)) }
+            for id in gone + live { try await f.store.addDrawer(drawer(id), now: TestInstant.now) }
             for id in gone { try await tombstoneBelowSeam(f, .idEq(column, id)) }
             let deleted: Int
             switch entry {
@@ -156,7 +156,7 @@ extension InboundErasedDrawerGuardTests {
         for entry in Entry.allCases {
             let label = "\(inMemory ? "in-memory" : "sqlite") \(entry)"
             let f = try await fixture(inMemory: inMemory)
-            try await f.store.addDrawer(drawer())
+            try await f.store.addDrawer(drawer(), now: TestInstant.now)
             try await tombstoneBelowSeam(f, drawerKey)
             try await dropEstateUUID(f)
             let before = try await snapshot(f)
@@ -165,7 +165,7 @@ extension InboundErasedDrawerGuardTests {
             #expect(before.rows.count == 1 && before.ledger.isEmpty, "\(label): tombstoned row, empty ledger")
             // A live drawer owes no entry, so its delete reads no estate and stands.
             let live = "A2A2A2A2-A2A2-4A2A-8A2A-A2A2A2A2A2A2"
-            try await f.store.addDrawer(drawer(live))
+            try await f.store.addDrawer(drawer(live), now: TestInstant.now)
             #expect(try await engineDelete(f, entry, .idEq(Column(table: "drawers", name: "id"), live)) == 1,
                     "\(label): a live drawer still deletes")
             #expect(try await ledgerRows(f).isEmpty, "\(label): nothing ledgered")
@@ -178,7 +178,7 @@ extension InboundErasedDrawerGuardTests {
         for entry in Entry.allCases {
             let label = "\(inMemory ? "in-memory" : "sqlite") \(entry)"
             let f = try await fixture(inMemory: inMemory)
-            try await f.store.addDrawer(drawer())
+            try await f.store.addDrawer(drawer(), now: TestInstant.now)
             try await tombstoneBelowSeam(f, drawerKey)
             try await ErasureLedgerOps.recordErasure(rowStore: f.raw.rowStore, drawerId: Self.id.lowercased(),
                                                      erasedHlc: HLC(physicalTime: 1, logicalCount: 0, nodeID: 1))

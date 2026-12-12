@@ -21,12 +21,13 @@ public enum PairScorerFactory {
     /// 1. directory and `vocab.txt` present → else `modelUnavailable`;
     /// 2. `sha256(vocab.txt) == profile.tokenizerHash` → else `tokenizerMismatch`;
     /// 3. vocabulary parses (four special tokens) → else `loadFailed`;
-    /// 4. the `.aimodel` classifier present and loadable through the Core AI
-    ///    seam (ADR-029) → else `modelUnavailable` / `loadFailed`.
+    /// 4. the two Core AI assets `<artifactName>-embed.aimodel` and
+    ///    `<artifactName>-encode.aimodel` present and loadable through the
+    ///    Core AI seam (ADR-029) → else `modelUnavailable` / `loadFailed`.
     ///
     /// `maxTokens` for the tokenizer is clamped to the smaller of
     /// `profile.maxSequence` and the inference's compiled fixed length. The
-    /// Core AI asset reports its longest shape (the export's 512, the
+    /// Core AI seam reports its longest shape (the export's 512, the
     /// profile's maximum), so the clamp fires only for an asset exported
     /// shorter.
     ///
@@ -80,8 +81,9 @@ public enum PairScorerFactory {
             initial = try probe(profile.maxSequence)
             rebuild = { try probe($0) }
         } else {
-            // Production path (ADR-029): the Core AI seam over the `.aimodel`.
-            // `fixedLength` is the asset's longest shape (the export's 512,
+            // Production path (ADR-029): the Core AI seam over the two assets,
+            // `<artifactName>-embed.aimodel` and `<artifactName>-encode.aimodel`.
+            // `fixedLength` is the assets' longest shape (the export's 512,
             // the profile's maximum), so the clamp below fires only for an
             // asset exported shorter than the profile.
             let vocabURL = try verifiedVocabulary(modelDirectory: modelDirectory, profile: profile)
@@ -89,12 +91,12 @@ public enum PairScorerFactory {
                 modelID: profile.modelID, modelDirectory: modelDirectory)
             do {
                 initial = try await CoreAIPairInference(
-                    modelDirectory: modelDirectory, modelID: profile.modelID,
+                    modelDirectory: modelDirectory, profile: profile,
                     tokenizer: try buildTokenizer(vocabURL: vocabURL, profile: profile, fixedLength: nil),
                     computeUnit: computeUnit)
                 rebuild = { maxTokens in
                     try await CoreAIPairInference(
-                        modelDirectory: modelDirectory, modelID: profile.modelID,
+                        modelDirectory: modelDirectory, profile: profile,
                         tokenizer: try buildTokenizer(vocabURL: vocabURL, profile: profile, fixedLength: maxTokens),
                         computeUnit: computeUnit)
                 }

@@ -47,7 +47,8 @@ struct QueryProofGroundingTokenTests {
     func queriedEvidence(_ cases: [Case]) async throws -> [String: Bool] {
         let url = TestStorage.tempURL()
         let storage = TestStorage.sqlite(url)
-        let estate = try await Estate.create(storage: storage, owner: OwnerCredentials(ownerIdentifier: "query-proof"))
+        let estate = try await Estate.create(storage: storage, owner: OwnerCredentials(ownerIdentifier: "query-proof"),
+            now: TestInstant.now)
         try await storage.open(schema: FactCanonicalValueStore.schemaDeclaration)
         var drawers: [String] = []
         for (index, c) in cases.enumerated() {

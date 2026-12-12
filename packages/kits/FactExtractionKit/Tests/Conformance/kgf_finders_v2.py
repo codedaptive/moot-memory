@@ -11,6 +11,7 @@ import hashlib
 import json
 
 TEMPLATE_DIR = "template_projection_v2_templates"
+GLICLASS_TOKENIZER = "gliclass_metaspace_tokenizer_v1.json"
 
 
 def sha(text):
@@ -60,6 +61,9 @@ def package_section():
         "purchase": "purchase: something bought, with buyer, price or seller",
     }
     router = base_router()
+    with open(GLICLASS_TOKENIZER, encoding="utf-8", newline="") as source:
+        tokenizer = source.read()
+    untemplated = json.dumps(dict(json.loads(tokenizer), post_processor=None), indent=2, ensure_ascii=False) + "\n"
     manifest = {
         "schema_version": 3,
         "architecture": "kgf-finders-v2",
@@ -252,6 +256,14 @@ def package_section():
         ("gliclass_labels_differ", [edit("member:fact_gliclass_plain_s42", ["labels"], ["purchase", "event"])], "invalid GLiClass finder member"),
         ("gliclass_other_runtime", [edit("member:fact_gliclass_plain_s42", ["runtime"], "gliclass-onnx")], "invalid GLiClass finder member"),
         ("gliclass_second_seed_temperature_zero", [edit("member:factoid_gliclass_plain_s43", ["temperature"], 0.0)], "invalid GLiClass finder member"),
+        ("gliclass_tokenizer_absent", [edit("gliclass_member_file:fact_gliclass_plain_s42/tokenizer.json", delete=True)],
+         "invalid GLiClass finder member"),
+        ("gliclass_tokenizer_without_template", [edit("gliclass_member_file:fact_gliclass_plain_s42/tokenizer.json", value=untemplated)],
+         "invalid GLiClass finder member"),
+        ("label_text_holds_open_boundary_token", [edit(m, ["finders", "fact", "label_texts", "event"], "an <bos> event")],
+         "invalid finder labels"),
+        ("label_text_holds_close_boundary_token", [edit(m, ["finders", "fact", "label_texts", "event"], "an <eos> event")],
+         "invalid finder labels"),
         # Arctic member: one multilabel categories head holding the finder's labels, no variant heads.
         ("arctic_labels_differ", [edit("member:factoid_arctic_plain_s42", ["heads", "categories", "labels"], ["age"])], "invalid Arctic finder member"),
         ("arctic_variant_head", [edit("member:factoid_arctic_plain_s42", ["heads", "variant__age"], {"kind": "multilabel", "labels": ["x"]})], "invalid Arctic finder member"),
@@ -300,11 +312,17 @@ def package_section():
         "manifest": manifest,
         "router": router_text(router),
         "members": members,
-        "rule": "edits apply in order to the base package: `manifest` or `member:<dir>` set (or delete) the value "
+        "gliclass_member_files": {"tokenizer.json": tokenizer},
+        "rule": "the base package writes each of `members` as `<dir>/member_manifest.json`, and into each member "
+                "whose `architecture` is `gliclass-finder-member-v1` every file of `gliclass_member_files` "
+                "(file name -> text). "
+                "edits apply in order to the base package: `manifest` or `member:<dir>` set (or delete) the value "
                 "at `path`; `manifest_text` writes `value` as selector_manifest.json's text in place of the "
                 "manifest; `router` replaces router_config.json's text with `value` (or deletes the file); "
                 "`level_map` writes level-map.json's text (the base package has none); "
-                "`member_dir:<dir>` with `delete` removes that member directory; `template:<file>` replaces the "
+                "`member_dir:<dir>` with `delete` removes that member directory; "
+                "`gliclass_member_file:<dir>/<file>` replaces that member file's text with `value` (or, with "
+                "`delete`, leaves the file out); `template:<file>` replaces the "
                 "file's text. `<port>` is the loading port's GLiClass runtime. A refused package names the "
                 "family in `error` in its reason; a valid one routes in the mode `mode` names, and its quality "
                 "level report at the default levels is `level_report`.",

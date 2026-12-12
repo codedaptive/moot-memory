@@ -106,7 +106,7 @@ struct DrawerStoreManifestUuidTests {
 
         // First open writes a valid estate_uuid into the manifest.
         do {
-            let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+            let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
             try await store.addDrawer(sampleDrawer(id: "valid-d1"), now: t(1_700_000_000))
         }
 
@@ -138,7 +138,7 @@ struct DrawerStoreManifestUuidTests {
 
         // First open seeds the manifest.
         do {
-            _ = try await DrawerStore(storage: TestStorage.sqlite(url))
+            _ = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
         }
         // Delete the estate_uuid row so the value is genuinely absent —
         // an unseeded manifest, the legitimate fresh-estate condition.
@@ -164,7 +164,7 @@ struct DrawerStoreManifestUuidTests {
 
         // First open seeds a valid estate_uuid.
         do {
-            _ = try await DrawerStore(storage: TestStorage.sqlite(url))
+            _ = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
         }
         // Corrupt the persisted value in place (non-parseable text).
         try rawExecManifest(url, """

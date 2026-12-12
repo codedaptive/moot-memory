@@ -11,7 +11,7 @@ extension DrawerStoreTests {
     func addGetDrawer() async throws {
         let (store, url) = try await makeStore()
         let d = sampleDrawer()
-        try await store.addDrawer(d)
+        try await store.addDrawer(d, now: TestInstant.now)
         let loaded = try await store.getDrawer(id: d.id)
         #expect(loaded == d)
     }
@@ -28,9 +28,9 @@ extension DrawerStoreTests {
         let a = sampleDrawer(id: "a")
         let b = sampleDrawer(id: "b")
         let c = sampleDrawer(id: "c")
-        try await store.addDrawer(a)
-        try await store.addDrawer(b)
-        try await store.addDrawer(c)
+        try await store.addDrawer(a, now: TestInstant.now)
+        try await store.addDrawer(b, now: TestInstant.now)
+        try await store.addDrawer(c, now: TestInstant.now)
         // Batch-load a subset; each row must be byte-for-byte the single-load row.
         let batch = try await store.getDrawers(ids: [a.id, c.id])
         let byID = Dictionary(uniqueKeysWithValues: batch.map { ($0.id, $0) })
@@ -50,11 +50,11 @@ extension DrawerStoreTests {
     func strictActivePageRejectsCorruptDrawer() async throws {
         let url = makeTempURL()
         let storage = TestStorage.sqlite(url)
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: TestInstant.now)
         let corrupt = sampleDrawer(id: "00000000-0000-4000-8000-000000000001")
         let later = sampleDrawer(id: "00000000-0000-4000-8000-000000000002")
-        try await store.addDrawer(corrupt)
-        try await store.addDrawer(later)
+        try await store.addDrawer(corrupt, now: TestInstant.now)
+        try await store.addDrawer(later, now: TestInstant.now)
         _ = try await storage.rowStore.update(
             table: "drawers",
             values: ["lineageID": .text("not-a-uuid")],
@@ -71,7 +71,7 @@ extension DrawerStoreTests {
     func getDrawersMissesAndDupes() async throws {
         let (store, url) = try await makeStore()
         let a = sampleDrawer(id: "a")
-        try await store.addDrawer(a)
+        try await store.addDrawer(a, now: TestInstant.now)
         let unknown = TestStorage.tid("zz")
         // Repeat a.id and include an unknown id: result is exactly one row.
         let batch = try await store.getDrawers(ids: [a.id, a.id, unknown])
@@ -98,11 +98,11 @@ extension DrawerStoreTests {
     @Test("addDrawer rejects duplicate id with duplicateKey")
     func addDrawerDuplicateRejected() async throws {
         let (store, url) = try await makeStore()
-        try await store.addDrawer(sampleDrawer())
+        try await store.addDrawer(sampleDrawer(), now: TestInstant.now)
         // The storage layer surfaces a PRIMARY KEY collision as
         // StorageError.duplicateKey rather than a raw SQLite string.
         await #expect(throws: StorageError.self) {
-            try await store.addDrawer(sampleDrawer())
+            try await store.addDrawer(sampleDrawer(), now: TestInstant.now)
         }
     }
 
@@ -112,7 +112,7 @@ extension DrawerStoreTests {
         let d = Drawer(id: TestStorage.tid("d"), content: "c", parentNodeId: "",
                        addedBy: "b", filedAt: t(1), embeddingModelID: "m")
         do {
-            try await store.addDrawer(d)
+            try await store.addDrawer(d, now: TestInstant.now)
             Issue.record("expected invalidContent for empty parentNodeId")
         } catch let LocusKitError.invalidContent(message) {
             #expect(message == "parentNodeId must not be empty")
@@ -125,7 +125,7 @@ extension DrawerStoreTests {
         let d = Drawer(id: TestStorage.tid("d"), content: "", parentNodeId: "test-parent",
                        addedBy: "b", filedAt: t(1), embeddingModelID: "m")
         do {
-            try await store.addDrawer(d)
+            try await store.addDrawer(d, now: TestInstant.now)
             Issue.record("expected invalidContent for empty content")
         } catch let LocusKitError.invalidContent(message) {
             #expect(message == "content must not be empty")

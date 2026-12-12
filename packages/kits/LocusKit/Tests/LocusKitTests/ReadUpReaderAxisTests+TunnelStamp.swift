@@ -19,13 +19,13 @@ extension ReadUpReaderAxisTests {
     @Test("stamp endpoint: a tunnel takes the tier read up from either endpoint drawer at raw 0...63")
     func stampEndpointTierIsReadUp() async throws {
         let storage = TestStorage.sqlite(TestStorage.tempURL())
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: now)
         let zero = drawer("endpoint at raw 0")
-        try await store.addDrawer(zero)
+        try await store.addDrawer(zero, now: now)
         var mismatches: [String] = []
         for raw in Int64(0)...63 {
             let endpoint = drawer("endpoint at raw \(raw)")
-            try await store.addDrawer(endpoint)
+            try await store.addDrawer(endpoint, now: now)
             try await overwrite(storage, table: "drawers", id: endpoint.id, ["adjectiveBitmap": .bitmap(raw << 6)])
             let expectedTier = Int64(contractTier(raw).rawValue)
 

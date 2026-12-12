@@ -25,9 +25,8 @@ extension HNSWPersistenceTests {
     /// surface as a search result.
     ///
     /// Implementation note: after deletion the graph is stale (references a node
-    /// that has no float bytes). The THETA rebuild corrects this when the
-    /// maintenance pass rebuilds the graph (DreamingDaemon drives that pass through
-    /// the NeuronKit HNSWGraphMaintenance seam). Between deletion and that rebuild, the loaded graph
+    /// that has no float bytes). The next rebuild (a retrain's post-publish
+    /// rebuild, a shadow swap) corrects this. Between deletion and that rebuild, the loaded graph
     /// silently omits the deleted node (correct: graceful degradation vs. full exact
     /// scan). This test asserts that stale tombstoned-and-deleted nodes do NOT
     /// resurface as neighbours.
@@ -57,7 +56,7 @@ extension HNSWPersistenceTests {
 
         // Delete "item-1" from the vectors table (while the graph is persisted).
         // The hnsw_graph rows still reference item-1's nodeIdx — they are NOT
-        // updated by deleteVector (stale topology; corrected by THETA rebuild).
+        // updated by deleteVector (stale topology; corrected by the next rebuild).
         try await storeA.deleteVector(
             itemID: "item-1", modelID: Self.modelID)
 

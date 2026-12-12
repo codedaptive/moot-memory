@@ -12,7 +12,7 @@ use locus_kit::kg_fact::KGFact;
 use persistence_kit::*;
 
 use super::support::{
-    ACCEPTED, ACTIVE, REGRADED, SECRET, UNTOUCHED, add_accepted, bits, events, file, fixture,
+    ACCEPTED, ACTIVE, MUTATE_NOW, REGRADED, SECRET, UNTOUCHED, add_accepted, bits, events, file, fixture,
     record, regrade_events, row, with,
 };
 
@@ -66,9 +66,9 @@ fn a_later_upgrade_never_re_derives_a_floor_this_build_recorded() {
     sent.insert("operationalBitmap".into(), TypedValue::Bitmap(0));
     InboundSyncStorage::new(f.storage.clone()).row_store().insert_sync("kg_facts", sent).unwrap();
     backfill_lax(f.storage.as_ref(), 1_800_000_000_000).unwrap();
-    f.estate.mutate(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Secret), None).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Secret), None, MUTATE_NOW).unwrap();
     backfill_lax(f.storage.as_ref(), 1_800_000_000_000).unwrap();
-    f.estate.mutate(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Normal), None).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Normal), None, MUTATE_NOW).unwrap();
     let fact = row(&f.storage, "kg_facts", SECRET);
     assert_eq!((bits(&fact, "adjectiveBitmap") >> 6) & 63, 48, "still secret: its arrival floor survived the upgrade");
     assert_eq!(KGFact::access_floor_of(bits(&fact, "operationalBitmap")), Some(with(0, Some(48), Some(0), Some(0))));

@@ -42,7 +42,8 @@ extension TwentyRowEstateFixture {
                 // would mint into the real login keychain — keep test identities
                 // in memory. (This fixture generates structural rows, not signing
                 // operations, so a fresh store per generate is fine.)
-                identityKeyStore: InMemoryEstateIdentityKeyStore())
+                identityKeyStore: InMemoryEstateIdentityKeyStore(),
+                now: fixedFactInstant)
 
             for spec in rowSpecs {
                 let frame = CaptureFrame(
@@ -105,7 +106,7 @@ extension TwentyRowEstateFixture {
             let configuration = EstateConfiguration(
                 estateID: UUID(), backend: .sqlite(url: estateURL))
             let storage = try SQLiteStorage(configuration: configuration)
-            let store = try await DrawerStore(storage: storage)
+            let store = try await DrawerStore(storage: storage, now: fixedFactInstant)
 
             for spec in factSpecs {
                 guard let sourceDrawerID = labelToDrawerID[spec.sourceRowLabel] else {

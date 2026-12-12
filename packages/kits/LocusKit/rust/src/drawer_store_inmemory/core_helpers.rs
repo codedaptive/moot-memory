@@ -1,4 +1,4 @@
-//! Small shared helpers: estate fingerprint families, id spellings, the fallback source-write clock.
+//! Small shared helpers: estate fingerprint families and id spellings.
 use super::*;
 
 /// The fingerprint families of the estate `estate_uuid`, hashed in uppercase
@@ -21,11 +21,4 @@ pub(super) fn id_spelling_values(ids: &[String]) -> Vec<TypedValue> {
         .filter(|text| seen.insert(text.clone()))
         .map(TypedValue::Text)
         .collect()
-}
-
-/// Fallback wall-clock epoch milliseconds for source writes without a caller
-/// clock, stamped on derived rows an observer writes (their `updated_at`).
-pub(super) fn source_mutation_now() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64).unwrap_or(0)
 }

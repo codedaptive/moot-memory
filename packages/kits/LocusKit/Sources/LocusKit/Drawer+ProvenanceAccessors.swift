@@ -50,8 +50,11 @@ public extension Drawer {
     /// Decode bits 30–35 of `provenance` as a `Sensitivity`. Returns
     /// `.normal` for unrecognised raw values, matching the
     /// estate-level default access posture. Mirrors the adjective
-    /// sensitivity raws per cookbook §2.5. For access and visibility
-    /// gates, see `Sensitivity.failClosed(raw:)`.
+    /// sensitivity raws per cookbook §2.5. To gate access or visibility
+    /// on the persisted tier, use `Sensitivity.failClosed(provenance:)`,
+    /// which decodes these same bits fail-closed (unknown raw ->
+    /// `.secret`); `Sensitivity.failClosed(raw:)` is the same rule on a
+    /// raw already extracted.
     var sensitivity: Sensitivity {
         Sensitivity(rawValue: Int(BitField.extractField(provenance, shift: 30, width: 6))) ?? .normal
     }

@@ -13,7 +13,7 @@ extension DrawerStoreTests {
         // sealed under a different estate identity.
         let (store, url) = try await makeStore()
         let d = sampleDrawer()
-        try await store.addDrawer(d)
+        try await store.addDrawer(d, now: TestInstant.now)
         let manifest = try await store.readManifest()
         let manifestUUID = try #require(UUID(uuidString: manifest.estateUUID))
         let rowID = try #require(UUID(uuidString: d.id))
@@ -52,12 +52,12 @@ extension DrawerStoreTests {
         let url = makeTempURL()
         let d = sampleDrawer()
         do {
-            let first = try await DrawerStore(storage: TestStorage.sqlite(url))
-            try await first.addDrawer(d)
+            let first = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
+            try await first.addDrawer(d, now: TestInstant.now)
             try await first.setMeta(key: "schemaVersion", value: "1")
             // first goes out of scope here; deinit closes the SQLite handle.
         }
-        let second = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let second = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
         #expect(try await second.getDrawer(id: d.id) == d)
         #expect(try await second.getMeta(key: "schemaVersion") == "1")
     }

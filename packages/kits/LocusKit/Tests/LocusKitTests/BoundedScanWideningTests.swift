@@ -18,7 +18,7 @@ struct BoundedScanWideningTests {
 
     private func rows(_ estate: Estate, _ chain: [Filter]) async -> [Drawer] {
         var out: [Drawer] = []
-        for await page in await estate.recall(RecallFrame(filterChain: chain)) {
+        for await page in await estate.recall(RecallFrame(filterChain: chain), now: TestInstant.now) {
             out.append(contentsOf: page.rows)
         }
         return out
@@ -32,7 +32,7 @@ struct BoundedScanWideningTests {
         defer { try? FileManager.default.removeItem(at: dir) }
         let estate = try await Estate.create(
             storage: TestStorage.sqlite(dir.appendingPathComponent("estate.sqlite3")),
-            owner: OwnerCredentials(ownerIdentifier: "owner"))
+            owner: OwnerCredentials(ownerIdentifier: "owner"), now: TestInstant.now)
         let solo = try await estate.capture(frame("the one solo drawer", room: "solo"), now: Date(timeIntervalSince1970: 1_700_000_000))
         _ = try await estate.captureBatch((0..<300).map { i in
             frame("a crowd drawer", room: "crowd",

@@ -19,14 +19,14 @@
 //! `#[serde(rename_all = "camelCase")]` to match the Swift Codable defaults
 //! so both legs produce byte-identical JSON keys. All six fields are in the
 //! schema. The reserved signature fields (`tableSignature`, `columnSignatures`)
-//! are `None` until `patch_dataset_handle_signatures` sets them.
+//! are `None` until `patch_dataset_handle_signatures_at` sets them.
 
 mod dataset_column_summary;
 mod dataset_handle_content;
 mod dataset_handle_content_codec;
 mod dataset_handle_embedding_model_id;
 mod estate_patch_dataset_handle_content;
-mod estate_patch_dataset_handle_signatures;
+mod estate_patch_dataset_handle_signatures_at;
 mod import_embedding_model_id;
 #[cfg(test)]
 mod tests;

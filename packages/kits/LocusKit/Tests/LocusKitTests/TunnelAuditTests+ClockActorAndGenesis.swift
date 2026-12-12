@@ -15,7 +15,7 @@ extension TunnelAuditTests {
     @Test("actor_clock_and_stamped_genesis", arguments: ["InMemory", "SQLite"])
     func actor_clock_and_stamped_genesis(_ backend: String) async throws {
         // The injected generator starts at physical 0, so the physical time of each stamp is the
-        // call's own `now`, not the wall clock a top-mode store would seed with.
+        // call's own `now`, not the instant a top-mode store would seed with.
         let h = try await makeHarness(backend, hlc: HLCGenerator(nodeID: 7), endpointTier: .elevated)
         let id = TestStorage.tid("genesis")
 

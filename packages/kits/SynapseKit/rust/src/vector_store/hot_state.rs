@@ -161,7 +161,7 @@ pub(super) struct HotState {
     ///
     /// Activates at/above `VectorStore.hnsw_threshold` live vectors per modelID.
     /// Loaded from the `hnsw_graph` SQLite table on first qualifying
-    /// `find_nearest_float` call (persisted by THETA rebuild and BETA compact).
+    /// `find_nearest_float` call (persisted by a rebuild and BETA compact).
     pub(super) hnsw_indices: std::collections::HashMap<String, HNSWIndex>,
 
     /// Live float32 vector count per modelID. Used to decide when to activate

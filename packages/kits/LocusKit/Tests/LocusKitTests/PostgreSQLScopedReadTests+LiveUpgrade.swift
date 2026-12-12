@@ -140,8 +140,9 @@ extension PostgreSQLScopedReadTests {
     /// The case's checks, in order. Each is a `#require`, so the proof line at
     /// the end prints only after every check has passed.
     private func upgradeMarkBody(_ storage: PostgreSQLStorage, _ facts: [UpgradeFact]) async throws {
-        let estate = try await Estate.create(storage: storage, owner: OwnerCredentials(ownerIdentifier: "owner"))
         let filedAt = Date(timeIntervalSince1970: 1_790_000_000)
+        let estate = try await Estate.create(storage: storage, owner: OwnerCredentials(ownerIdentifier: "owner"),
+            now: filedAt)
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let caseIDs = Set(facts.map(\.id))
 

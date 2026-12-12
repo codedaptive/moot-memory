@@ -12,7 +12,7 @@ use locus_kit::kg_fact::KGFact;
 use persistence_kit::*;
 
 use super::support::{
-    ACCEPTED, ACCESS, add_accepted, bits, events, file_at, fixture, regrade_events, row,
+    ACCEPTED, ACCESS, MUTATE_NOW, add_accepted, bits, events, file_at, fixture, regrade_events, row,
     stage_source_change, trail_end, with,
 };
 
@@ -20,14 +20,14 @@ use super::support::{
 fn the_upgrade_repair_re_derives_a_recorded_all_field_floor_per_field_and_keeps_a_demoted_facts_floor_whole_once() {
     use locus_kit::fact_source_regrade::{backfill_lax, LaxRepair, UPGRADE_ACTOR};
     let f = fixture();
-    f.estate.mutate(&f.source.id, MutationKind::CorrectTrust(Trust::Canonical), None).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectTrust(Trust::Canonical), None, MUTATE_NOW).unwrap();
     let accepted = add_accepted(&f, ACCEPTED);
     let unrecorded_demoted = "00000000-0000-4000-8000-00000000f0b3";
     add_accepted(&f, unrecorded_demoted);
     // A tightening demotes the accepted fact (its floor is the accepted access)
     // and a relaxation follows, as on a dev estate.
-    f.estate.mutate(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Elevated), None).unwrap();
-    f.estate.mutate(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Normal), None).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Elevated), None, MUTATE_NOW).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Normal), None, MUTATE_NOW).unwrap();
     let demoted_operational = bits(&row(&f.storage, "kg_facts", ACCEPTED), "operationalBitmap");
     assert_eq!(KGFact::access_floor_of(demoted_operational), Some(accepted & ACCESS));
     let set_operational = |id: &str, operational: i64| {
@@ -91,7 +91,7 @@ fn the_upgrade_repair_re_derives_a_recorded_all_field_floor_per_field_and_keeps_
     assert_eq!(backfill_lax(f.storage.as_ref(), 1_800_000_000_000).unwrap(), LaxRepair::default());
     for (id, count) in counts { assert_eq!(events(&f, id).len(), count, "{id}: the second run writes nothing"); }
     // A relaxation below the accepted trust never takes a demoted fact below it.
-    f.estate.mutate(&f.source.id, MutationKind::CorrectTrust(Trust::Observed), None).unwrap();
+    f.estate.mutate_at(&f.source.id, MutationKind::CorrectTrust(Trust::Observed), None, MUTATE_NOW).unwrap();
     for id in [ACCEPTED, unrecorded_demoted] {
         assert!((bits(&row(&f.storage, "kg_facts", id), "adjectiveBitmap") >> 18) & 63 >= (accepted >> 18) & 63,
             "{id}: never less trusted than it was accepted");

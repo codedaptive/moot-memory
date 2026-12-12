@@ -53,7 +53,7 @@ extension SchemaUpgradeTests {
 
         // a. Schema version is the current version after the hops.
         #expect(try await storage.currentSchemaVersion(for: "LocusKit") == LocusKitSchema.version)
-        #expect(LocusKitSchema.version == 24)
+        #expect(LocusKitSchema.version == 25)
 
         // b. Both pre-existing rows survived the hop unchanged in count.
         #expect(try await storage.rowStore.count(table: "drawers", where: nil) == 1)
@@ -132,7 +132,7 @@ extension SchemaUpgradeTests {
         #expect(LocusKitSchema.upgradePath(storedVersion: 20) == .upgrade(from: 20))
         let storage = TestStorage.sqlite(url)
         try await storage.open(schema: LocusKitSchema.schema)
-        #expect(try await storage.currentSchemaVersion(for: "LocusKit") == 24)
+        #expect(try await storage.currentSchemaVersion(for: "LocusKit") == 25)
         let rows = try await storage.rowStore.query(table: "drawers", where: nil, orderBy: [], limit: nil, offset: nil)
         #expect(rows.count == 2)
         let dated = try #require(rows.first { $0["id"] == .text("d-dated") })
@@ -140,7 +140,7 @@ extension SchemaUpgradeTests {
         #expect(dated["eventTime"] == .text("2020-05-05T05:05:05Z") || dated["eventTime"] == .timestamp(Date(timeIntervalSince1970: 1_588_655_105)), "\(dated)")
         #expect(undated["eventTime"] == undated["filedAt"], "\(undated)")
         // The upgraded file serves a DrawerStore read of both rows.
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: TestInstant.now)
         let loaded = try #require(try await store.getDrawer(id: "d-undated"))
         #expect(loaded.eventTime == loaded.filedAt)
         await storage.close()

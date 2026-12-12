@@ -19,7 +19,7 @@ struct DrawerCorruptFiledAtReadBackTests {
 
         let drawerID = TestStorage.tid("filedat-corrupt-d1")
         do {
-            let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+            let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
             try await store.addDrawer(sampleDrawer(id: "filedat-corrupt-d1"),
                                       now: corruptReadBackT(1_700_000_000))
         }
@@ -57,7 +57,7 @@ struct DrawerCorruptFiledAtReadBackTests {
 
         let drawerID = TestStorage.tid("tombstone-corrupt-d1")
         do {
-            let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+            let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
             try await store.addDrawer(sampleDrawer(id: "tombstone-corrupt-d1"),
                                       now: corruptReadBackT(1_700_000_000))
             let live = try await store.getDrawer(id: drawerID)
@@ -88,7 +88,7 @@ struct DrawerCorruptFiledAtReadBackTests {
 
         let now = corruptReadBackT(1_700_000_000)
         let drawerID = TestStorage.tid("filedat-valid-d1")
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: now)
         try await store.addDrawer(sampleDrawer(id: "filedat-valid-d1"), now: now)
         let d = try await store.getDrawer(id: drawerID)
         // filedAt must round-trip within ISO8601 millisecond precision.

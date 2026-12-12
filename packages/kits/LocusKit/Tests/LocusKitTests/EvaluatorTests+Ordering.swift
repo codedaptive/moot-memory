@@ -17,7 +17,8 @@ extension EvaluatorTests {
         let d3 = try await captureAndConfirm(frame(content: "c"), into: estate, now: d2.filedAt.addingTimeInterval(1))
         let stream = await estate.recall(
             RecallFrame(filterChain: [.currentlyBelieve, .userConfirmed],
-                        ordering: .byEventTimeDesc)
+                        ordering: .byEventTimeDesc),
+            now: TestInstant.now
         )
         let rows = await drain(stream)
         #expect(rows.map(\.id) == [d3.id, d2.id, d1.id])
@@ -31,7 +32,8 @@ extension EvaluatorTests {
         let d3 = try await captureAndConfirm(frame(content: "c"), into: estate, now: d2.filedAt.addingTimeInterval(1))
         let stream = await estate.recall(
             RecallFrame(filterChain: [.currentlyBelieve, .userConfirmed],
-                        ordering: .byEventTimeAsc)
+                        ordering: .byEventTimeAsc),
+            now: TestInstant.now
         )
         let rows = await drain(stream)
         #expect(rows.map(\.id) == [d1.id, d2.id, d3.id])
@@ -61,7 +63,8 @@ extension EvaluatorTests {
                 .trustworthy
             ],
                         limit: 50,
-                        ordering: .byEventTimeDesc)
+                        ordering: .byEventTimeDesc),
+            now: TestInstant.now
         )
         let rows = await drain(stream)
         #expect(rows.count == 5)

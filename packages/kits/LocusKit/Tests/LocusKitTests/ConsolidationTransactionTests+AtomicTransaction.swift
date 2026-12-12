@@ -12,9 +12,9 @@ extension ConsolidationTransactionTests {
         let d1 = episodicDrawer(id: "t-c1")
         let d2 = episodicDrawer(id: "t-c2")
         let d3 = episodicDrawer(id: "t-c3")
-        try await store.addDrawer(d1)
-        try await store.addDrawer(d2)
-        try await store.addDrawer(d3)
+        try await store.addDrawer(d1, now: TestInstant.now)
+        try await store.addDrawer(d2, now: TestInstant.now)
+        try await store.addDrawer(d3, now: TestInstant.now)
         let vague = vagueDrawer(id: "t-v1")
         try await store.consolidateTransactionally(
             vagueDrawer: vague,
@@ -35,9 +35,9 @@ extension ConsolidationTransactionTests {
         let d1 = episodicDrawer(id: "b-c1")
         let d2 = episodicDrawer(id: "b-c2")
         let d3 = episodicDrawer(id: "b-c3")
-        try await store.addDrawer(d1)
-        try await store.addDrawer(d2)
-        try await store.addDrawer(d3)
+        try await store.addDrawer(d1, now: TestInstant.now)
+        try await store.addDrawer(d2, now: TestInstant.now)
+        try await store.addDrawer(d3, now: TestInstant.now)
         let vague = vagueDrawer(id: "b-v1")
         try await store.consolidateTransactionally(
             vagueDrawer: vague,
@@ -60,9 +60,9 @@ extension ConsolidationTransactionTests {
         let d1 = episodicDrawer(id: "s-c1")
         let d2 = episodicDrawer(id: "s-c2")
         let d3 = episodicDrawer(id: "s-c3")
-        try await store.addDrawer(d1)
-        try await store.addDrawer(d2)
-        try await store.addDrawer(d3)
+        try await store.addDrawer(d1, now: TestInstant.now)
+        try await store.addDrawer(d2, now: TestInstant.now)
+        try await store.addDrawer(d3, now: TestInstant.now)
         let vague = vagueDrawer(id: "s-v1")
         try await store.consolidateTransactionally(
             vagueDrawer: vague,

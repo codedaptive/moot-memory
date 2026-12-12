@@ -34,7 +34,7 @@ struct TwoClockIngestTests {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let path = dir.appendingPathComponent("estate.sqlite3")
         return try await Estate.create(storage: TestStorage.sqlite(path),
-            owner: OwnerCredentials(ownerIdentifier: "test-owner"))
+            owner: OwnerCredentials(ownerIdentifier: "test-owner"), now: captureNow)
     }
 
     private func frame(eventTime: Date? = nil) -> CaptureFrame {
@@ -77,7 +77,7 @@ struct TwoClockIngestTests {
         let filed = Date()
         let d = Drawer(content: "c", parentNodeId: "test-parent", addedBy: "a",
                        filedAt: filed, eventTime: historical, embeddingModelID: "m")
-        try await store.addDrawer(d)
+        try await store.addDrawer(d, now: filed)
         let back = try #require(try await store.getDrawer(id: d.id))
         #expect(back.eventTime == historical)
         // filedAt survives as the recent ingest instant, not collapsed
@@ -123,7 +123,7 @@ struct TwoClockIngestTests {
     func rowWithoutEventTimeIsRefused() async throws {
         let url = TestStorage.tempURL()
         let storage = TestStorage.sqlite(url)
-        _ = try await DrawerStore(storage: storage)
+        _ = try await DrawerStore(storage: storage, now: captureNow)
         await #expect(throws: (any Error).self) {
             _ = try await storage.rowStore.insert(
                 table: "drawers",

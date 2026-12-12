@@ -23,12 +23,12 @@ extension TombstoneCeilingTests {
         for exportableOnly in [true, false] {
             let url = TestStorage.tempURL()
             let storage = TestStorage.sqlite(url)
-            let store = try await DrawerStore(storage: storage)
+            let store = try await DrawerStore(storage: storage, now: now)
             let target = drawer("public target content", adjective: Self.publicExportability)
-            try await store.addDrawer(target)
+            try await store.addDrawer(target, now: now)
             let lineage = try #require(try await row(storage, target.id)["lineageID"])
             let sibling = drawer("private sibling content")
-            try await store.addDrawer(sibling)
+            try await store.addDrawer(sibling, now: now)
             try await overwrite(storage, sibling.id, ["lineageID": lineage])
             let siblingBefore = try await row(storage, sibling.id)
 
@@ -60,17 +60,17 @@ extension TombstoneCeilingTests {
     func exportableOnlySkipPrecedesS3AndFailsClosed() async throws {
         let url = TestStorage.tempURL()
         let storage = TestStorage.sqlite(url)
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: now)
         let target = drawer("public target content", adjective: Self.publicExportability)
-        try await store.addDrawer(target)
+        try await store.addDrawer(target, now: now)
         let lineage = try #require(try await row(storage, target.id)["lineageID"])
         let accepted = drawer("ever-accepted private sibling")
-        try await store.addDrawer(accepted)
+        try await store.addDrawer(accepted, now: now)
         try await overwrite(storage, accepted.id, [
             "lineageID": lineage, "adjectiveBitmap": .bitmap(Int64(State.accepted.rawValue)),
         ])
         let offScale = drawer("off-scale exportability sibling")
-        try await store.addDrawer(offScale)
+        try await store.addDrawer(offScale, now: now)
         try await overwrite(storage, offScale.id, ["lineageID": lineage, "adjectiveBitmap": .bitmap(40 << 12)])
         let acceptedBefore = try await row(storage, accepted.id)
         let offScaleBefore = try await row(storage, offScale.id)
@@ -92,9 +92,9 @@ extension TombstoneCeilingTests {
     func nonPublicTargetIsSkippedUnderExportableOnly() async throws {
         let url = TestStorage.tempURL()
         let storage = TestStorage.sqlite(url)
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: now)
         let target = drawer("private target content")
-        try await store.addDrawer(target)
+        try await store.addDrawer(target, now: now)
         let before = try await row(storage, target.id)
 
         let outcome = try await store.expungeGated(drawerId: target.id, changedBy: "test-agent",

@@ -25,7 +25,7 @@ pub enum MutationKind {
     /// `Superseded` only when no living successor holds the lineage head
     /// (otherwise it raises `DisciplineViolation` naming the lineage
     /// conflict). Refused from live (Cluster-A) and terminal (`Rejected`
-    /// / `Tombstoned`) states. See `Estate::mutate`.
+    /// / `Tombstoned`) states. See `Estate::mutate_at`.
     Revive,
     /// Move the row's state to `Accepted` (Cluster A, audit-grade: the row
     /// can still be contested, superseded, withdrawn or decayed, never
@@ -45,7 +45,7 @@ pub enum MutationKind {
     /// Set (or replace) the row's subject line — the backfill/correction
     /// write path for the progressive-recall dense row (SPEC § 14). The
     /// payload is the subject text itself (1–120 chars, AI-facing
-    /// register); `Estate::mutate` routes it to
+    /// register); `Estate::mutate_at` routes it to
     /// `set_subject_representation` with pipeline version
     /// `SUBJECT_PIPELINE_AI_V1`. Unlike the state mutations above this
     /// touches no bitmap — it writes only the subject trio.

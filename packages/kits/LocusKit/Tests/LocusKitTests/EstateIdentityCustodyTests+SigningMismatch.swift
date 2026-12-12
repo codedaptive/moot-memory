@@ -18,25 +18,27 @@ extension EstateIdentityCustodyTests {
         let storageB = makeStorage()
         let keyStore = InMemoryEstateIdentityKeyStore()
 
-        let createdA = try await Estate.create(storage: storageA, owner: testOwner)
+        let createdA = try await Estate.create(storage: storageA, owner: testOwner, now: TestInstant.now)
         let estateA = await createdA.estateUUID
         let firstA = try await Estate.open(
             storage: storageA,
             owner: testOwner,
             identityKeyStore: keyStore,
-            federate: true
+            federate: true,
+            now: TestInstant.now
         )
         let manifestBeforeSwap = try await firstA.manifest.ed25519PublicKey
         let manifestKeyA = try #require(manifestBeforeSwap)
 
         // Estate B mints its own identity through a federating open in the same store.
-        let createdB = try await Estate.create(storage: storageB, owner: testOwner)
+        let createdB = try await Estate.create(storage: storageB, owner: testOwner, now: TestInstant.now)
         let estateB = await createdB.estateUUID
         _ = try await Estate.open(
             storage: storageB,
             owner: testOwner,
             identityKeyStore: keyStore,
-            federate: true
+            federate: true,
+            now: TestInstant.now
         )
         let keyB = try #require(keyStore._storedPrivateKey(forEstateID: estateB))
         let publicB = try publicKeyBytes(ofSeed: keyB)
@@ -49,7 +51,8 @@ extension EstateIdentityCustodyTests {
             storage: storageA,
             owner: testOwner,
             identityKeyStore: keyStore,
-            federate: true
+            federate: true,
+            now: TestInstant.now
         )
         let thrown = await thrownError { try await reopenedA.signingKey() }
         let typed = thrown as? EstateError
@@ -87,13 +90,14 @@ extension EstateIdentityCustodyTests {
         let storage = makeStorage()
         let keyStore = InMemoryEstateIdentityKeyStore()
 
-        let created = try await Estate.create(storage: storage, owner: testOwner)
+        let created = try await Estate.create(storage: storage, owner: testOwner, now: TestInstant.now)
         let estateID = await created.estateUUID
         let minted = try await Estate.open(
             storage: storage,
             owner: testOwner,
             identityKeyStore: keyStore,
-            federate: true
+            federate: true,
+            now: TestInstant.now
         )
         let mintedPublicBefore = try await minted.manifest.ed25519PublicKey
         let mintedPublic = try #require(mintedPublicBefore)
@@ -108,7 +112,8 @@ extension EstateIdentityCustodyTests {
             storage: storage,
             owner: testOwner,
             identityKeyStore: foreignStore,
-            federate: true
+            federate: true,
+            now: TestInstant.now
         )
         let thrown = await thrownError { try await reopened.signingKey() }
         let typed = thrown as? EstateError

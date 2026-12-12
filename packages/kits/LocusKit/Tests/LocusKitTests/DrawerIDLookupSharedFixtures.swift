@@ -34,18 +34,18 @@ enum LookupDrawerWrite: CaseIterable {
     func run(_ store: DrawerStore, _ id: String) async throws -> Int {
         switch self {
         case .spanIndexed:
-            return try await store.setSpanIndexed(drawerId: id)
+            return try await store.setSpanIndexed(drawerId: id, now: lookupEpoch)
         case .factsExtracted:
-            return try await store.setFactsExtracted(drawerId: id)
+            return try await store.setFactsExtracted(drawerId: id, now: lookupEpoch)
         case .sscFacts:
-            return try await store.setSSCFacts("facts", for: id)
+            return try await store.setSSCFacts("facts", for: id, now: lookupEpoch)
         case .anomalous:
-            return try await store.setAnomalousFlag(drawerId: id, anomalous: true)
+            return try await store.setAnomalousFlag(drawerId: id, anomalous: true, now: lookupEpoch)
         case .subject:
             return try await store.setSubjectRepresentation(
                 drawerId: id, subject: "subject", pipelineVersion: "v1", at: lookupEpoch)
         case .dataset:
-            return try await store.updateDatasetContent(drawerId: id, content: "edited")
+            return try await store.updateDatasetContent(drawerId: id, content: "edited", now: lookupEpoch)
         }
     }
 }
@@ -61,7 +61,7 @@ func lookupBase(_ backend: String) -> any Storage {
 /// A DrawerStore over a fresh backend, with a wing and room under a root node.
 func lookupHarness(_ backend: String) async throws -> LookupHarness {
     let base = lookupBase(backend)
-    let store = try await DrawerStore(storage: base)
+    let store = try await DrawerStore(storage: base, now: lookupEpoch)
     let nodes = NodeStore(storage: base)
     let root = try await nodes.createRoot(displayName: "Estate", now: lookupEpoch)
     let wing = try await nodes.createNode(displayName: "Wing", parentId: root.id, now: lookupEpoch)
@@ -73,7 +73,8 @@ func lookupHarness(_ backend: String) async throws -> LookupHarness {
 /// `Estate.create` writes the estate identity that the regrade pass reads.
 func lookupEstateFixture(_ backend: String) async throws -> (estate: Estate, harness: LookupHarness) {
     let base = lookupBase(backend)
-    let estate = try await Estate.create(storage: base, owner: OwnerCredentials(ownerIdentifier: "owner"))
+    let estate = try await Estate.create(
+        storage: base, owner: OwnerCredentials(ownerIdentifier: "owner"), now: lookupEpoch)
     let nodes = NodeStore(storage: base)
     let root = try #require(try await nodes.rootNode())
     let wing = try await nodes.createNode(displayName: "Wing", parentId: root.id, now: lookupEpoch)

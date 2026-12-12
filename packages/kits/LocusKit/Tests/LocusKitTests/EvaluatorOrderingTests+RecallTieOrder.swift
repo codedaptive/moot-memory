@@ -9,10 +9,11 @@ extension EvaluatorOrderingTests {
     private func estate(sqlite: Bool) async throws -> Estate {
         let owner = OwnerCredentials(ownerIdentifier: "ordering-owner")
         if sqlite {
-            return try await Estate.create(storage: TestStorage.sqlite(TestStorage.tempURL()), owner: owner)
+            return try await Estate.create(storage: TestStorage.sqlite(TestStorage.tempURL()), owner: owner,
+                now: TestInstant.now)
         }
         let storage = InMemoryStorage(configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-        return try await Estate.create(storage: storage, owner: owner)
+        return try await Estate.create(storage: storage, owner: owner, now: TestInstant.now)
     }
 
     @Test(arguments: [false, true])
@@ -46,7 +47,7 @@ extension EvaluatorOrderingTests {
         ] {
             for level in [HydrationLevel.structured, .bitmapOnly, .full] {
                 let shortStream = await estate.recall(RecallFrame(
-                    filterChain: [], hydrationLevel: level, limit: 3, ordering: ordering))
+                    filterChain: [], hydrationLevel: level, limit: 3, ordering: ordering), now: TestInstant.now)
                 #expect(shortStream.degradedStages.isEmpty)
                 var iterator = shortStream.makeAsyncIterator()
                 let firstPage = try #require(await iterator.next())
@@ -54,7 +55,7 @@ extension EvaluatorOrderingTests {
                         "first page: sqlite=\(sqlite), ordering=\(ordering), level=\(level)")
 
                 let stream = await estate.recall(RecallFrame(
-                    filterChain: [], hydrationLevel: level, limit: 100, ordering: ordering))
+                    filterChain: [], hydrationLevel: level, limit: 100, ordering: ordering), now: TestInstant.now)
                 #expect(stream.degradedStages.isEmpty)
                 var rows: [Drawer] = []
                 for await page in stream { rows.append(contentsOf: page.rows) }

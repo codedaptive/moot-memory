@@ -47,7 +47,7 @@ extension FactSourceRegradeTests {
         #expect(bits(try await row(f.storage, "kg_facts", Self.active), "adjectiveBitmap") & FactSourceRegrade.accessMask
                 == held & FactSourceRegrade.accessMask, "still private: never laxer than its source")
         // The source tightened to secret here; a re-delivery sends the fact normal.
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.secret))
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.secret), now: filedAt)
         var lowered = try await record(f.storage, "kg_facts", Self.active)
         lowered["adjectiveBitmap"] = .bitmap(with(held, sensitivity: 0))
         _ = try await seam.rowStore.upsertSync(table: "kg_facts", values: lowered, conflictColumns: ["id"])

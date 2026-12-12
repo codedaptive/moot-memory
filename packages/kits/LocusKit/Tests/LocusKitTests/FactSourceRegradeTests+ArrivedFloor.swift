@@ -21,8 +21,8 @@ extension FactSourceRegradeTests {
         #expect(KGFact.accessFloor(operational: bits(fact, "operationalBitmap")) == with(0, sensitivity: 48, exportability: 0, trust: 0),
                 "the floor is the field it arrived stricter than its held source")
         try await deliverSource(f, adjective: with(source, exportability: 32))
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.derived))
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(Trust(rawValue: Int((source >> 18) & 63))!))
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.derived), now: filedAt)
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(Trust(rawValue: Int((source >> 18) & 63))!), now: filedAt)
         fact = try await row(f.storage, "kg_facts", Self.secretID)
         #expect((bits(fact, "adjectiveBitmap") >> 6) & 63 == 48, "still secret")
         #expect(!FactSourceRegrade.isPublic(bits(fact, "adjectiveBitmap")), "still private")
@@ -102,7 +102,7 @@ extension FactSourceRegradeTests {
     @Test("a fact sent secret and public (I-22) is refused at the seam and nothing is written; the public source's next correction still commits")
     func aSecretAndPublicArrivalIsRefused() async throws {
         let f = try await fixture()
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctExportability(.public_))
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctExportability(.public_), now: filedAt)
         let source = bits(try await row(f.storage, "drawers", f.source.id), "adjectiveBitmap")
         var sent = try await record(f.storage, "kg_facts", Self.active)
         sent["id"] = .text(Self.secretID)
@@ -113,7 +113,7 @@ extension FactSourceRegradeTests {
         }
         #expect(try await f.storage.rowStore.query(table: "kg_facts",
             where: .eq(Column(table: "kg_facts", name: "id"), .text(Self.secretID)), orderBy: [], limit: 1, offset: nil).isEmpty)
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.derived))
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.derived), now: filedAt)
         #expect((bits(try await row(f.storage, "drawers", f.source.id), "adjectiveBitmap") >> 18) & 63 == 4,
                 "the correction commits")
     }

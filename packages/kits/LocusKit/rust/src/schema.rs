@@ -75,8 +75,6 @@ mod proposals_table;
 mod recall_trace_table;
 mod schema_upgrade_path;
 mod schema_version;
-mod snapshot_attestations_table;
-mod snapshot_registry_table;
 mod source_catalog_table;
 mod supported_upgrade_floor;
 mod tunnels_table;
@@ -106,8 +104,6 @@ use node_bundles_table::node_bundles_table;
 use nodes_table::nodes_table;
 use proposals_table::proposals_table;
 use recall_trace_table::recall_trace_table;
-use snapshot_attestations_table::snapshot_attestations_table;
-use snapshot_registry_table::snapshot_registry_table;
 use source_catalog_table::source_catalog_table;
 use tunnels_table::tunnels_table;
 

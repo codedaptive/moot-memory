@@ -14,12 +14,12 @@ extension ProvenanceTests {
     @Test("mutateProvenance flips bits and writes audit row atomically (cookbook §2.5)")
     func mutateHappyPath() async throws {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
 
         // Capture: source_type=.user (raw 0) / confirmation=.unconfirmed (raw 0)
         // — both zero, so prior provenance = 0.
         let prior: Int64 = 0
-        try await store.addDrawer(sampleDrawer(id: "11111111-1111-4111-8111-111111111111", provenance: prior))
+        try await store.addDrawer(sampleDrawer(id: "11111111-1111-4111-8111-111111111111", provenance: prior), now: TestInstant.now)
 
         // New: source unchanged (.user/raw 0), confirmation flips to .userConfirmed
         // (raw 1 at bits 18–23 per cookbook §2.5) → newValue = 1 << 18 = 0x40000.
@@ -28,7 +28,8 @@ extension ProvenanceTests {
             drawerId: "11111111-1111-4111-8111-111111111111",
             newProvenance: newValue,
             changedBy: "bob",
-            reason: "user reviewed"
+            reason: "user reviewed",
+            now: TestInstant.now
         )
 
         let loaded = try await store.getDrawer(id: "11111111-1111-4111-8111-111111111111")
@@ -49,18 +50,19 @@ extension ProvenanceTests {
     @Test("mutateProvenance on missing drawer rolls back drawers and audit")
     func mutateAtomicityOnMiss() async throws {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
 
         // Add one drawer with provenance=5 so we can verify it
         // remains untouched after a failed mutation against a
         // different (nonexistent) id.
-        try await store.addDrawer(sampleDrawer(id: "eeeeeeee-1111-4111-8111-111111111111", provenance: 5))
+        try await store.addDrawer(sampleDrawer(id: "eeeeeeee-1111-4111-8111-111111111111", provenance: 5), now: TestInstant.now)
 
         do {
             try await store.mutateProvenance(
                 drawerId: "99999999-9999-4999-8999-999999999999",
                 newProvenance: 99,
-                changedBy: "bob"
+                changedBy: "bob",
+                now: TestInstant.now
             )
             Issue.record("expected drawerNotFound for missing drawer")
         } catch let LocusKitError.drawerNotFound(id) {

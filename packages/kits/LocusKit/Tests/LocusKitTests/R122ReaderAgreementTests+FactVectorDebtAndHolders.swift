@@ -14,7 +14,7 @@ extension R122ReaderAgreementTests {
           arguments: R122ReaderAgreementTests.liveRaws)
     func factVectorDebtAndHoldersFollowTheReading(_ raw: Int64) async throws {
         let storage = TestStorage.sqlite(TestStorage.tempURL())
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: filedAt)
         let owed = "r122-owed-\(raw)"
         let held = "r122-held-\(raw)"
         try await fileFact(store, storage: storage, id: owed, raw: raw)
@@ -35,7 +35,7 @@ extension R122ReaderAgreementTests {
     @Test("holder paging: the page merges the undeclared, cluster-B and cluster-C reads and walks each holder once")
     func holderPageWalksBothReads() async throws {
         let storage = TestStorage.sqlite(TestStorage.tempURL())
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: filedAt)
         let holders: [(id: String, raw: Int64)] = [
             ("r122-h-a", 4), ("r122-h-b", 16), ("r122-h-c", 15), ("r122-h-d", 32), ("r122-h-e", 33),
         ]

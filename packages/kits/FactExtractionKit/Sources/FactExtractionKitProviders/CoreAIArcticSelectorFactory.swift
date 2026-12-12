@@ -10,7 +10,12 @@ import ModelRuntimeKitProviders
 /// Loads an Arctic CoreAI backend: a standalone selector package
 /// (`arctic-template-selector-coreai`, `arctic-cls-multihead-v1`) or a finder
 /// member (`arctic-finder-member-coreai`, `arctic-finder-member-v1`). The
-/// architecture picks the graph form (`ArcticGraphForm`); `computeUnit` is the
+/// architecture picks the graph form (`ArcticGraphForm`). A standalone
+/// package's tokenizer is its `vocab.txt`; a member's is the one tokenizer
+/// file its folder holds (`ArcticMemberTokenizer.File`): `vocab.txt`, or the
+/// pinned XLM-R `tokenizer.json`, whose graphs must be Float16 hi/lo. A
+/// member's id form (Int16 ids or Float16 hi/lo planes) is read per length
+/// from each `main_l<L>`'s inputs (`ArcticIDForm`). `computeUnit` is the
 /// unit the asset prefers, nil meaning the form's own (`ArcticGraphForm.unit`).
 /// The load walks the compute ladder down from it (`CoreAIModelLoad`): a
 /// refused unit is recorded and the next one loads. Placement is the load
@@ -37,13 +42,19 @@ public struct CoreAIArcticSelectorFactory: ModelRuntimeBackendFactory {
             }
             return try await CoreAIArcticSelectorBackend(directory: directory, form: .standalone,
                 unit: computeUnit ?? ArcticGraphForm.standalone.unit, headOrder: manifest.headOrder,
-                heads: manifest.heads.mapValues(\.labels), temperature: 1, vocabID: manifest.templateSHA256,
+                heads: manifest.heads.mapValues(\.labels), temperature: 1, tokenizer: .vocabTxt, vocabID: manifest.templateSHA256,
                 sequenceLengths: [512])
         case ("arctic-finder-member-coreai", ArcticMemberManifest.architectureName):
-            let manifest: ArcticMemberManifest
+            let manifest: ArcticMemberManifest, file: ArcticMemberTokenizer.File, vocabID: String
             do {
-                try descriptor.validateAssetCoverage(roots: [model, vocab, directory.appendingPathComponent(ArcticMemberManifest.fileName)])
+                file = try ArcticMemberTokenizer.File.present(in: directory)
+                try descriptor.validateAssetCoverage(roots: [model, directory.appendingPathComponent(file.name),
+                    directory.appendingPathComponent(ArcticMemberManifest.fileName)])
                 manifest = try ArcticMemberManifest(directory: directory)
+                guard let sha256 = descriptor.assets.first(where: { $0.name == file.name })?.sha256 else {
+                    throw RuntimeFailure.assetMismatch
+                }
+                vocabID = sha256
             } catch let failure as RuntimeFailure {
                 throw failure
             } catch {
@@ -52,33 +63,36 @@ public struct CoreAIArcticSelectorFactory: ModelRuntimeBackendFactory {
             return try await CoreAIArcticSelectorBackend(directory: directory, form: .finderMember,
                 unit: computeUnit ?? ArcticGraphForm.finderMember.unit, headOrder: ["categories"],
                 heads: ["categories": manifest.labels], temperature: manifest.temperature,
-                vocabID: descriptor.assets.first(where: { $0.name == "vocab.txt" })?.sha256 ?? ArcticMemberManifest.architectureName,
-                sequenceLengths: manifest.sequenceLengths)
+                tokenizer: file, vocabID: vocabID, sequenceLengths: manifest.sequenceLengths)
         default: throw RuntimeFailure.unsupportedPackage
         }
     }
 }
 
 /// The Arctic CLS graphs for every listed size, in the form `ArcticGraphForm`
-/// names, one output per head. All functions stay loaded until unload. Only
+/// names, each with its id form (`ArcticIDForm`), one output per head. All
+/// functions stay loaded until unload. Spans are tokenized by the package's
+/// tokenizer file (`ArcticMemberTokenizer`: `vocab.txt`, or a member's pinned
+/// XLM-R `tokenizer.json`) and padded with its pad id. Only
 /// `categories` and `variant__*` heads are routing heads; each probability is
 /// `sigmoid(logit / temperature)` (temperature 1 for a standalone package,
 /// the member manifest's for a finder member).
 private actor CoreAIArcticSelectorBackend: ModelRuntimeBackend {
     private var model: AIModel?
-    private var functions: [Int: InferenceFunction] = [:]
+    private var functions: [Int: (graph: InferenceFunction, ids: ArcticIDForm)] = [:]
     private let sequenceLengths: [Int]
     private let form: ArcticGraphForm
     private let headOrder: [String]
     private let heads: [String: [String]]
     private let temperature: Double
-    private let tokenizer: WordPieceTokenizer
+    private let tokenizer: ArcticMemberTokenizer
     init(directory: URL, form: ArcticGraphForm, unit: FactComputeUnit, headOrder: [String], heads: [String: [String]],
-         temperature: Double, vocabID: String, sequenceLengths: [Int]) async throws {
+         temperature: Double, tokenizer file: ArcticMemberTokenizer.File, vocabID: String,
+         sequenceLengths: [Int]) async throws {
         self.form = form; self.headOrder = headOrder; self.heads = heads; self.temperature = temperature
         self.sequenceLengths = sequenceLengths
         do {
-            tokenizer = try WordPieceTokenizer(contentsOf: directory.appendingPathComponent("vocab.txt"), vocabID: vocabID, maxTokens: Int.max)
+            tokenizer = try ArcticMemberTokenizer(directory: directory, file: file, vocabID: vocabID)
         } catch let failure as RuntimeFailure {
             throw failure
         } catch {
@@ -86,8 +100,9 @@ private actor CoreAIArcticSelectorBackend: ModelRuntimeBackend {
         }
         let model = try await CoreAIModelLoad.model(contentsOf: directory.appendingPathComponent("selector.aimodel"),
             preferring: unit.modelComputeUnit, name: "arctic \(form == .standalone ? "selector" : "finder member") \(directory.lastPathComponent)")
-        let functions = try form.graphs(lengths: sequenceLengths, headOrder: headOrder,
+        let functions = try form.graphs(lengths: sequenceLengths, headOrder: headOrder, tokenizer: file,
                                         outputs: { Array($0.descriptor.outputNames) },
+                                        inputs: { GraphInput.inputs(of: $0) },
                                         load: { try model.loadFunction(named: $0) })
         self.model = model; self.functions = functions
     }
@@ -97,14 +112,14 @@ private actor CoreAIArcticSelectorBackend: ModelRuntimeBackend {
     }
     func classify(_ request: ClassificationRequest) async throws -> RuntimeClassification {
         guard request.labels.map(\.id) == routingIDs else { throw RuntimeFailure.inferenceFailed }
-        let tokens = tokenizer.tokenize(request.text)
+        let tokens = try tokenizer.tokenize(request.text)
         guard let length = ArcticGraphForm.graphLength(tokens: tokens.count, lengths: sequenceLengths)
         else { throw RuntimeFailure.requestLimitExceeded }
         guard let function = functions[length] else { throw RuntimeFailure.inferenceFailed }
-        let inputs = try form.inputs(tokens: tokens, padTokenID: tokenizer.padTokenID, length: length)
+        let inputs = try function.ids.inputs(tokens: tokens, padTokenID: tokenizer.padTokenID, length: length)
         await CoreAIExecutionGate.shared.acquire()
         defer { CoreAIExecutionGate.shared.release() }
-        var outputs = try await function.run(inputs: inputs)
+        var outputs = try await function.graph.run(inputs: inputs)
         var scores: [String: Double] = [:]
         for name in headOrder {
             guard let labels = heads[name], let array = outputs.remove(name)?.ndArray else { throw RuntimeFailure.inferenceFailed }

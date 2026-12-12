@@ -24,7 +24,7 @@ extension FoldInParityTests {
     private func plainCaptureCoverageFailure(_ backend: String) async throws {
         let base = storage(backend)
         let injecting = InjectingStorage(base: base)
-        let estate = try await Estate.create(storage: injecting, owner: owner)
+        let estate = try await Estate.create(storage: injecting, owner: owner, now: now)
         let content = "coverage-fault capture"
         injecting.setCoverageFailure(true)
         var thrown: (any Error)?
@@ -53,7 +53,7 @@ extension FoldInParityTests {
     private func consolidationCoverageFailure(_ backend: String) async throws {
         let base = storage(backend)
         let injecting = InjectingStorage(base: base)
-        let estate = try await Estate.create(storage: injecting, owner: owner)
+        let estate = try await Estate.create(storage: injecting, owner: owner, now: now)
         let constituents = try await captureConstituents(estate)
         let vague = makeVague(parentNodeId: constituents[0].parentNodeId)
         injecting.setCoverageFailure(true)

@@ -17,20 +17,10 @@ extension DrawerStore {
     }
     public var hasSourceMutationObserver: Bool { sourceMutationObserver != nil }
 
-    /// Source transaction for callers without an explicit observer clock.
-    /// Uses a wall-clock fallback for observer writes and finish; capture paths
-    /// use the `now:` overload to preserve their caller's instant. With an
-    /// observer installed, one session observes changes and finishes on the
-    /// transaction's own rows before commit.
-    internal func sourceTransaction<T: Sendable>(isolation: IsolationLevel,
-        _ body: @Sendable (any StorageTransaction) async throws -> T
-    ) async throws -> T {
-        // This entry point carries no caller clock for derived rows.
-        try await sourceTransaction(isolation: isolation, now: Date(), body)
-    }
-
-    /// Source transaction whose observer writes and finish share the caller's
-    /// explicit clock. A finish failure rolls back the body and its audit.
+    /// Every source transaction takes the caller's instant for observer
+    /// writes and finish. With an observer installed, one session observes
+    /// the transaction's drawer changes and finishes on its own rows before
+    /// commit; a finish failure rolls back the body and its audit.
     internal func sourceTransaction<T: Sendable>(isolation: IsolationLevel, now: Date,
         _ body: @Sendable (any StorageTransaction) async throws -> T
     ) async throws -> T {

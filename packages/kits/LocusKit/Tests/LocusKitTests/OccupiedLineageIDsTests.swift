@@ -17,12 +17,13 @@ struct OccupiedLineageIDsTests {
     private func makeStore() async throws -> (DrawerStore, URL) {
         let name = "locuskit-occupied-test-\(UUID().uuidString).sqlite"
         let url = TestScratch.directory.appendingPathComponent(name)
-        return (try await DrawerStore(storage: TestStorage.sqlite(url)), url)
+        return (try await DrawerStore(storage: TestStorage.sqlite(url), now: now), url)
     }
 
     /// Makes a store backed by in-memory storage.
     private func makeInMemoryStore() async throws -> DrawerStore {
-        try await DrawerStore(storage: InMemoryStorage(configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory)))
+        try await DrawerStore(storage: InMemoryStorage(configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory)),
+            now: now)
     }
 
     private let now = Date(timeIntervalSince1970: 1_000_000)
@@ -63,16 +64,16 @@ struct OccupiedLineageIDsTests {
         let active = UUID(), confirm = UUID(), secret = UUID()
         let withdrawn = UUID(), erased = UUID(), absorbed = UUID(), absent = UUID()
         let wRestricted = UUID(), wSecret = UUID(), wUntrusted = UUID()
-        try await store.addDrawer(drawer("a", lineage: active))
+        try await store.addDrawer(drawer("a", lineage: active), now: TestInstant.now)
         // trust field = bits 18-23; raw 4 is the requiresConfirmation floor.
-        try await store.addDrawer(drawer("b", lineage: confirm, adjective: Int64(4) << 18))
+        try await store.addDrawer(drawer("b", lineage: confirm, adjective: Int64(4) << 18), now: TestInstant.now)
         // sensitivity field = bits 6-11.
         try await store.addDrawer(drawer(
-            "c", lineage: secret, adjective: Int64(AdjectiveSensitivity.secret.rawValue) << 6))
+            "c", lineage: secret, adjective: Int64(AdjectiveSensitivity.secret.rawValue) << 6), now: TestInstant.now)
         // A row arrives at withdrawn (cluster B) through the verb, never at insert.
-        try await store.addDrawer(drawer("d", lineage: withdrawn))
+        try await store.addDrawer(drawer("d", lineage: withdrawn), now: TestInstant.now)
         try await store.mutateState(
-            drawerId: TestStorage.tid("d"), to: .withdrawn, via: .retract, changedBy: "test")
+            drawerId: TestStorage.tid("d"), to: .withdrawn, via: .retract, changedBy: "test", now: TestInstant.now)
         // Withdrawn rows above the default sensitivity ceiling or below the
         // default trust floor block too: every row blocks.
         for (name, lineage, adjective) in [
@@ -80,13 +81,13 @@ struct OccupiedLineageIDsTests {
             ("ws", wSecret, Int64(AdjectiveSensitivity.secret.rawValue) << 6),
             ("wu", wUntrusted, Int64(4) << 18),
         ] {
-            try await store.addDrawer(drawer(name, lineage: lineage, adjective: adjective))
+            try await store.addDrawer(drawer(name, lineage: lineage, adjective: adjective), now: TestInstant.now)
             try await store.mutateState(
-                drawerId: TestStorage.tid(name), to: .withdrawn, via: .retract, changedBy: "test")
+                drawerId: TestStorage.tid(name), to: .withdrawn, via: .retract, changedBy: "test", now: TestInstant.now)
         }
-        try await store.addDrawer(drawer("e", lineage: erased, tombstoned: true))
+        try await store.addDrawer(drawer("e", lineage: erased, tombstoned: true), now: TestInstant.now)
         try await store.addDrawer(drawer(
-            "f", lineage: absorbed, operational: DrawerFeatureFlags.representedByVague.rawValue))
+            "f", lineage: absorbed, operational: DrawerFeatureFlags.representedByVague.rawValue), now: TestInstant.now)
 
         let result = try await store.occupiedLineageIDs(
             among: [active, confirm, secret, withdrawn, wRestricted, wSecret, wUntrusted,
@@ -103,7 +104,7 @@ struct OccupiedLineageIDsTests {
         for i in 0..<60 {
             let lineage = UUID()
             if i < 3 { asked.append(lineage) }
-            try await store.addDrawer(drawer("n\(i)", lineage: lineage))
+            try await store.addDrawer(drawer("n\(i)", lineage: lineage), now: TestInstant.now)
         }
         let result = try await store.occupiedLineageIDs(among: asked)
         #expect(result.lineageIDs == Set(asked))
@@ -119,9 +120,9 @@ struct OccupiedLineageIDsTests {
         // 1,200 distinct lineages are 2,400 bound spellings: three statements.
         let asked = (0..<1_200).map { _ in UUID() }
         let first = asked[0], middle = asked[600], last = asked[1_199]
-        try await store.addDrawer(drawer("first", lineage: first))
-        try await store.addDrawer(drawer("middle", lineage: middle))
-        try await store.addDrawer(drawer("last", lineage: last, tombstoned: true))
+        try await store.addDrawer(drawer("first", lineage: first), now: TestInstant.now)
+        try await store.addDrawer(drawer("middle", lineage: middle), now: TestInstant.now)
+        try await store.addDrawer(drawer("last", lineage: last, tombstoned: true), now: TestInstant.now)
         let result = try await store.occupiedLineageIDs(among: asked)
         #expect(result.lineageIDs == [first, middle, last])
         #expect(result.rowsRead == 3)
@@ -131,9 +132,9 @@ struct OccupiedLineageIDsTests {
     func carryingLineagesReturnsHydratedRows() async throws {
         let (store, url) = try await makeStore()
         let live = UUID(), erased = UUID(), other = UUID(), absent = UUID()
-        try await store.addDrawer(drawer("live", lineage: live))
-        try await store.addDrawer(drawer("erased", lineage: erased, tombstoned: true))
-        try await store.addDrawer(drawer("other", lineage: other))
+        try await store.addDrawer(drawer("live", lineage: live), now: TestInstant.now)
+        try await store.addDrawer(drawer("erased", lineage: erased, tombstoned: true), now: TestInstant.now)
+        try await store.addDrawer(drawer("other", lineage: other), now: TestInstant.now)
         let rows = try await store.drawers(carryingLineages: [live, erased, absent])
         #expect(Set(rows.map(\.id)) == [TestStorage.tid("live"), TestStorage.tid("erased")])
         // Content rides along (full hydration): the resume check compares it.
@@ -146,9 +147,9 @@ struct OccupiedLineageIDsTests {
     func carryingLineagesSpansChunks() async throws {
         let (store, url) = try await makeStore()
         let asked = (0..<1_200).map { _ in UUID() }
-        try await store.addDrawer(drawer("first", lineage: asked[0]))
-        try await store.addDrawer(drawer("middle", lineage: asked[600]))
-        try await store.addDrawer(drawer("last", lineage: asked[1_199]))
+        try await store.addDrawer(drawer("first", lineage: asked[0]), now: TestInstant.now)
+        try await store.addDrawer(drawer("middle", lineage: asked[600]), now: TestInstant.now)
+        try await store.addDrawer(drawer("last", lineage: asked[1_199]), now: TestInstant.now)
         let rows = try await store.drawers(carryingLineages: asked)
         #expect(Set(rows.map(\.lineageID)) == [asked[0], asked[600], asked[1_199]])
     }

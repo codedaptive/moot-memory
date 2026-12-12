@@ -23,7 +23,7 @@ struct DebtCountQueryTests {
 
     private func makeStore() async throws -> (DrawerStore, URL) {
         let url = makeTempURL()
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url))
+        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
         return (store, url)
     }
 
@@ -46,10 +46,10 @@ struct DebtCountQueryTests {
         // debt is exactly three — a count naively over ALL rows would be
         // wrong, proving this test actually exercises the predicate.
         for i in 1...5 {
-            try await store.addDrawer(drawer(id: "d\(i)", content: "span content \(i)"))
+            try await store.addDrawer(drawer(id: "d\(i)", content: "span content \(i)"), now: TestInstant.now)
         }
-        _ = try await store.setSpanIndexed(drawerId: TestStorage.tid("d1"))
-        _ = try await store.setSpanIndexed(drawerId: TestStorage.tid("d2"))
+        _ = try await store.setSpanIndexed(drawerId: TestStorage.tid("d1"), now: TestInstant.now)
+        _ = try await store.setSpanIndexed(drawerId: TestStorage.tid("d2"), now: TestInstant.now)
 
         let count = try await store.countSpanIndexDebt()
         let batch = try await store.spanIndexDebtBatch(limit: 1_000)
@@ -66,7 +66,7 @@ struct DebtCountQueryTests {
         // counted); d2 has one under the old pipeline, which `includingPipelines`
         // admits as debt; d3 and d4 have none. Debt is 3, not 4 and not 2.
         for i in 1...4 {
-            try await store.addDrawer(drawer(id: "d\(i)", content: "subject content \(i)"))
+            try await store.addDrawer(drawer(id: "d\(i)", content: "subject content \(i)"), now: TestInstant.now)
         }
         _ = try await store.setSubjectRepresentation(
             drawerId: TestStorage.tid("d1"), subject: "current-pipeline subject",

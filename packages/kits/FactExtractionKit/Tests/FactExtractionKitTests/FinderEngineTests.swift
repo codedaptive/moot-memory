@@ -8,8 +8,9 @@ import ModelRuntimeKit
 import ModelRuntimeKitProviders
 import Testing
 
-/// The finder members' Neural Engine forms: the Int16 and
-/// Float16 inputs, the padded fp16 output read and each form's unit.
+/// The finder members' Neural Engine forms: the Int16 id narrowing, the
+/// padded fp16 output read and each form's unit (the Arctic id forms'
+/// inputs are in `ArcticIDFormTests`).
 @Suite("finder engine forms")
 struct FinderEngineFormTests {
     @Test("outputs pad to a multiple of 32")
@@ -42,29 +43,6 @@ struct FinderEngineFormTests {
         #expect(throws: RuntimeFailure.inferenceFailed) { try EngineOutput.int16IDs([-1]) }
     }
 
-    @Test("the Arctic member graph takes Int16 ids and a Float16 mask; the standalone graph Int32")
-    func arcticInputs() throws {
-        let member = try ArcticGraphForm.finderMember.inputs(tokens: [101, 2_023, 102], padTokenID: 0, length: 512)
-        let ids = try #require(member["input_ids"]), mask = try #require(member["attention_mask"])
-        #expect(ids.scalarType == .int16 && ids.shape == [1, 512])
-        #expect(mask.scalarType == .float16 && mask.shape == [1, 512])
-        #expect(Self.float16Values(mask) == EngineOutput.mask(real: 3, length: 512))
-        let standalone = try ArcticGraphForm.standalone.inputs(tokens: [101, 102], padTokenID: 0, length: 512)
-        #expect(standalone["input_ids"]?.scalarType == .int32 && standalone["attention_mask"]?.scalarType == .int32)
-        #expect(throws: RuntimeFailure.requestLimitExceeded) {
-            try ArcticGraphForm.finderMember.inputs(tokens: Array(repeating: 100, count: 513), padTokenID: 0, length: 512)
-        }
-        #expect(ArcticGraphForm.finderMember.entrypoint(length: 512) == "main_l512" && ArcticGraphForm.standalone.entrypoint(length: 512) == "main")
-    }
-
-    /// An fp16 array's values, copied out of its borrowed view.
-    static func float16Values(_ array: NDArray) -> [Float16]? {
-        guard let values = array.view(as: Float16.self).contiguousElements else { return nil }
-        var copied: [Float16] = []
-        for index in 0..<values.count { copied.append(values[index]) }
-        return copied
-    }
-
     @Test("a missing asset fails at once with unavailableBackend, on no unit")
     func missingAssetFailsAtOnce() async {
         let missing = FileManager.default.temporaryDirectory.appendingPathComponent("absent-\(UUID().uuidString).aimodel")
@@ -84,22 +62,17 @@ struct FinderEngineFormTests {
         #expect(CoreAIRuntimeClassifierFactory.preferredUnit == .neuralEngine)
     }
 
-    @Test("GLiClass refuses descriptors without a member manifest or with a cross-attention scorer",
-          arguments: ["missing manifest", "cross-attn"])
-    func gliclassMemberRefusals(_ scenario: String) async throws {
+    @Test("GLiClass refuses a descriptor without a member manifest")
+    func gliclassMissingManifest() async throws {
         let root = try FactFinderPackageConformanceTests.package()
         defer { try? FileManager.default.removeItem(at: root) }
         let member = root.appendingPathComponent("fact_gliclass_plain_s42")
         let model = member.appendingPathComponent("selector.aimodel")
         let tokenizer = member.appendingPathComponent("tokenizer.json")
         try Data("not a model".utf8).write(to: model)
-        try FileManager.default.copyItem(at: GliclassSelectorConformanceTests.conformance
-            .appendingPathComponent("gliclass_tokenizer_v1.json"), to: tokenizer)
-        let config = member.appendingPathComponent("config.json")
-        try Data(#"{"scorer_type":"cross-attn"}"#.utf8).write(to: config)
-        let manifest = member.appendingPathComponent("member_manifest.json")
-        let files = scenario == "cross-attn" ? [model, tokenizer, manifest, config] : [model, tokenizer]
-        let assets = try files.map { url in
+        try Data(contentsOf: GliclassSelectorConformanceTests.conformance
+            .appendingPathComponent("gliclass_tokenizer_v1.json")).write(to: tokenizer)
+        let assets = try [model, tokenizer].map { url in
             let data = try Data(contentsOf: url)
             return ModelAsset(name: url.lastPathComponent, path: url.path,
                 sha256: SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined(), bytes: Int64(data.count))
@@ -113,24 +86,27 @@ struct FinderEngineFormTests {
         }
     }
 
-    @Test("a GLiClass window pads ids, marks segments from the separator and averages each label's span")
-    func gliclassInputs() throws {
+    @Test("a GLiClass window pads ids with the pad id, marks segments from the separator, averages each label's span and masks the text tokens",
+          arguments: [(false, nil), (true, [0, 0, 0, 0, 0, 1, 1, 0])] as [(Bool, [Float16]?)])
+    func gliclassInputs(textFeatures: Bool, expectedTextMask: [Float16]?) throws {
         let shape = GliclassRuntimeShape(labelCapacity: 2, sequenceLength: 8, temperature: 1, classTokenPooling: .average)
         let windowIDs: [Int32] = [1, 50_368, 7, 50_368, 8, 50_369, 9]
         let labelSpans: [Range<Int>] = [1..<3, 3..<5]
         let window = GliclassWindow(ids: windowIDs, labelSpans: labelSpans, separator: 5)
-        let inputs = try GliclassWindowInputs(window: window, shape: shape)
-        let expectedIDs: [Int32] = [1, 50_368, 7, 50_368, 8, 50_369, 9, GliclassPromptEncoder.padTokenID]
+        let inputs = try GliclassWindowInputs(window: window, shape: shape, pad: 50_283, textFeatures: textFeatures)
+        let expectedIDs: [Int32] = [1, 50_368, 7, 50_368, 8, 50_369, 9, 50_283]
         #expect(inputs.ids == expectedIDs)
         #expect(inputs.realTokens == 7)
         let expectedSegments: [Int32] = [0, 0, 0, 0, 0, 1, 1, 1]
         #expect(inputs.segments == expectedSegments)
         let expectedPool: [Float] = [0, 0.5, 0.5, 0, 0, 0, 0, 0, 0, 0, 0, 0.5, 0.5, 0, 0, 0]
         #expect(inputs.pool == expectedPool)
+        #expect(inputs.textMask == expectedTextMask)
         let expectedMask: [Float16] = [1, 1, 1, 1, 1, 1, 1, 0]
         #expect(EngineOutput.mask(real: 7, length: 8) == expectedMask)
         #expect(throws: RuntimeFailure.inferenceFailed) { () throws -> GliclassWindowInputs in
-            try GliclassWindowInputs(window: window, shape: GliclassRuntimeShape(labelCapacity: 1, sequenceLength: 8, temperature: 1, classTokenPooling: .average))
+            try GliclassWindowInputs(window: window, shape: GliclassRuntimeShape(labelCapacity: 1, sequenceLength: 8, temperature: 1,
+                classTokenPooling: .average), pad: 50_283, textFeatures: textFeatures)
         }
     }
 }

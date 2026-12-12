@@ -56,7 +56,7 @@ public final class CoreAISpanInference: SpanInference, @unchecked Sendable {
                 computeUnit: ComputePlacement.Unit) async throws {
         let assetURL = try Self.locateAsset(in: modelDirectory)
         self.model = try await CoreAIEntrypointModel(
-            assetURL: assetURL, modelID: spec.modelID,
+            assetURL: assetURL, modelID: spec.modelID, functionPrefix: "",
             inputNames: [Self.inputIDsName, Self.attentionMaskName], outputName: Self.pooledName, computeUnit: computeUnit)
         self.ladder = model.ladder
         self.tokenizer = tokenizer

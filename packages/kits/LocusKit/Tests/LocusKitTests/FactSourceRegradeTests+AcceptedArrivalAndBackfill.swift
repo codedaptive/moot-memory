@@ -9,7 +9,7 @@ extension FactSourceRegradeTests {
     @Test("an accepted fact arriving under a stricter held source is filed contested with one demotion event; under a laxer one it is filed as sent")
     func acceptedArrivalUnderAStricterHeldSource() async throws {
         let f = try await fixture()
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.canonical))
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.canonical), now: filedAt)
         _ = try await addAccepted(f, Self.acceptedID)
         var late = try await record(f.storage, "kg_facts", Self.acceptedID)
         let tightened = "00000000-0000-4000-8000-00000000f009"
@@ -23,7 +23,7 @@ extension FactSourceRegradeTests {
         let tightenedInBlock = "00000000-0000-4000-8000-00000000f00f"
         inBlock["id"] = .text(tightenedInBlock)
         let sentInBlock = inBlock
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.elevated))
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.elevated), now: filedAt)
         for (path, id, sent) in [("insertSync", tightened, sentTight), ("transaction", tightenedInBlock, sentInBlock)] {
             let seam = SensitivityFilteredStorage(wrapping: f.storage)
             if path == "insertSync" {
@@ -43,8 +43,8 @@ extension FactSourceRegradeTests {
         }
         // The held source relaxes on trust only (raw 3 -> 1): the accepted fact
         // is filed as sent, never widened.
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.normal))
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.observed))
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.normal), now: filedAt)
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.observed), now: filedAt)
         _ = try await SensitivityFilteredStorage(wrapping: f.storage).rowStore.upsertSync(table: "kg_facts",
             values: sentLax, conflictColumns: ["id"])
         #expect(bits(try await row(f.storage, "kg_facts", relaxed), "adjectiveBitmap") == sentBits)
@@ -54,7 +54,7 @@ extension FactSourceRegradeTests {
     @Test("the upgrade backfill contests each accepted fact laxer than its source, once; a second run is a no-op")
     func backfillDemotesLaxerAcceptedFacts() async throws {
         let f = try await fixture()
-        try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.canonical))
+        try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.canonical), now: filedAt)
         let prior = try await addAccepted(f, Self.acceptedID)
         let current = "00000000-0000-4000-8000-00000000f00c"
         // Raise the source behind the re-grade's back, as an older estate

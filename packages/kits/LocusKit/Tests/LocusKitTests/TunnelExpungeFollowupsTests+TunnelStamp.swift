@@ -14,7 +14,7 @@ extension TunnelExpungeFollowupsTests {
     private func offTier(_ store: DrawerStore, _ storage: any Storage, raw: Int64,
                          lineage: UUID = UUID()) async throws -> String {
         let d = drawer(content: "off-tier \(raw)", lineage: lineage)
-        try await store.addDrawer(d)
+        try await store.addDrawer(d, now: now)
         try await overwrite(storage, d.id, ["adjectiveBitmap": .bitmap(raw << 6)])
         return d.id
     }
@@ -35,18 +35,18 @@ extension TunnelExpungeFollowupsTests {
         do {
             let url = TestStorage.tempURL()
             let storage = TestStorage.sqlite(url)
-            let store = try await DrawerStore(storage: storage)
+            let store = try await DrawerStore(storage: storage, now: now)
             let lineage = UUID()
             let v1 = try await offTier(store, storage, raw: 20, lineage: lineage)
             let v2 = drawer(content: "the next version", lineage: lineage)
-            try await store.addDrawer(v2)
+            try await store.addDrawer(v2, now: now)
             #expect(try await tier(store, "supersedes:\(v2.id):\(v1)") == 32, "cascade")
         }
         // The capture batch (`insertCaptureBatch`).
         do {
             let url = TestStorage.tempURL()
             let storage = TestStorage.sqlite(url)
-            let store = try await DrawerStore(storage: storage)
+            let store = try await DrawerStore(storage: storage, now: now)
             let lineage = UUID()
             let v1 = try await offTier(store, storage, raw: 20, lineage: lineage)
             let v2 = drawer(content: "the batch version", lineage: lineage)
@@ -58,11 +58,11 @@ extension TunnelExpungeFollowupsTests {
         do {
             let url = TestStorage.tempURL()
             let storage = TestStorage.sqlite(url)
-            let store = try await DrawerStore(storage: storage)
+            let store = try await DrawerStore(storage: storage, now: now)
             let odd = try await offTier(store, storage, raw: 20)
             let (c2, c3) = (drawer(), drawer())
-            try await store.addDrawer(c2)
-            try await store.addDrawer(c3)
+            try await store.addDrawer(c2, now: now)
+            try await store.addDrawer(c3, now: now)
             let vague = drawer(content: "vague cluster", operational: DrawerFeatureFlags.isVague.rawValue)
             try await store.consolidateTransactionally(vagueDrawer: vague, constituentIDs: [odd, c2.id, c3.id],
                                                        addedBy: "test-agent", now: now)
@@ -83,15 +83,15 @@ extension TunnelExpungeFollowupsTests {
         do {
             let url = TestStorage.tempURL()
             let storage = TestStorage.sqlite(url)
-            let store = try await DrawerStore(storage: storage)
+            let store = try await DrawerStore(storage: storage, now: now)
             let odd = try await offTier(store, storage, raw: 20)
             let (c2, c3) = (drawer(), drawer())
-            try await store.addDrawer(c2)
-            try await store.addDrawer(c3)
+            try await store.addDrawer(c2, now: now)
+            try await store.addDrawer(c3, now: now)
             let lineage = UUID()
             let prior = drawer(content: "prior vague", adjective: 48 << 6,
                                operational: DrawerFeatureFlags.isVague.rawValue, lineage: lineage)
-            try await store.addDrawer(prior)
+            try await store.addDrawer(prior, now: now)
             let v2 = drawer(content: "vague v2", operational: DrawerFeatureFlags.isVague.rawValue, lineage: lineage)
             try await store.foldInTransactionally(vagueV2: v2, priorVagueID: prior.id,
                                                   enlargedConstituentIDs: [odd, c2.id, c3.id],
@@ -103,7 +103,7 @@ extension TunnelExpungeFollowupsTests {
         do {
             let url = TestStorage.tempURL()
             let storage = TestStorage.sqlite(url)
-            let store = try await DrawerStore(storage: storage)
+            let store = try await DrawerStore(storage: storage, now: now)
             let odd = try await offTier(store, storage, raw: 20)
             try await store.addTunnel(Tunnel(id: "restamped-floor", sourceWing: "w", sourceRoom: "r",
                 targetWing: "w", targetRoom: "r2", targetDrawerId: odd, label: "references",

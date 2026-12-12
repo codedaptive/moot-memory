@@ -74,7 +74,7 @@ public actor NodeBundleStore {
     /// Write (insert or replace) a node's bundle. Last write wins,
     /// which is correct for Bundle A recompute and Bundle B updates.
     public func put(wing: String, room: String, kind: BundleKind,
-                    _ cv: CountVector256, now: Date = Date()) async throws {
+                    _ cv: CountVector256, now: Date) async throws {
         try await storage.rowStore.upsert(
             table: "node_bundles",
             values: [

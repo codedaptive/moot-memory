@@ -22,7 +22,7 @@ struct P11FactEnumerationTests {
         let url = TestStorage.tempURL()
         let storage = TestStorage.sqlite(url)
         let estate = try await Estate.create(storage: storage,
-            owner: OwnerCredentials(ownerIdentifier: "p11-fact-enumeration"))
+            owner: OwnerCredentials(ownerIdentifier: "p11-fact-enumeration"), now: TestInstant.now)
         try await storage.open(schema: FactCanonicalValueStore.schemaDeclaration)
 
         let workLineage = UUID(uuidString: "11000000-0000-4000-8000-000000000001")!

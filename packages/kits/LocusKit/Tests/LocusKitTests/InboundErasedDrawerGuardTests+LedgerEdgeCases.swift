@@ -68,7 +68,7 @@ extension InboundErasedDrawerGuardTests {
                     let label = "\(inMemory ? "in-memory" : "sqlite") \(form) \(entry) \(insert ? "insert" : "upsert")"
                     let id = "D7D7D7D7-D7D7-4D7D-8D7D-D7D7D7D7" + String(format: "%04X", serial)
                     serial += 1
-                    try await f.store.addDrawer(drawer(id))
+                    try await f.store.addDrawer(drawer(id), now: TestInstant.now)
                     let peerCopy = try #require(try await storedRows(f, id: id).first)
                     var marker = peerCopy
                     switch form {
@@ -107,7 +107,7 @@ extension InboundErasedDrawerGuardTests {
     func eraseWhoseWriteFailsStaysLedgered(inMemory: Bool) async throws {
         let label = inMemory ? "in-memory" : "sqlite"
         let f = try await fixture(inMemory: inMemory)
-        try await f.store.addDrawer(drawer())
+        try await f.store.addDrawer(drawer(), now: TestInstant.now)
         let peerCopy = try #require(try await storedRows(f).first)
         let held = try await storedRows(f)
         let marker = eraseMarker(peerCopy)

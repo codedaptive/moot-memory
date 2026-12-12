@@ -97,7 +97,7 @@ fn legal_expired_to_active_revive() {
 #[test]
 fn legal_superseded_to_active_revive() {
     // revive (cookbook §9.3): the automaton admits superseded → active; the
-    // lineage-conflict rule is enforced at Estate::mutate's revive guard,
+    // lineage-conflict rule is enforced at Estate::mutate_at's revive guard,
     // not in this stateless transition check.
     assert!(validate(State::Superseded, State::Active, Observe).is_ok());
 }

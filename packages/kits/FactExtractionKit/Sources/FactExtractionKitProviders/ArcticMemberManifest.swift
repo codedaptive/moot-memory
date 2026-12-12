@@ -5,7 +5,7 @@ import ModelRuntimeKit
 /// `member_manifest.json` of an Arctic finder member: one subdirectory of a
 /// `kgf-finders-v2` package holding an Arctic CLS selector whose only head is
 /// `categories`, over one finder's labels, beside its model files
-/// (`selector.aimodel` and `vocab.txt` for CoreAI). There are no variant
+/// (`selector.aimodel` and `vocab.txt` or `tokenizer.json` for CoreAI). There are no variant
 /// heads, because the finders' library is flattened. The Rust twin is
 /// `ArcticMemberManifest` in `rust-providers/src/arctic_selector.rs`.
 ///

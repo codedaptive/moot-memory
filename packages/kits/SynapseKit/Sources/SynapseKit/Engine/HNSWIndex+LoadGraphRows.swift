@@ -22,8 +22,7 @@ extension HNSWIndex {
     ///     Nodes missing from this map receive a placeholder tombstone that
     ///     preserves compact addressing — a bare skip would shift every later
     ///     node's index and mis-wire neighbour edges. The tombstone
-    ///     is excluded from search; the THETA rebuild corrects topology on the
-    ///     next cadence.
+    ///     is excluded from search; the next rebuild corrects topology.
     ///   - modelID: The modelID partition this graph serves. Stored on each
     ///     reconstructed node so `search(probe:modelID:k:)` can filter by
     ///     partition membership — search performs `nodes[i].modelID == modelID`
@@ -66,7 +65,7 @@ extension HNSWIndex {
         // drives the decoded array size, so both must be bounded before reaching
         // the allocation phases. One invalid row rejects the WHOLE persisted
         // graph — the index stays empty (hasGraph → false) and the caller
-        // falls back to exact scan until the next THETA rebuild — rather than
+        // falls back to exact scan until the next rebuild — rather than
         // reconstructing a partial topology from corrupt state. The checks are
         // nodeIdx >= 0, 0 <= layer <= hnswMaxPersistedLayer and the blob length.
         // A negative layer would index the node's per-layer neighbour array out
@@ -197,7 +196,7 @@ extension HNSWIndex {
         }
         // If bestIdx is nil (all tombstones, or empty), entryPoint stays nil —
         // cleared in the reset block above. hasGraph → false; caller falls
-        // back to exact scan until the next THETA rebuild.
+        // back to exact scan until the next rebuild.
 
         vectorStride = stride
         // RNG state reset: the loaded graph is already built, so no level-

@@ -13,9 +13,15 @@ extension TwentyRowEstateFixture {
     /// rather than merely describing it: a wrong SQLCipher key surfaces here as a
     /// thrown error instead of a count. Takes a full `EstateConfiguration` so the
     /// caller supplies its own encryption config, which is the part under test.
-    public static func drawerCount(of configuration: EstateConfiguration) async throws -> Int {
+    ///
+    /// - Parameter now: the instant the store's open runs at (stamps a fresh
+    ///   estate's manifest `created_at` / `last_modified`). The caller
+    ///   supplies it.
+    public static func drawerCount(
+        of configuration: EstateConfiguration, now: Date
+    ) async throws -> Int {
         let storage = try SQLiteStorage(configuration: configuration)
-        let store = try await DrawerStore(storage: storage)
+        let store = try await DrawerStore(storage: storage, now: now)
         return try await store.allDrawers().count
     }
 }

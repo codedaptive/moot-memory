@@ -5,23 +5,31 @@ import Foundation
 import ModelRuntimeKitProviders
 
 /// The Core AI form of a `cross-encoder-judge-v2` package's `model` asset:
-/// for every rung R, `embed_l<R>` (`input_ids` int32 [1, R] → `embeddings`
-/// float16 [1, R, H]) and `encode_l<R>` (`embeddings`, `attention_mask`
-/// float16 [1, R] → `scores` float16 [1, scores_columns]), H read from the
-/// asset. A pair runs on the rung its padded length names; P(true) is the
-/// host softmax of its scores (`CrossEncoderJudgeMath.probability`). The asset
-/// is asked for on the compute ladder as `cross-encoder judge`, preferring the
+/// for every rung R, `embed_l<R>` (token ids → `embeddings` float16
+/// [1, R, H]) and `encode_l<R>` (`embeddings`, `attention_mask` float16
+/// [1, R] → `scores` float16 [1, scores_columns]), H read from the asset.
+/// `embed_l<R>` takes its ids in one of two forms, read from its inputs
+/// (mapped by `GraphInput.inputs(of:)`, chosen by `CrossEncoderV2IDForm`),
+/// the same on every rung: `input_ids` int32 [1, R] (the int4 packages), or
+/// `input_hi` and `input_lo` float16 [1, R] (the fp16 packages, whose Neural
+/// Engine graph refuses int32), id = hi * 256 + lo.
+/// A pair runs on the rung its padded length names; P(true) is the host
+/// softmax of its scores (`CrossEncoderJudgeMath.probability`). The asset is
+/// asked for on the compute ladder as `cross-encoder judge`, preferring the
 /// manifest's start chip (`FactJudgeStartChip`), and compiles once, on the
 /// first call (a failed load is kept, `BonsaiModelLoad`).
 ///
-/// No unit test of its own: it needs Core AI and a real asset. It is exercised
-/// by `realPackage(env:fixture:pin:)` in
+/// The form choice and the hi/lo planes are unit-tested in
+/// `CrossEncoderJudgeV2Tests.swift`, the softmax in `CrossEncoderJudgeMathTests.swift`.
+/// The scorer itself needs Core AI and a real asset: it is exercised in
 /// `Tests/Integration/FactExtractionKitIntegrationTests/CrossEncoderJudgeV2IntegrationTests.swift`
-/// (integration group), which returns early, covering nothing, unless
-/// `MOOT_CROSS_ENCODER_JUDGE_V23_COREAI` or `MOOT_CROSS_ENCODER_JUDGE_V30_COREAI`
-/// names a package; its softmax is unit-tested in `CrossEncoderJudgeMathTests.swift`.
+/// (integration group) by `realPackage` (int4: `MOOT_CROSS_ENCODER_JUDGE_V23_COREAI`
+/// or `MOOT_CROSS_ENCODER_JUDGE_V30_COREAI`) and `fp16Package`
+/// (`MOOT_CROSS_ENCODER_JUDGE_V23_FP16_COREAI` or `MOOT_CROSS_ENCODER_JUDGE_V24_FP16_COREAI`),
+/// each returning early, covering nothing, unless its variable names a package.
 struct CoreAICrossEncoderV2Scorer: CrossEncoderPairScorer {
     private struct Rung: Sendable {
+        let form: CrossEncoderV2IDForm
         let embed: InferenceFunction
         let encode: InferenceFunction
         let mask: NDArrayDescriptor
@@ -32,9 +40,14 @@ struct CoreAICrossEncoderV2Scorer: CrossEncoderPairScorer {
     }
     private let fields: CrossEncoderV2Manifest
     private let load: BonsaiModelLoad<Loaded>
+    private static let signatureRefusal = FactExtractionError.invalidRequest(
+        "cross-encoder judge asset is not embed_l<R> input_ids -> embeddings or embed_l<R> input_hi, input_lo -> embeddings, "
+            + "encode_l<R> embeddings, attention_mask -> scores for each rung")
 
     /// A scorer over the asset at `asset`, built for the package's `fields`,
     /// its load preferring `unit`.
+    ///
+    /// The load throws `signatureRefusal` when the rungs' id forms differ.
     init(asset: URL, fields: CrossEncoderV2Manifest, preferring unit: FactComputeUnit) {
         self.fields = fields
         load = BonsaiModelLoad {
@@ -42,21 +55,19 @@ struct CoreAICrossEncoderV2Scorer: CrossEncoderPairScorer {
                                                          name: "cross-encoder judge")
             var rungs: [Int: Rung] = [:]
             for length in fields.rungs { rungs[length] = try Self.rung(model, length: length, scoresColumns: fields.scoresColumns) }
+            guard Set(rungs.values.map(\.form)).count == 1 else { throw Self.signatureRefusal }
             return Loaded(model: model, rungs: rungs)
         }
     }
 
     /// `model`'s two functions at `length`, checked against the signature above.
     ///
-    /// - Throws: `FactExtractionError.invalidRequest` for a missing function
-    ///   or any other signature.
+    /// - Throws: `signatureRefusal` for a missing function or any other signature.
     private static func rung(_ model: AIModel, length: Int, scoresColumns: Int) throws -> Rung {
         guard let embed = try model.loadFunction(named: "embed_l\(length)"),
               let encode = try model.loadFunction(named: "encode_l\(length)"),
-              Set(embed.descriptor.inputNames) == ["input_ids"],
+              let form = CrossEncoderV2IDForm.detect(GraphInput.inputs(of: embed), length: length),
               Set(encode.descriptor.inputNames) == ["embeddings", "attention_mask"],
-              case .ndArray(let ids)? = embed.descriptor.inputDescriptor(of: "input_ids"),
-              ids.shape == [1, length], ids.scalarType == .int32,
               case .ndArray(let embedded)? = embed.descriptor.outputDescriptor(of: "embeddings"),
               embedded.shape.count == 3, embedded.shape[0] == 1, embedded.shape[1] == length, embedded.shape[2] > 0,
               embedded.scalarType == .float16,
@@ -65,17 +76,31 @@ struct CoreAICrossEncoderV2Scorer: CrossEncoderPairScorer {
               mask.shape == [1, length], mask.scalarType == .float16,
               case .ndArray(let scores)? = encode.descriptor.outputDescriptor(of: "scores"),
               scores.shape == [1, scoresColumns], scores.scalarType == .float16 else {
-            throw FactExtractionError.invalidRequest("cross-encoder judge asset is not embed_l<R> input_ids -> embeddings, "
-                + "encode_l<R> embeddings, attention_mask -> scores for each rung")
+            throw signatureRefusal
         }
-        return Rung(embed: embed, encode: encode, mask: mask)
+        return Rung(form: form, embed: embed, encode: encode, mask: mask)
+    }
+
+    /// The embed inputs carrying `ids` in `form`.
+    ///
+    /// - Throws: `CrossEncoderV2IDForm.planes`'s error for an id outside the hi/lo range.
+    private static func idArrays(_ ids: [Int32], form: CrossEncoderV2IDForm) throws -> [String: NDArray] {
+        let shape = [1, ids.count]
+        switch form {
+        case .inputIDs:
+            return ["input_ids": NDArray(scalars: ids, shape: shape)]
+        case .hiLo:
+            let planes = try CrossEncoderV2IDForm.planes(ids)
+            return ["input_hi": NDArray(scalars: planes.hi, shape: shape), "input_lo": NDArray(scalars: planes.lo, shape: shape)]
+        }
     }
 
     /// The asset's P(true) for one pair padded to a rung.
     ///
     /// - Throws: the load's errors; `FactExtractionError.inferenceFailed` when
-    ///   the pair's length is not a rung, an output is missing or `scores` is
-    ///   not `scores_columns` float16 values; `CrossEncoderJudgeMath.probability`'s.
+    ///   the pair's length is not a rung, an id is outside the hi/lo form's
+    ///   range on an fp16 asset, an output is missing or `scores` is not
+    ///   `scores_columns` float16 values; `CrossEncoderJudgeMath.probability`'s.
     func pTrue(inputIDs: [Int32], attentionMask: [Float]) async throws -> Double {
         let loaded = try await load.value()
         guard let rung = loaded.rungs[inputIDs.count] else {
@@ -86,10 +111,10 @@ struct CoreAICrossEncoderV2Scorer: CrossEncoderPairScorer {
         view.withUnsafeMutablePointer { pointer, _, strides in
             for (column, value) in attentionMask.enumerated() { pointer[column * strides[1]] = Float16(value) }
         }
-        let ids = NDArray(scalars: inputIDs, shape: [1, inputIDs.count])
+        let ids = try Self.idArrays(inputIDs, form: rung.form)
         await CoreAIExecutionGate.shared.acquire()
         defer { CoreAIExecutionGate.shared.release() }
-        var embedded = try await rung.embed.run(inputs: ["input_ids": ids])
+        var embedded = try await rung.embed.run(inputs: ids)
         guard let embeddings = embedded.remove("embeddings")?.ndArray else {
             throw FactExtractionError.inferenceFailed("cross-encoder judge embed returned no embeddings")
         }

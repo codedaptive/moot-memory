@@ -21,7 +21,7 @@ extension EvaluatorTests {
         let dNormal = try await captureAndConfirm(
             frame(content: "normal-row", sensitivity: .normal), into: estate
         )
-        let stream = await estate.recall(RecallFrame(filterChain: []))
+        let stream = await estate.recall(RecallFrame(filterChain: []), now: TestInstant.now)
         let rows = await drain(stream)
         #expect(!rows.contains(where: { $0.id == dSecret.id }),
             "secret drawer must be absent from unconstrained recall")
@@ -44,7 +44,8 @@ extension EvaluatorTests {
         )
         // Chain that constrains provenance axis (not sensitivity) — default ceiling applies.
         let stream1 = await estate.recall(
-            RecallFrame(filterChain: [.unconfirmed])
+            RecallFrame(filterChain: [.unconfirmed]),
+            now: TestInstant.now
         )
         let rows1 = await drain(stream1)
         #expect(!rows1.contains(where: { $0.id == dSecret.id }),
@@ -52,7 +53,8 @@ extension EvaluatorTests {
 
         // Chain that constrains content axis — default sensitivity ceiling applies.
         let stream2 = await estate.recall(
-            RecallFrame(filterChain: [.contentMatches("normal-content")])
+            RecallFrame(filterChain: [.contentMatches("normal-content")]),
+            now: TestInstant.now
         )
         let rows2 = await drain(stream2)
         #expect(rows2.contains(where: { $0.id == dNormal.id }),
@@ -64,7 +66,8 @@ extension EvaluatorTests {
             frame(content: "normal-content", sensitivity: .secret),
             now: Date(timeIntervalSince1970: 1_700_000_000))
         let stream3 = await estate.recall(
-            RecallFrame(filterChain: [.contentMatches("normal-content")])
+            RecallFrame(filterChain: [.contentMatches("normal-content")]),
+            now: TestInstant.now
         )
         let rows3 = await drain(stream3)
         #expect(!rows3.contains(where: { $0.id == dSecretMatching.id }),
@@ -84,7 +87,8 @@ extension EvaluatorTests {
         // Exact-match form: `.sensitivity(.secret)` — includes only drawers at exactly secret.
         let stream1 = await estate.recall(
             RecallFrame(filterChain: [.sensitivity(.secret),
-                                      .currentlyBelieve, .userConfirmed])
+                                      .currentlyBelieve, .userConfirmed]),
+            now: TestInstant.now
         )
         let rows1 = await drain(stream1)
         #expect(rows1.contains(where: { $0.id == dSecret.id }),
@@ -93,7 +97,8 @@ extension EvaluatorTests {
         // Ceiling form: `.sensitivityAtMost(.secret)` — includes all tiers up to secret.
         let stream2 = await estate.recall(
             RecallFrame(filterChain: [.sensitivityAtMost(.secret),
-                                      .currentlyBelieve, .userConfirmed])
+                                      .currentlyBelieve, .userConfirmed]),
+            now: TestInstant.now
         )
         let rows2 = await drain(stream2)
         #expect(rows2.contains(where: { $0.id == dSecret.id }),

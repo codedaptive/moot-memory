@@ -11,7 +11,8 @@ struct DrawerStoreAuditStampIntegrationTests {
     private func makeStore() async throws -> DrawerStore {
         try await DrawerStore(
             storage: TestStorage.sqliteThrowing(TestStorage.tempURL()),
-            hlc: HLCGenerator(nodeID: 73)
+            hlc: HLCGenerator(nodeID: 73),
+            now: now
         )
     }
 

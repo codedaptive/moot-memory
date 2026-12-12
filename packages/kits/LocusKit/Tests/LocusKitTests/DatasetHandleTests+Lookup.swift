@@ -46,7 +46,7 @@ extension DatasetHandleTests {
     func resolveAfterWithdraw() async throws {
         let (estate, _) = try await makeEstate()
         let (drawer, datasetId) = try await captureHandle(estate)
-        try await estate.withdraw(rowID: drawer.id, reason: "test withdrawal")
+        try await estate.withdraw(rowID: drawer.id, reason: "test withdrawal", now: TestInstant.now)
         await #expect(throws: LocusKitError.withdrawnDatasetHandle(datasetId: datasetId)) {
             _ = try await estate.resolveActiveDatasetHandle(datasetId: datasetId)
         }

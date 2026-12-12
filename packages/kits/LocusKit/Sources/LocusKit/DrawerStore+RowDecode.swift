@@ -130,7 +130,7 @@ extension DrawerStore {
             tombstonedAt: optDate(row["tombstonedAt"]),
             removedByBatch: optString(row["removedByBatch"]),
             operationalBitmap: int64(row["operationalBitmap"]),
-            // Explicit reward channel (NEURONKIT_SPEC § 3.1 step 1a).
+            // Explicit reward channel (NEURONKIT_SPEC § 9 C-15).
             // SQLite returns .float (Double) or .null; optDouble handles both.
             reward: optDouble(row["reward"]),
             rewardProvenance: optString(row["rewardProvenance"])

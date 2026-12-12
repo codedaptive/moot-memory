@@ -26,7 +26,7 @@ extension DrawerStore {
         newOperational: Int64,
         changedBy: String,
         reason: String? = nil,
-        now: Date = Date()
+        now: Date
     ) async throws {
         try Self.validateNonEmpty(drawerId, label: "drawerId")
         try Self.validateNonEmpty(changedBy, label: "changedBy")

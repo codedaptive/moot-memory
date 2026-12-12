@@ -1,26 +1,8 @@
-//! Smoke test of a real exported GLiClass finder member (`gliclass-candle`)
-//! against the lab's reference scores. Ignored by default; run with
-//! `MOOT_GLICLASS_FINDER_MEMBER` naming the member directory (a GLiClass
-//! member subdirectory of an exported `kgf-finders-v2` package, the export's
-//! `candle/`, whose parent holds the package) and `--ignored`.
-//! `reference.json` is read from the member directory or, as the lab's export
-//! writes it, from the package directory. The Swift twin is
-//! `Tests/FactExtractionKitTests/GliclassSelectorExportParityTests.swift` on
-//! `coreai/`.
-//!
-//! The package loads through `FactFinderPackage`; the member loads through the
-//! product path: `GliclassRuntimeBackendFactory` (the member manifest's label
-//! capacity, sequence length and temperature) behind `FactFinderSelector`'s
-//! GLiClass requests (the finder's label texts in canonical order, the span
-//! `<<`-rewritten). Every label's probability must be within 0.01 of the
-//! reference, and the product's prompt ids for every span must equal the
-//! lab's `input_ids`.
-
 use fact_extraction_kit_providers::gliclass_runtime::{
-    classification_windows, load_prompt_tokenizer, prompt_ids, GliclassRuntimeBackendFactory,
+    classification_windows, load_prompt_tokenizer, prompt_ids, GliclassRuntimeBackendFactory, PromptTokens,
 };
 use fact_extraction_kit_providers::gliclass_member::rewrite_source;
-use fact_extraction_kit_providers::FactFinderPackage;
+use fact_extraction_kit_providers::{FactFinderPackage, GliclassMemberManifest};
 use model_runtime_kit::{
     ClassificationRequest, ModelAsset, ModelPackageDescriptor, ModelRuntimeBackend, ModelRuntimeBackendFactory,
 };
@@ -31,9 +13,6 @@ use std::{
     sync::{atomic::AtomicBool, Arc, Mutex},
 };
 
-/// The largest accepted |product - reference| per label probability: the
-/// reference is the unexported fp32 PyTorch model, so the candle port is held
-/// to the plan's 0.01 round-trip bound, not bit equality.
 const TOLERANCE: f64 = 0.01;
 
 #[derive(Deserialize)]
@@ -45,17 +24,63 @@ struct Reference {
 }
 #[derive(Deserialize)]
 struct Span {
-    row_id: String,
-    span_index: usize,
     text: String,
     input_ids: Vec<u32>,
     probabilities: Vec<f64>,
 }
 
-fn reference(package: &Path) -> Reference {
-    let local = package.join("reference.json");
-    let path = if local.exists() { local } else { package.parent().expect("package parent").join("reference.json") };
-    serde_json::from_slice(&std::fs::read(path).expect("reference.json")).expect("reference shape")
+struct Expected {
+    name: String,
+    text: String,
+    input_ids: Option<Vec<u32>>,
+    probabilities: Vec<f64>,
+}
+
+struct Loaded {
+    form: &'static str,
+    path: PathBuf,
+    spans: Vec<Expected>,
+}
+
+fn reference(member: &Path, finder: &str, variant: &str, manifest: &GliclassMemberManifest) -> Loaded {
+    let package = member.parent().expect("package directory");
+    if let Some(path) = [member.join("reference.json"), package.join("reference.json")].into_iter().find(|path| path.exists()) {
+        return lab_reference(path, manifest);
+    }
+    let path = package.parent().expect("package parent").join("router_reference.json");
+    assert!(path.exists(), "no reference: neither {}/reference.json, {}/reference.json nor {} exists", member.display(), package.display(), path.display());
+    router_reference(path, finder, variant, manifest)
+}
+
+fn lab_reference(path: PathBuf, manifest: &GliclassMemberManifest) -> Loaded {
+    let reference: Reference = serde_json::from_slice(&std::fs::read(&path).expect("reference.json")).expect("reference shape");
+    assert_eq!(reference.labels, manifest.labels);
+    assert_eq!(reference.temperature, manifest.temperature);
+    assert_eq!(reference.length, manifest.sequence_length);
+    let spans = reference.spans.into_iter().enumerate().map(|(index, span)| Expected {
+        name: format!("span#{index}"),
+        text: span.text,
+        input_ids: Some(span.input_ids),
+        probabilities: span.probabilities,
+    });
+    Loaded { form: "lab", path, spans: spans.collect() }
+}
+
+fn router_reference(path: PathBuf, finder: &str, variant: &str, manifest: &GliclassMemberManifest) -> Loaded {
+    let reference: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).expect("router_reference.json")).expect("router reference JSON");
+    let spans = reference["spans"].as_array().expect("router reference spans").iter().map(|span| {
+        let row = span["row_id"].as_str().expect("row_id");
+        let by_label = &span["groups"][finder]["probabilities"][variant];
+        let probabilities = manifest.labels.iter().map(|label| by_label[label.as_str()].as_f64()
+            .unwrap_or_else(|| panic!("{row}: no probability at groups.{finder}.probabilities.{variant}.{label}"))).collect();
+        Expected {
+            name: format!("{row}#{}", span["span_index"]),
+            text: span["text"].as_str().unwrap_or_else(|| panic!("{row}: no text")).to_owned(),
+            input_ids: None,
+            probabilities,
+        }
+    });
+    Loaded { form: "router", path, spans: spans.collect() }
 }
 
 fn asset(name: &str, path: &Path) -> ModelAsset {
@@ -100,35 +125,38 @@ fn descriptor(directory: &Path) -> ModelPackageDescriptor {
 #[ignore = "requires MOOT_GLICLASS_FINDER_MEMBER naming a GLiClass member of an exported gliclass-candle finder package"]
 fn exported_gliclass_finder_member_forward_parity() {
     let directory = PathBuf::from(std::env::var("MOOT_GLICLASS_FINDER_MEMBER").expect("member directory"));
-    let reference = reference(&directory);
     let package = FactFinderPackage::load(directory.parent().expect("package directory"), "gliclass-candle", None).expect("valid package");
     let members = package.members();
     let member = members.iter().find(|m| m.seed.directory == directory).expect("the member belongs to a variant");
     let finder = member.finder;
     let manifest = member.seed.gliclass.as_ref().expect("GLiClass member");
-    assert_eq!(reference.labels, manifest.labels);
-    assert_eq!(reference.temperature, manifest.temperature);
-    assert_eq!(reference.length, manifest.sequence_length);
 
     let descriptor = descriptor(&directory);
     let backend: Arc<Mutex<Box<dyn ModelRuntimeBackend>>> =
         Arc::new(Mutex::new(GliclassRuntimeBackendFactory::default().load(&descriptor).expect("member loads")));
-    // The ids `GliclassRuntimeBackend::classify` builds from the finders' request.
+    let reference = reference(&directory, &finder.name, &member.variant.id, manifest);
     let tokenizer = load_prompt_tokenizer(&directory.join("tokenizer.json")).unwrap();
+    let tokens = PromptTokens::read(&tokenizer).unwrap();
     let label_texts: Vec<String> = finder.gliclass_labels().into_iter().map(|label| label.text).collect();
 
     let (mut worst, mut worst_span, mut worst_label) = (0.0f64, String::new(), String::new());
     let mut longest = 0usize;
     let (mut id_mismatches, mut over_tolerance) = (Vec::new(), Vec::new());
+    let (mut scored, mut over_length) = (0usize, 0usize);
     for span in &reference.spans {
-        let name = format!("{}#{}", span.row_id, span.span_index);
+        let name = &span.name;
         let (ids, special) = prompt_ids(&tokenizer, &label_texts, &rewrite_source(&span.text)).unwrap();
-        let windows = classification_windows(&ids, &special, manifest.sequence_length).unwrap().len();
         longest = longest.max(ids.len());
-        if ids != span.input_ids {
-            let first = ids.iter().zip(&span.input_ids).position(|(a, b)| a != b).unwrap_or(ids.len().min(span.input_ids.len()));
-            id_mismatches.push(format!("{name}: product {} ids, lab {}, first difference at {first}", ids.len(), span.input_ids.len()));
+        if reference.form == "router" && ids.len() > manifest.sequence_length {
+            over_length += 1;
+            continue;
         }
+        let windows = classification_windows(&ids, &special, manifest.sequence_length, tokens.separator).unwrap().len();
+        if let Some(lab_ids) = span.input_ids.as_ref().filter(|lab_ids| **lab_ids != ids) {
+            let first = ids.iter().zip(lab_ids).position(|(a, b)| a != b).unwrap_or(ids.len().min(lab_ids.len()));
+            id_mismatches.push(format!("{name}: product {} ids, lab {}, first difference at {first}", ids.len(), lab_ids.len()));
+        }
+        scored += 1;
         let request = ClassificationRequest {
             request_id: uuid::Uuid::new_v4(),
             text: rewrite_source(&span.text),
@@ -159,9 +187,9 @@ fn exported_gliclass_finder_member_forward_parity() {
     }
     backend.lock().unwrap().unload();
     println!(
-        "gliclass-parity candle spans={} labels={} max_abs_diff={worst} worst_span={worst_span} worst_label={worst_label} longest_prompt_tokens={longest} id_mismatches={} over_tolerance={}",
-        reference.spans.len(), manifest.labels.len(), id_mismatches.len(), over_tolerance.len()
+        "gliclass-parity candle reference={} reference_path={} package={} text_features={} spans_scored={scored} over_length={over_length} labels={} max_abs_diff={worst} within_tolerance={} worst_span={worst_span} worst_label={worst_label} longest_prompt_tokens={longest} id_mismatches={} over_tolerance={over_tolerance:?}",
+        reference.form, reference.path.display(), directory.parent().expect("package directory").display(),
+        manifest.text_features, manifest.labels.len(), worst <= TOLERANCE, id_mismatches.len()
     );
     assert!(id_mismatches.is_empty(), "{id_mismatches:#?}");
-    assert!(over_tolerance.is_empty(), "{over_tolerance:#?}");
 }

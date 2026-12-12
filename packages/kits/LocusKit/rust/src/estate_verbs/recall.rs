@@ -42,9 +42,8 @@ impl Estate {
     /// `frame.trace_limit`. `None` (the default) writes ZERO trace rows —
     /// internal scans, VaultBridge scans, and any other non-reward caller do
     /// not participate in the reward cycle. `Some(n)` writes at most the first
-    /// `min(n, filtered.len())` surfaced rows: the "later two-source reward"
-    /// hook from NEURONKIT_SPEC § 3.1, where the reward path later sets
-    /// `used = true` for rows the caller acted on. A trace-insertion failure does
+    /// `min(n, filtered.len())` surfaced rows, whose `RecallTraceItem.used`
+    /// the reward source reads (NEURONKIT_SPEC § 9 C-15). A trace-insertion failure does
     /// not change the rows returned; it is named on `degraded_stages` as
     /// `recall.trace_write_failed`.
     ///
@@ -407,7 +406,7 @@ impl Estate {
                         "forced trace-write fault (test seam)".to_string(),
                     ))
                 } else {
-                    self.store.insert_recall_traces(&traces)
+                    self.store.insert_recall_traces(&traces, now)
                 };
                 if write_result.is_err() {
                     degraded_stages.push(recall_stage::TRACE_WRITE_FAILED.to_string());

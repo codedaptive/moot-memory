@@ -14,7 +14,7 @@ extension FoldInParityTests {
 
     @Test("capture telemetry seam observes one plain capture", arguments: ["InMemory", "SQLite"])
     func captureTelemetrySeamObservesPlainCapture(_ backend: String) async throws {
-        let estate = try await Estate.create(storage: storage(backend), owner: owner)
+        let estate = try await Estate.create(storage: storage(backend), owner: owner, now: now)
         let emitted = try await countCaptureTelemetry(estate) {
             _ = try await estate.capture(captureFrame("control capture"), now: now)
         }

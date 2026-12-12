@@ -45,7 +45,8 @@ enum RustSpelledTree {
     /// Builds the tree on `storage` (opened by `Estate.create`) and checks
     /// every Swift lookup over it.
     static func verify(_ storage: any Storage) async throws {
-        let estate = try await Estate.create(storage: storage, owner: OwnerCredentials(ownerIdentifier: "owner"))
+        let estate = try await Estate.create(storage: storage, owner: OwnerCredentials(ownerIdentifier: "owner"),
+            now: TestInstant.now)
         let nodes = NodeStore(storage: storage)
         let root = try #require(try await nodes.rootNode())
         let (wing, room, chest) = (UUID(), UUID(), UUID())

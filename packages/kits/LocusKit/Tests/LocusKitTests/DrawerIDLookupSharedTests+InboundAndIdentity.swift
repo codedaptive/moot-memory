@@ -51,7 +51,8 @@ extension DrawerIDLookupSharedTests {
         try await plantLookupDrawer(h, id: vectorUpper)
         try await h.store.addKGFact(KGFact(id: TestStorage.tid("identity-fact"), subject: "s", predicate: "p",
                                            object: "o", sourceDrawerID: vectorLower, filedAt: lookupEpoch))
-        let report = try await KGFactIdentityBackfill.run(storage: h.base, resolveForeignKey: { _ in UUID() })
+        let report = try await KGFactIdentityBackfill.run(storage: h.base, resolveForeignKey: { _ in UUID() },
+                                                          now: TestInstant.now)
         #expect(report.localDrawerIDs == 1, "\(backend): the lowercase source resolves to the uppercase local drawer")
     }
 

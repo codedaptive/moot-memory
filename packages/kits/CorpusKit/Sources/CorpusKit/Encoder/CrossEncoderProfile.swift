@@ -76,10 +76,10 @@ public struct CrossEncoderProfile: Sendable, Equatable, Codable {
         self.rrfK = rrfK
     }
 
-    /// Base name of the packaged model artifact: `<artifactName>.aimodel`
-    /// on Apple platforms; the Rust runtime reads the fixed HF file triple
-    /// instead and does not use it. Derived from `modelID` so a second
-    /// packaged profile never collides with the first.
+    /// Base name of the two packaged Apple assets, `<artifactName>-embed.aimodel`
+    /// and `<artifactName>-encode.aimodel`; the Rust runtime reads the fixed
+    /// HF file triple instead and does not use it. Derived from `modelID` so
+    /// a second packaged profile never collides with the first.
     public var artifactName: String {
         // `ms-marco-minilm-l6-cross-v1` → `MsMarcoMinilmL6CrossV1`
         modelID.split(separator: "-").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined()

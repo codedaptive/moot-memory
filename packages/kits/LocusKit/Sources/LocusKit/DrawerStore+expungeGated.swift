@@ -78,7 +78,7 @@ extension DrawerStore {
         drawerId: String,
         changedBy: String,
         reason: String? = nil,
-        now: Date = Date(),
+        now: Date,
         sealAudit: Bool = true,
         sensitivityCeiling: AdjectiveSensitivity = .secret,
         exportableOnly: Bool = false
@@ -114,7 +114,7 @@ extension DrawerStore {
         let flagsSlot = FieldSlot(column: .adjective, shift: 24, width: 3,
                                   label: "flags")
 
-        let (capturedEvent, refusedSiblingIds, scrubbedIds, skippedAboveUnlock, skippedNotExportable): (AuditEvent?, [String], [String], Int, Int) = try await sourceTransaction(isolation: .serializable) { txn in
+        let (capturedEvent, refusedSiblingIds, scrubbedIds, skippedAboveUnlock, skippedNotExportable): (AuditEvent?, [String], [String], Int, Int) = try await sourceTransaction(isolation: .serializable, now: now) { txn in
             // ── Step 1: gate and scrub the target drawer ──
             let row = try await LocusID.preferredRow(table: "drawers", id: drawerId, rows: txn.rowStore)
             guard let row else {

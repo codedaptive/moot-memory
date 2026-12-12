@@ -19,7 +19,7 @@ extension PostgreSQLScopedReadTests {
 
     private func ids(_ estate: Estate, _ chain: [Filter]) async -> [String] {
         var out: [String] = []
-        for await page in await estate.recall(RecallFrame(filterChain: chain)) {
+        for await page in await estate.recall(RecallFrame(filterChain: chain), now: TestInstant.now) {
             out.append(contentsOf: page.rows.map(\.id))
         }
         return out.sorted()
@@ -42,7 +42,7 @@ extension PostgreSQLScopedReadTests {
 
     private func body(_ storage: PostgreSQLStorage) async throws {
         let estate = try await Estate.create(
-            storage: storage, owner: OwnerCredentials(ownerIdentifier: "owner"))
+            storage: storage, owner: OwnerCredentials(ownerIdentifier: "owner"), now: TestInstant.now)
         let run = UUID().uuidString
         let alphaWing = "alpha-\(run)", betaWing = "beta-\(run)"
         let alphaNotes = try await estate.capture(frame("alpha notes drawer", wing: alphaWing, room: "notes"), now: Date(timeIntervalSince1970: 1_700_000_000))

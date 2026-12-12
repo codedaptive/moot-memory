@@ -24,7 +24,7 @@ struct TunnelAuditTests {
                      endpointTier: AdjectiveSensitivity = .normal) async throws -> Harness {
         let base = makeBase(backend)
         let storage = TunnelAuditStorage(inner: base)
-        let store = try await DrawerStore(storage: storage, hlc: hlc)
+        let store = try await DrawerStore(storage: storage, hlc: hlc, now: auditEpoch)
         let endpoint = try await seedEndpoint(base: base, store: store, tier: endpointTier)
         return Harness(store: store, storage: storage, base: base, endpoint: endpoint)
     }
