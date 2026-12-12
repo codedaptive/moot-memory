@@ -25,7 +25,7 @@ name = "corpus_kit"
 path = "src/lib.rs"
 
 [dependencies]
-substrate-types = { package = "substrate-types", git = "https://github.com/codedaptive/moot-core", tag = "v1.1.9" }
+substrate-types = { package = "substrate-types", git = "https://github.com/codedaptive/moot-core", tag = "v1.1.0" }
 # SubstrateLib: MerkleHash::leaf for the ContentHashProvider callback
 # that HashingRowStore invokes on every chunk insert.
 # Authority: in-repository dependency direction + node-tree integrity.
