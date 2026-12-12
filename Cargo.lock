@@ -391,10 +391,10 @@ name = "context-distill-lib"
 version = "0.1.0"
 source = "git+https://github.com/codedaptive/moot-core?tag=v1.1.9#2fbefc04fe270c41b33640dea40355afe4a20ed1"
 dependencies = [
- "moot-product-identity",
+ "moot-product-identity 0.1.0 (git+https://github.com/codedaptive/moot-core?tag=v1.1.9)",
  "serde",
  "serde_json",
- "substrate-kernel",
+ "substrate-kernel 1.0.0",
 ]
 
 [[package]]
@@ -408,7 +408,7 @@ dependencies = [
  "rand_core 0.10.1",
  "serde",
  "serde_json",
- "substrate-types",
+ "substrate-types 1.0.0-skeleton (git+https://github.com/codedaptive/moot-core?tag=v1.1.9)",
  "uuid",
 ]
 
@@ -436,16 +436,16 @@ dependencies = [
  "corpus-kit-providers",
  "eidetic-lib",
  "engram-lib",
- "intellectus-lib",
+ "intellectus-lib 0.1.0 (git+https://github.com/codedaptive/moot-core?tag=v1.1.9)",
  "persistence-kit",
  "queuekit",
  "rusqlite",
  "serde",
  "serde_json",
  "sqlcipher",
- "substrate-kernel",
+ "substrate-kernel 1.0.0",
  "substrate-lib",
- "substrate-types",
+ "substrate-types 1.0.0-skeleton (git+https://github.com/codedaptive/moot-core?tag=v1.1.9)",
  "synapsekit",
  "uuid",
 ]
@@ -461,16 +461,16 @@ dependencies = [
  "engram-lib",
  "half",
  "model-runtime-kit",
- "moot-product-identity",
+ "moot-product-identity 0.1.0 (git+https://github.com/codedaptive/moot-core?tag=v1.1.9)",
  "onnx-runtime-lib",
  "ort",
  "persistence-kit",
  "serde",
  "serde_json",
  "sha2 0.10.9",
- "substrate-kernel",
+ "substrate-kernel 1.0.0",
  "substrate-ml",
- "substrate-types",
+ "substrate-types 1.0.0-skeleton (git+https://github.com/codedaptive/moot-core?tag=v1.1.9)",
  "synapsekit",
  "tokenizers 0.21.4",
  "uuid",
@@ -768,7 +768,7 @@ name = "eidetic-lib"
 version = "0.1.0"
 source = "git+https://github.com/codedaptive/moot-semantics?tag=v1.1.9#b3631974c80154f36620dc5daaae86eb22f4a46f"
 dependencies = [
- "lattice-lib",
+ "lattice-lib 0.1.0 (git+https://github.com/codedaptive/moot-semantics?tag=v1.1.9)",
  "serde",
  "serde_json",
 ]
@@ -785,8 +785,8 @@ version = "0.1.0"
 source = "git+https://github.com/codedaptive/moot-core?tag=v1.1.9#2fbefc04fe270c41b33640dea40355afe4a20ed1"
 dependencies = [
  "serde",
- "substrate-kernel",
- "substrate-types",
+ "substrate-kernel 1.0.0",
+ "substrate-types 1.0.0-skeleton (git+https://github.com/codedaptive/moot-core?tag=v1.1.9)",
 ]
 
 [[package]]
@@ -1352,6 +1352,11 @@ dependencies = [
 [[package]]
 name = "intellectus-lib"
 version = "0.1.0"
+source = "git+https://github.com/codedaptive/moot-core?tag=v1.1.0#773238535d42674f8374ee48300fabd0b94b2ba5"
+
+[[package]]
+name = "intellectus-lib"
+version = "0.1.0"
 source = "git+https://github.com/codedaptive/moot-core?tag=v1.1.9#2fbefc04fe270c41b33640dea40355afe4a20ed1"
 
 [[package]]
@@ -1403,12 +1408,24 @@ dependencies = [
 [[package]]
 name = "lattice-lib"
 version = "0.1.0"
-source = "git+https://github.com/codedaptive/moot-semantics?tag=v1.1.9#b3631974c80154f36620dc5daaae86eb22f4a46f"
+source = "git+https://github.com/codedaptive/moot-semantics?tag=v1.1.0#e94e2273c5510f9fe3b79487c3f33e9cabbb9e75"
 dependencies = [
- "moot-product-identity",
+ "moot-product-identity 0.1.0 (git+https://github.com/codedaptive/moot-core?tag=v1.1.0)",
  "serde",
  "serde_json",
- "substrate-kernel",
+ "substrate-kernel 1.0.0-skeleton",
+ "unicode-segmentation",
+]
+
+[[package]]
+name = "lattice-lib"
+version = "0.1.0"
+source = "git+https://github.com/codedaptive/moot-semantics?tag=v1.1.9#b3631974c80154f36620dc5daaae86eb22f4a46f"
+dependencies = [
+ "moot-product-identity 0.1.0 (git+https://github.com/codedaptive/moot-core?tag=v1.1.9)",
+ "serde",
+ "serde_json",
+ "substrate-kernel 1.0.0",
  "unicode-segmentation",
 ]
 
@@ -1476,18 +1493,18 @@ dependencies = [
  "ed25519-dalek",
  "engram-lib",
  "getrandom 0.4.4",
- "intellectus-lib",
- "lattice-lib",
+ "intellectus-lib 0.1.0 (git+https://github.com/codedaptive/moot-core?tag=v1.1.9)",
+ "lattice-lib 0.1.0 (git+https://github.com/codedaptive/moot-semantics?tag=v1.1.0)",
  "persistence-kit",
  "rand_core 0.10.1",
  "rusqlite",
  "serde",
  "serde_json",
  "sqlcipher",
- "substrate-kernel",
+ "substrate-kernel 1.0.0",
  "substrate-lib",
  "substrate-ml",
- "substrate-types",
+ "substrate-types 1.0.0-skeleton (git+https://github.com/codedaptive/moot-core?tag=v1.1.9)",
  "unicode-normalization",
  "unicode-segmentation",
  "uuid",
@@ -1589,7 +1606,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
- "substrate-kernel",
+ "substrate-kernel 1.0.0",
  "uuid",
 ]
 
@@ -1613,6 +1630,14 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "moot-product-identity"
+version = "0.1.0"
+source = "git+https://github.com/codedaptive/moot-core?tag=v1.1.0#773238535d42674f8374ee48300fabd0b94b2ba5"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]
@@ -1964,14 +1989,14 @@ dependencies = [
  "aes-gcm",
  "chrono",
  "estate-encryption",
- "intellectus-lib",
+ "intellectus-lib 0.1.0 (git+https://github.com/codedaptive/moot-core?tag=v1.1.9)",
  "libc",
  "native-tls",
  "postgres",
  "postgres-native-tls",
  "rusqlite",
  "sqlcipher",
- "substrate-types",
+ "substrate-types 1.0.0-skeleton (git+https://github.com/codedaptive/moot-core?tag=v1.1.9)",
  "uuid",
 ]
 
@@ -2136,12 +2161,12 @@ name = "queuekit"
 version = "0.1.0"
 source = "git+https://github.com/codedaptive/moot-system?tag=v1.1.9#b130a2b44d4d492eeb189b7f1415c9bedfbeba55"
 dependencies = [
- "intellectus-lib",
+ "intellectus-lib 0.1.0 (git+https://github.com/codedaptive/moot-core?tag=v1.1.9)",
  "notify",
  "persistence-kit",
  "serde",
  "serde_json",
- "substrate-types",
+ "substrate-types 1.0.0-skeleton (git+https://github.com/codedaptive/moot-core?tag=v1.1.9)",
  "unicode-normalization",
  "uuid",
 ]
@@ -2622,11 +2647,20 @@ checksum = "7da8b5736845d9f2fcb837ea5d9e2628564b3b043a70948a3f0b778838c5fb4f"
 
 [[package]]
 name = "substrate-kernel"
+version = "1.0.0-skeleton"
+source = "git+https://github.com/codedaptive/moot-core?tag=v1.1.0#773238535d42674f8374ee48300fabd0b94b2ba5"
+dependencies = [
+ "intellectus-lib 0.1.0 (git+https://github.com/codedaptive/moot-core?tag=v1.1.0)",
+ "substrate-types 1.0.0-skeleton (git+https://github.com/codedaptive/moot-core?tag=v1.1.0)",
+]
+
+[[package]]
+name = "substrate-kernel"
 version = "1.0.0"
 source = "git+https://github.com/codedaptive/moot-core?tag=v1.1.9#2fbefc04fe270c41b33640dea40355afe4a20ed1"
 dependencies = [
- "intellectus-lib",
- "substrate-types",
+ "intellectus-lib 0.1.0 (git+https://github.com/codedaptive/moot-core?tag=v1.1.9)",
+ "substrate-types 1.0.0-skeleton (git+https://github.com/codedaptive/moot-core?tag=v1.1.9)",
 ]
 
 [[package]]
@@ -2634,10 +2668,10 @@ name = "substrate-lib"
 version = "1.0.0"
 source = "git+https://github.com/codedaptive/moot-core?tag=v1.1.9#2fbefc04fe270c41b33640dea40355afe4a20ed1"
 dependencies = [
- "intellectus-lib",
- "substrate-kernel",
+ "intellectus-lib 0.1.0 (git+https://github.com/codedaptive/moot-core?tag=v1.1.9)",
+ "substrate-kernel 1.0.0",
  "substrate-ml",
- "substrate-types",
+ "substrate-types 1.0.0-skeleton (git+https://github.com/codedaptive/moot-core?tag=v1.1.9)",
 ]
 
 [[package]]
@@ -2646,10 +2680,15 @@ version = "1.0.0-skeleton"
 source = "git+https://github.com/codedaptive/moot-core?tag=v1.1.9#2fbefc04fe270c41b33640dea40355afe4a20ed1"
 dependencies = [
  "context-distill-lib",
- "intellectus-lib",
- "substrate-kernel",
- "substrate-types",
+ "intellectus-lib 0.1.0 (git+https://github.com/codedaptive/moot-core?tag=v1.1.9)",
+ "substrate-kernel 1.0.0",
+ "substrate-types 1.0.0-skeleton (git+https://github.com/codedaptive/moot-core?tag=v1.1.9)",
 ]
+
+[[package]]
+name = "substrate-types"
+version = "1.0.0-skeleton"
+source = "git+https://github.com/codedaptive/moot-core?tag=v1.1.0#773238535d42674f8374ee48300fabd0b94b2ba5"
 
 [[package]]
 name = "substrate-types"
@@ -2689,13 +2728,13 @@ name = "synapsekit"
 version = "0.2.0"
 dependencies = [
  "engram-lib",
- "intellectus-lib",
+ "intellectus-lib 0.1.0 (git+https://github.com/codedaptive/moot-core?tag=v1.1.9)",
  "persistence-kit",
  "serde",
  "serde_json",
- "substrate-kernel",
+ "substrate-kernel 1.0.0",
  "substrate-ml",
- "substrate-types",
+ "substrate-types 1.0.0-skeleton (git+https://github.com/codedaptive/moot-core?tag=v1.1.9)",
  "synapsekit",
  "tempfile",
  "uuid",

@@ -80,7 +80,7 @@ intellectus-lib = { package = "intellectus-lib", git = "https://github.com/coded
 # LatticeLib supplies qid_closure::ancestors — the pinned Q-ID taxonomic-closure
 # surface drawer_fingerprint hashes into the lattice-block qid_closure_hash slot
 # in-repository dependency direction (the #7 feature requires it).
-lattice-lib = { package = "lattice-lib", git = "https://github.com/codedaptive/moot-semantics", tag = "v1.1.9" }
+lattice-lib = { package = "lattice-lib", git = "https://github.com/codedaptive/moot-semantics", tag = "v1.1.0" }
 # unicode-normalization provides NFC normalization for lookup_name derivation.
 unicode-normalization = "0.1"
 # serde + serde_json for DatasetHandleContent JSON encode/decode (MX-TAB-4).
