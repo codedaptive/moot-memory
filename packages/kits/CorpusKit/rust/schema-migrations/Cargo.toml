@@ -30,7 +30,7 @@ persistence-kit = { package = "persistence-kit", git = "https://github.com/coded
 queuekit = { package = "queuekit", git = "https://github.com/codedaptive/moot-system", tag = "v1.2.0", features = ["persistencekit"] }
 rusqlite = { workspace = true }
 sqlcipher = { package = "sqlcipher", git = "https://github.com/codedaptive/moot-system", tag = "v1.2.0", features = ["test-support"] }
-substrate-types = { package = "substrate-types", git = "https://github.com/codedaptive/moot-core", tag = "v1.2.0" }
+substrate-types = { package = "substrate-types", git = "https://github.com/codedaptive/moot-core", tag = "v1.1.9" }
 uuid = { version = "1", features = ["v4"] }
 
 [[test]]
