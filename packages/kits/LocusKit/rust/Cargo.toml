@@ -93,7 +93,7 @@ serde_json = { workspace = true }
 # unicode-segmentation supplies the grapheme-cluster count for the B-18
 # subject length contract. The unit is the grapheme cluster (same as
 # Swift's String.count), so the two ports agree on the same input.
-unicode-segmentation = "=1.13.3"
+unicode-segmentation = "=1.14.0"
 
 [dev-dependencies]
 # test-support: BlockHandleOnlyStorage, which proves this kit's transaction
