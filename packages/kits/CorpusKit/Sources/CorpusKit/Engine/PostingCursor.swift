@@ -1,24 +1,12 @@
-// PostingCursor.swift
-//
-// Cursor over one posting list for WAND and BMW iteration.
-
-/// Cursor over one posting list for WAND and BMW iteration.
-/// Maintains position in the sorted-ascending-item_id posting list.
-///
-/// Every lookup is logarithmic: `seek(to:)` gallops forward from the current
-/// position and binary-searches the bracket, and the block covering an item
-/// ordinal is found by binary search over `blockLastOrdinal`, starting at
-/// `blockIndex`. Positions hold item ordinals, ascending.
-/// Item ids within one list are distinct: the only builder,
-/// `BM25Weighting.build`, takes a `TermFreqTable` whose per-term map is keyed
-/// by item id, so each term holds one posting per item (one ordinal per item).
 struct PostingCursor {
     let termID: UInt32
     let termUB: Int32            // global max_impact * query_weight (upper bound)
     let queryWeight: Int32       // the query-side weight for this term
     let postings: [OrdinalPosting]
     // BMW augmentation
-    let blockMax: [Int32]        // per-block max impact
+    let blockMax: [Int32]
+    let blockMinDL: [Int32]
+    let scorer: BM25TermScorer?
     let blockLastOrdinal: [ItemOrdinal]  // per-block last item ordinal, ascending (for skip)
     /// Current index into postings. Only grows.
     private(set) var position: Int = 0
@@ -41,12 +29,16 @@ struct PostingCursor {
         queryWeight: Int32,
         postings: [OrdinalPosting],
         blockMax: [Int32],
-        blockLastOrdinal: [ItemOrdinal]
+        blockLastOrdinal: [ItemOrdinal],
+        blockMinDL: [Int32] = [],
+        scorer: BM25TermScorer? = nil
     ) {
         self.termID = termID
         self.termUB = termUB
         self.queryWeight = queryWeight
         self.postings = postings
+        self.scorer = scorer
+        self.blockMinDL = blockMinDL
         self.blockMax = blockMax
         self.blockLastOrdinal = blockLastOrdinal
     }
@@ -60,7 +52,11 @@ struct PostingCursor {
     var isExhausted: Bool { position >= postings.count }
 
     /// Impact at the current position (caller must check !isExhausted).
-    var currentImpact: Int32 { postings[position].impact }
+    var currentImpact: Int32 {
+        let posting = postings[position]
+        guard let scorer else { return posting.impact }
+        return scorer.impact(tf: Int(posting.impact), length: max(0, Int(scorer.docLengths[Int(posting.ordinal)])))
+    }
 
     /// Advance cursor past the current posting.
     mutating func advance() { move(to: position + 1) }
@@ -115,7 +111,8 @@ struct PostingCursor {
     func blockMaxContribution(at ordinal: ItemOrdinal) -> Int64 {
         guard let blockIdx = coveringBlock(for: ordinal) else { return 0 }
         let bm = blockIdx < blockMax.count ? blockMax[blockIdx] : 0
-        return Int64(bm) * Int64(queryWeight)
+        let bound = scorer?.bound(maxTF: bm, minDL: blockMinDL[blockIdx]) ?? bm
+        return Int64(bound) * Int64(queryWeight)
     }
 
     /// Set `position` and keep `blockIndex` equal to its block.

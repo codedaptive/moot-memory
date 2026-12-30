@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Contract vectors; expected coefficients and ranks are fixture-authored.
 use std::{collections::BTreeSet, sync::Arc};
 use persistence_kit::{inmemory::InMemoryStorage, Storage};

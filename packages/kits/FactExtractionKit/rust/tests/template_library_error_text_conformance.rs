@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Mirror of Swift `FactTemplateLibraryErrorTextConformanceTests`;
 //! both ports read the same error text vectors.
 use fact_extraction_kit::FactTemplateLibraryError;

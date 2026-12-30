@@ -6,10 +6,12 @@ extension InvertedIndex {
 
     // MARK: - WAND core (§2.3)
 
-    func runWAND(_ cursors: inout [PostingCursor], k: Int) -> [(ordinal: ItemOrdinal, score: Int64)] {
+    static func runWAND(
+        _ cursors: inout [PostingCursor], k: Int, population: Int, isLive: (ItemOrdinal) -> Bool
+    ) -> [TopKHeap.Entry] {
         // Min-heap of capacity k: root = worst (smallest score, largest id).
         // Eviction key: (score ASC, id DESC) — so we always remove the weakest entry.
-        var heap = TopKHeap(capacity: k, population: itemIDs.count)
+        var heap = TopKHeap(capacity: k, population: population)
         var threshold: Int64 = 0
         // 1. Cursors in (current_id ASC, term_id ASC) order, exhausted ones
         // dropped; every move below restores the order incrementally.
@@ -26,7 +28,9 @@ extension InvertedIndex {
                 // All lists before pivot are aligned on pivot_doc → score it fully.
                 let aligned = Self.alignedCount(cursors, pivotOrdinal: pivotOrdinal)
                 let score = scoreAligned(&cursors, pivotOrdinal: pivotOrdinal)
-                heap.offer(ordinal: pivotOrdinal, score: score, threshold: &threshold)
+                if isLive(pivotOrdinal) {
+                    heap.offer(ordinal: pivotOrdinal, score: score, threshold: &threshold)
+                }
                 Self.reorderPrefix(&cursors, count: aligned)
             } else {
                 // Advance the list with smallest term_id among those before pivot

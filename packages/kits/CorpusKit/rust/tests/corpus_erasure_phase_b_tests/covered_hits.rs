@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::*;
 
 // ── S-251: covered hits leave every ranking surface before the limit ─────────

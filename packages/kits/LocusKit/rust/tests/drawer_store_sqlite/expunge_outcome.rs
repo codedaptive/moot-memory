@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The expunge outcome's refused-sibling report.
 
 use locus_kit::adjectives::{AdjectiveSensitivity, State, Trust};

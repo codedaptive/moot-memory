@@ -157,6 +157,8 @@ pub mod estate;
 pub mod estate_audit;
 mod estate_clock;
 mod estate_stamp;
+#[doc(hidden)]
+pub use estate_stamp::estate_stamp;
 pub mod estate_identity_key_store;
 pub mod estate_types;
 pub use ed25519_dalek::SigningKey;
@@ -183,7 +185,6 @@ pub mod fact_derivation_binding;
 pub mod fact_extraction_source;
 pub use fact_derivation_binding::FactDerivationBinding;
 pub mod kg_fact;
-pub mod kg_fact_identity_backfill;
 pub mod kg_fact_search_projection_backfill;
 pub mod kg_fact_operational;
 pub mod inventory_snapshot_decode;
@@ -244,12 +245,6 @@ pub mod access_field_repair;
 /// § FACT_SOURCE_REGRADE, Upgrade).
 pub mod drawer_fingerprint_refresh;
 
-
-/// Every schema declaration this crate ships has a migration ladder that ends
-/// exactly at its declared version (PERSISTENCEKIT_SPEC I-7,
-/// `SchemaDeclaration::ladder_ends_at_declared_version`). A ladder that stopped
-/// below would let the runner stamp the declared version past operations that
-/// never ran. A new declaration joins this list.
 #[cfg(test)]
 mod ladder_end_tests;
 

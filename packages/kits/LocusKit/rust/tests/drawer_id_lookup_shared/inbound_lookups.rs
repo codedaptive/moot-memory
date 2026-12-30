@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Inbound lookups find the other spelling.
 
 use locus_kit::drawer_operational::DrawerFeatureFlags;
@@ -22,7 +23,7 @@ fn inbound_lookups_match_other_spelling() {
         let mut arrival = record(&h, "drawers", VECTOR_UPPER);
         arrival.insert("id".to_string(), TypedValue::Text(VECTOR_LOWER.to_string()));
         arrival.insert("operationalBitmap".to_string(), TypedValue::Bitmap(DRAWER_MASK));
-        let inbound = InboundSyncStorage::new(h.storage.clone());
+        let inbound = InboundSyncStorage::new(h.storage.clone(), crate::support::fixed_clock::fixed_clock());
         let stored = inbound.row_store().insert_sync("drawers", arrival);
         assert!(stored.is_ok(), "{backend:?}: the arrival is stored");
         let stored_rows = rows(&h, "drawers", "id", &[VECTOR_UPPER, VECTOR_LOWER]);

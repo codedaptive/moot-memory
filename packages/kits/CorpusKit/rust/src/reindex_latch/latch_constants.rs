@@ -1,7 +1,4 @@
 
-/// reindex marker jobs to a single well-known stream. Dedupe is performed via
-/// NOT prevent duplicate jobs because the queue backend deduplicates only by
-/// job ID (primary key), not by stream.
 pub const REINDEX_STREAM_ID: &str = "reindex";
 
 /// The raw key written into the estate's `manifest` table when a reindex is

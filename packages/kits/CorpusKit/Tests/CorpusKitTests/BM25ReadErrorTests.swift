@@ -30,13 +30,13 @@ private func bm25ScratchStorage() throws -> (SQLiteStorage, URL) {
     let url = TestScratch.directory.appendingPathComponent("bm25-\(UUID().uuidString).sqlite")
     let storage = try SQLiteStorage(configuration: EstateConfiguration(
         estateID: UUID(), backend: .sqlite(url: url, busyTimeout: 5.0),
-        residencyHint: .diskBacked))
+        residencyHint: .ramResident))
     return (storage, url)
 }
 
 private func bm25EngineFixture() async throws -> (CorpusContentEngine, URL) {
     let (storage, url) = try bm25ScratchStorage()
-    try await storage.migrate(to: CorpusSchemaProfile.standaloneDeclaration())
+    try await migrateStandaloneProfile(storage)
     let documents = CorpusDocumentStore(storage: storage)
     let engine = try await CorpusContentEngine(
         storage: storage,
@@ -52,7 +52,7 @@ private func bm25EngineFixture() async throws -> (CorpusContentEngine, URL) {
 private func bm25StoreFixture() async throws -> (InvertedIndexStore, URL) {
     let (storage, url) = try bm25ScratchStorage()
     try await storage.migrate(to: InvertedIndexStore.schemaDeclaration)
-    let store = InvertedIndexStore(storage: storage)
+    let store = try await InvertedIndexStore.openForStorage(storage: storage)
     try await store.open()
     try await store.index(itemID: "doc-1", tokens: ["harbour", "lantern"])
     let rows = try await storage.rowStore.query(table: "iix_termfreqs", where: nil)

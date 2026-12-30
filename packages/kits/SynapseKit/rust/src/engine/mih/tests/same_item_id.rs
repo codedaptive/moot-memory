@@ -1,3 +1,4 @@
+// codechi:test zit
 //! One item_id with distinct vector_index values, and full-key upserts.
 
 use super::*;

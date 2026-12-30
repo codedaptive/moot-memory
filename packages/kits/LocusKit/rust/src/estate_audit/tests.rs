@@ -1,3 +1,4 @@
+// codechi:test rit
 use crate::adjectives::State;
 use crate::audit_types::BitmapState;
 use crate::drawer_operational::CaptureChannel;

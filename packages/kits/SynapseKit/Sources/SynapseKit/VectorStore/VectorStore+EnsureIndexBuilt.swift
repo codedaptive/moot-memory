@@ -8,7 +8,9 @@ extension VectorStore {
     // MARK: - Resident index lifecycle
 
     /// The warm path validates generation and count inside the same committed
-    /// read, without fetching vector payloads just to accept a current sidecar.
+    /// read: the generation registry, then a COUNT of the serving binary rows.
+    /// It reads those rows only when the COUNT exceeds the sidecar's live
+    /// count, to leave out the ones that do not decode.
     private func _loadCurrentSidecarCandidate() async throws -> Bool {
         guard let arrayStore else { return false }
         let revision = residentRevision.value
@@ -25,10 +27,9 @@ extension VectorStore {
             guard residentRevision.value == revision else { return nil }
             let selection = CommittedResidentSnapshot(registry: registry, vectors: []).generations
             guard selection == stamp else { return nil }
-            let count = try await txn.rowStore.count(table: "vectors", where: .and([
-                .eq(Column(table: "vectors", name: "kind"), .int(0)), Self._servingPredicate(selection)
-            ]))
-            guard residentRevision.value == revision, count == Int(array.liveCount) else { return nil }
+            let countMatches = try await Self._servingBinaryCountMatches(
+                liveCount: Int(array.liveCount), selection: selection, in: txn.rowStore)
+            guard residentRevision.value == revision, countMatches else { return nil }
             return registry
         }
         guard residentRevision.value == revision, let registry else { return false }
@@ -52,6 +53,8 @@ extension VectorStore {
     /// turn is used here: the flip must not wait on a turn held by recovery
     /// waiting for the flip, nor spawn work inheriting the block's scope.
     func _serveBinaryReadDuringFlip() async throws -> Bool {
+        // The transient pair needs no row addresses: subscribe only.
+        _observeCommittedChanges()
         let epoch = registryFlipEpoch
         let installs = residentInstallCount
         let revision = residentRevision.value
@@ -95,6 +98,10 @@ extension VectorStore {
                 if try await _serveBinaryReadDuringFlip() { return }
                 continue
             }
+            // Subscribe only: a current sidecar is accepted without the address
+            // inventory. _recoverResidentState takes it when the sidecar is not
+            // current, and the store's uncredited deletes take it themselves.
+            _observeCommittedChanges()
             await _acquirePublicationTurn()
             defer { _releasePublicationTurn() }
             guard !indexBuilt else { return }

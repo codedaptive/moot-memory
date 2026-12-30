@@ -1,3 +1,4 @@
+// codechi:test rit
 //! HCF-3: a corrupt store-layer row falls back to the exact scan.
 
 use super::*;

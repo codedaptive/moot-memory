@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Shared-registry tests: one store per storage, and release.
 
 use super::*;

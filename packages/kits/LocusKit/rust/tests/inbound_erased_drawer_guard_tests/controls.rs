@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Controls: a never-erased drawer and another table still write.
 
 use std::collections::BTreeMap;

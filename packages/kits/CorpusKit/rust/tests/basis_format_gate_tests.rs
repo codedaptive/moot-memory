@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The framing rule behind the open-path format-version gate:
 //! `basis_blob_frame::is_stale_version` reports a persisted blob as stale only
 //! when it carries the current provider magic under another format-version

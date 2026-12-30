@@ -71,14 +71,19 @@ public extension Corpus {
     }
 
     /// One pass of the IMPORT drain loop — the discrete bulk-import twin of
-    /// `ingestDrainPass`. Same shape: lease-guarded single drainer, on-mount
-    /// crash-recovery reclaim, poll cadence. Differences: claims the `"import"`
+    /// `ingestDrainPass`. Same shape: the claim gate asked at the pass start and
+    /// again right before the claim, a no at either taking the refused pass;
+    /// lease-guarded single drainer, on-mount crash-recovery reclaim, poll
+    /// cadence. Differences: claims the `"import"`
     /// stream, ingests via `ingestBatchImport` (chunk + BM25 — no embed), and has
     /// NO vector-index publish step (the import drain writes no vectors; the
     /// import cycle's tail `reindex` embeds + publishes once). Cold start: a
     /// crash mid-import leaves durable "cur" rows; the first lease acquire here
     /// reclaims them to "new" and the import resumes where it died.
     internal func importDrainPass(_ input: DrainLoopState) async -> (state: DrainLoopState, pause: Duration) {
+        if await DrainClaimGate.refuses(claimGate) {
+            return DrainClaimGate.refusedPass(input, lease: importDrainLease)
+        }
         var state = input
         if let lease = importDrainLease {
             let now = Date()
@@ -110,6 +115,9 @@ public extension Corpus {
                 lease.heartbeat(now: now)
                 state.heldLeaseAt = now
             }
+        }
+        if await DrainClaimGate.refusesClaim(claimGate, at: .corpusImport) {
+            return DrainClaimGate.refusedPass(state, lease: importDrainLease)
         }
         do {
             let drained = try await drainImportQueueOnce()

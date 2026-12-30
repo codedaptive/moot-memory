@@ -1,3 +1,4 @@
+// codechi:test zit
 use super::*;
 
 /// Conformance vectors: fixed subject strings and their expected verdicts,

@@ -78,10 +78,6 @@ extension VectorStore {
     /// released. This is the only public path to a store; the initializer is
     /// internal, reachable from tests through `@testable import SynapseKit`.
     ///
-    /// The caller is responsible for calling
-    /// `storage.open(schema: VectorStore.schemaDeclaration)` before using the
-    /// store.
-    ///
     /// The registry holds the store weakly: it stays alive only as long as a
     /// caller holds the returned reference.
     ///

@@ -1,3 +1,4 @@
+// codechi:test zit
 //! The S-241 conflict-proposal digests. Test names are the Swift port's
 //! (`ProposalDigestConformanceTests.swift`), so the twins pair by name (R-14). The
 //! digest cases are the shared vector `../Tests/Conformance/conflict_proposal_v1.json`:

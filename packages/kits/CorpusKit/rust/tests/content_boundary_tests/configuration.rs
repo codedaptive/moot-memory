@@ -1,3 +1,4 @@
+// codechi:test zit
 use super::*;
 
 // ── Operating-mode / index-unit validation ───────────────────────────────

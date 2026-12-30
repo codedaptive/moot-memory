@@ -1,3 +1,4 @@
+// codechi:test zit
 use super::*;
 
 fn make_item(operational_bitmap: i64) -> RecallTraceItem {

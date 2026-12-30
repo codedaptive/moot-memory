@@ -168,6 +168,7 @@ public actor VectorStore {
     var notifiedFloatPositions: [VKLogicalPos] = []
     var commitPositions: [UUID: (position: VKLogicalPos, generation: Int64)] = [:]
     var commitObservation: Task<Void, Never>?
+    var commitAddressesRecorded = false
     var commitWorker: Task<Void, Never>?
     var commitWorkerEntryHold: (@Sendable () async -> Void)?
     var recoveryCandidateAdoptionHold: (@Sendable () async -> Void)?
@@ -185,7 +186,9 @@ public actor VectorStore {
         }
     }
     var locallyMirroredChanges: [MirroredVectorChange: Int] = [:]
+    var locallyDeletedKeys: [RowKey: Int] = [:]
     var completedLocalChanges: [TableChange] = []
+    var parkedLocalReceipts: [TableChange] = []
     var installedSnapshotRevision: UInt64?
     var installedBinaryRows: [RowKey: MirroredVectorChange] = [:]
     var installedBinaryPositions: Set<VKLogicalPos> = []
@@ -595,9 +598,6 @@ public actor VectorStore {
     /// its storage, which SPEC § 11 forbids in production; production code
     /// obtains the storage's one store from `VectorStore.shared(for:sidecarURL:)`,
     /// which calls this initializer with its defaults.
-    ///
-    /// The caller is responsible for calling
-    /// `storage.open(schema: VectorStore.schemaDeclaration)` before using the store.
     ///
     /// - Parameters:
     ///   - storage: A PersistenceKit Storage instance. The `vectors` table must

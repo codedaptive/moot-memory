@@ -41,6 +41,8 @@ mod source_reads;
 mod erasure_inventory;
 mod latest_hlc;
 mod chunk_listing;
+mod corpus_merkle_root_value;
+use corpus_merkle_root_value::corpus_merkle_root_value;
 mod corpus_merkle_roots;
 
 // ─────────────────────────────────────────────────────────────────

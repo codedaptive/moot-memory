@@ -23,8 +23,9 @@ impl RowStore for InboundRows {
         self.base.query_projected(t, c, p, o, l, f)
     }
     fn count(&self, t: &str, p: Option<&StoragePredicate>) -> StorageResult<usize> { self.base.count(t, p) }
-    // Forwarded so the base store's per-row skip and as-of reads run instead of
-    // the trait defaults.
+    fn count_grouped(&self, t: &str, g: &persistence_kit::GroupKey, p: Option<&StoragePredicate>) -> StorageResult<Vec<persistence_kit::RowGroupCount>> {
+        self.base.count_grouped(t, g, p)
+    }
     fn query_skip_corrupt(&self, t: &str, p: Option<&StoragePredicate>, o: &[OrderClause], l: Option<usize>, f: Option<usize>) -> StorageResult<(Vec<StorageRow>, usize)> {
         self.base.query_skip_corrupt(t, p, o, l, f)
     }

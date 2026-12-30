@@ -39,19 +39,8 @@ import SynapseKit
 /// appears in any public signature — the sealed-vector principle is
 /// enforced here, not by the caller.
 ///
-/// ## BM25 persistence
-///
-/// Keyword recall uses `InvertedIndexStore`, a SQLite-backed store that persists term
-/// frequencies and document lengths, so keyword recall survives a process restart
-/// without replaying chunk bodies. On open, `InvertedIndexStore.open()` loads the compact
-/// term-freq rows into RAM. `chunkSourceMap` is warm-loaded by `BundleStore.chunkSourcePairs()`,
-/// which reads full `chunks` rows (text column included) and keeps only `id` and `source_id`;
-/// the keyword index itself loads in O(terms + docs). `BM25Index` stays
-/// a public CorpusKit primitive for other callers; `Corpus` does not use it.
-///
-/// Lifecycle: construct with a PersistenceKit Storage (the actor calls
-/// `storage.open(schema:)` for both BundleStore and VectorStore during
-/// `init`), then call `ingest` to add documents and `recall` to query.
+/// Lifecycle: construct with a PersistenceKit Storage (`init` opens its
+/// schemas at the current layout and refuses an older store), then call `ingest` to add documents and `recall` to query.
 /// `remove(sourceID:)` clears the recall index (BM25 + vectors) without
 /// deleting content rows. `expunge(sourceID:)` additionally zeroes chunk text.
 ///
@@ -98,9 +87,6 @@ public actor Corpus {
     /// extension in its own file can read the backend kind.
     let storage: any Storage
     package let bundleStore: BundleStore
-    /// SQLite-backed durable inverted index. BM25 keyword state persists across process
-    /// restarts. Loaded into RAM on open via `open()` (reads iix_termfreqs + iix_doclens
-    /// rows; no chunk bodies touched).
     let invertedIndex: InvertedIndexStore
     package let vectorStore: VectorStore
     let basisStore: BasisStore
@@ -109,12 +95,6 @@ public actor Corpus {
     /// write and read back when the provider is restored instead of rebuilt from scratch.
     /// This store is the durable home.
     let countsStore: CorpusProviderCountsStore
-    /// Records which source IDs have been removed (recall-suppressed). This
-    /// store lets every chunk-replay path (reindex, first-ingest train, count)
-    /// EXCLUDE removed sources so they cannot resurface. BM25 is not rebuilt from chunks on
-    /// open: it loads from the durable InvertedIndexStore, and `remove(sourceID:)` deletes the
-    /// removed source's rows from it directly. Re-ingesting a source clears
-    /// its row (reactivation).
     let removedSourceStore: RemovedSourceStore
     /// The erasure facts (`corpus_erasures`): one immutable row per source/stamp,
     /// written by `expunge(sourceID:now:)` and replicated by sync. Never
@@ -126,12 +106,6 @@ public actor Corpus {
     /// at least one slot. For N=1 this holds exactly one slot.
     package var slots: [ProviderSlot]
     let estateClock: EstateHLCClock
-    /// Maps chunk UUID → sourceID for the `bm25TopKBySource` join (and the sidecar `floatNearest` join).
-    ///
-    /// Populated on `init` by `BundleStore.chunkSourcePairs()`, which reads full
-    /// `chunks` rows (text column included) and keeps `(id, source_id)`. Updated on each `ingest`
-    /// call. Cleared per-source on `remove(sourceID:)`. In-memory only; warm-loaded
-    /// on every open alongside `InvertedIndexStore.open()` so both stay in sync.
     package internal(set) var chunkSourceMap: [UUID: String] = [:]
 
     /// Test-only: when non-nil, `floatNearest` returns `.storeError(this)` immediately,
@@ -160,12 +134,9 @@ public actor Corpus {
     // rooms — it never performs the encode itself. The state below is the
     // per-corpus ingest pipeline; see the Corpus+Ingest*.swift files for the methods.
 
-    /// The Corpus-owned ingest queue. nil until `mountIngestQueue()` (mounted at
-    /// construction by an orchestrator, or lazily on the first `enqueueIngest`).
-    /// Backed by a transient in-memory PersistenceKit backend so it needs no
-    /// estate file directory and works for in-memory corpora — the same
-    /// substrate the standing-signal scheduler queue uses.
+    var rebuildDuty: BM25RebuildDuty?
     var ingestQueue: QueueKit?
+    let claimGate: (any QueueClaimGate)?
 
     /// The background drain worker that pulls every currently-available job off
     /// `ingestQueue` each pass and ingests the whole batch via `ingestBatch`
@@ -272,50 +243,24 @@ public actor Corpus {
     ///     Must be non-empty, else `invalidConfiguration`; `models[0]` is the
     ///     default signal. Distinct `modelID`s are expected — two slots with the
     ///     same modelID would key the same vector/basis rows and is a caller error.
-    public init(storage: any Storage, models: [EmbeddingModel]) async throws {
+    public init(
+        storage: any Storage,
+        models: [EmbeddingModel],
+        claimGate: (any QueueClaimGate)? = nil
+    ) async throws {
+        self.claimGate = claimGate
         guard !models.isEmpty else {
             throw CorpusKitError.invalidConfiguration("Corpus requires at least one embedding model")
         }
 
-        // Several schema declarations share this one storage, each with its own
-        // version ladder. Every one is applied through `migrate(to:)`, which runs
-        // that declaration's ladder forward to its declared version, so all
-        // tables exist whichever declaration was applied first and whatever
-        // version each declaration is at.
-        try await storage.migrate(to: BundleStore.schemaDeclaration)
-        // SECURITY: an estate whose vector ledger row is still keyed by the legacy VectorKit id
-        // must have that row moved to the SynapseKit id first. Migrating under the new id without
-        // moving it replays the ladder from version 0 and folds every row's generation to 0. The
-        // rename runs first; a conflicted ledger (rows under both ids) is left as it is with one
-        // warning and the estate still opens, and the migrate below reads its ladder position from
-        // the current-id row, so nothing replays.
-        try await VectorStore.prepareSchemaLedger(storage: storage)
-        try await storage.migrate(to: VectorStore.schemaDeclaration)
-        // Additive basis-persistence table. A separate
-        // schema declaration applied via migrate(to:) so the table is created
-        // regardless of the other schemas' version gates, exactly like the
-        // BundleStore/VectorStore pair above.
-        try await storage.migrate(to: BasisStore.schemaDeclaration)
-        // Additive maintained-counts table: created via migrate like the BasisStore pair so it
-        // exists regardless of the other schemas' gates.
-        try await storage.migrate(to: CorpusProviderCountsStore.schemaDeclaration)
-        // Additive removed-sources table: created via migrate like the others.
-        try await storage.migrate(to: RemovedSourceStore.schemaDeclaration)
-        // The erasure-fact table (S-211), a declaration of its own beside the
-        // removed-sources one.
-        try await storage.migrate(to: CorpusErasureStore.schemaDeclaration)
-        try await storage.migrate(to: CorpusSyncEngineStateStore.schemaDeclaration)
-        // Durable inverted-index tables (iix_*), created via migrate so they exist alongside the
-        // others regardless of which schema was applied first.
-        try await storage.migrate(to: InvertedIndexStore.schemaDeclaration)
+        try await CorpusSchemaGate.openCurrent(
+            storage: storage, declarations: CorpusSchemaGate.corpusDeclarations,
+            formerKitIDs: CorpusSchemaGate.vectorStoreFormerKitIDs)
 
         self.storage = storage
         self.bundleStore = BundleStore(storage: storage)
         self.estateClock = try EstateHLCClock.shared(storage: storage)
-        // InvertedIndexStore shares the storage backend, so iix_termfreqs and iix_doclens live in the
-        // same SQLite file as chunk rows: no extra file and no extra connection.
-        self.invertedIndex = InvertedIndexStore(storage: storage)
-        // Shared per storage instance: the rule is stated at CorpusContentEngine.init.
+        self.invertedIndex = try InvertedIndexStore.shared(storage: storage)
         self.vectorStore = try CorpusVectorStoreLookup.shared(
             storage: storage, sidecarURL: VectorStore.defaultSidecarURL(for: storage))
         self.basisStore = BasisStore(storage: storage)
@@ -351,10 +296,6 @@ public actor Corpus {
             estateClock.seed(seed)
         }
 
-        // Open the durable inverted index, which loads iix_termfreqs and iix_doclens rows into RAM.
-        // No chunk bodies are read; this is O(terms + docs), not O(N·body). The fresh
-        // InvertedIndexStore starts empty; `open()` populates it from persisted rows, so keyword
-        // recall is available immediately without replaying chunk text.
         try await invertedIndex.open()
 
         // Warm-load chunkSourceMap from BundleStore.chunkSourcePairs(), which reads
@@ -368,9 +309,6 @@ public actor Corpus {
             chunkSourceMap[pair.id] = pair.sourceID
         }
 
-        // Recompute and upsert roots for every existing chunk source, including
-        // sources with no corpus_metadata row, before recall can observe them.
-        // Schema migration has already refused stored CorpusKit versions 1–4.
         try await bundleStore.recomputeAllCorpusMerkleRoots()
         try await reconcileErasureDerivedState()
     }
@@ -427,31 +365,15 @@ public actor Corpus {
     ///     responsible for providing a provider whose `modelID` and `modelVersion`
     ///     are consistent with any pre-existing vectors in `storage`.
     init(storage: any Storage, provider: any EmbeddingProvider) async throws {
-        try await storage.migrate(to: BundleStore.schemaDeclaration)
-        // SECURITY: same ledger rename as the production init — the legacy
-        // VectorKit row moves to SynapseKit before the vector ladder runs.
-        try await VectorStore.prepareSchemaLedger(storage: storage)
-        try await storage.migrate(to: VectorStore.schemaDeclaration)
-        try await storage.migrate(to: BasisStore.schemaDeclaration)
-        // Additive maintained-counts table: created via migrate like the BasisStore pair so it
-        // exists regardless of the other schemas' gates.
-        try await storage.migrate(to: CorpusProviderCountsStore.schemaDeclaration)
-        // Additive removed-sources table: created via migrate like the others.
-        try await storage.migrate(to: RemovedSourceStore.schemaDeclaration)
-        // The erasure-fact table, as in the production init.
-        try await storage.migrate(to: CorpusErasureStore.schemaDeclaration)
-        try await storage.migrate(to: CorpusSyncEngineStateStore.schemaDeclaration)
-
-        // InvertedIndexStore schema: ensure tables exist before open().
-        try await storage.migrate(to: InvertedIndexStore.schemaDeclaration)
+        self.claimGate = nil
+        try await CorpusSchemaGate.openCurrent(
+            storage: storage, declarations: CorpusSchemaGate.corpusDeclarations,
+            formerKitIDs: CorpusSchemaGate.vectorStoreFormerKitIDs)
 
         self.storage = storage
         self.bundleStore = BundleStore(storage: storage)
         self.estateClock = try EstateHLCClock.shared(storage: storage)
-        // InvertedIndexStore for the test seam, matching the production init: keyword state
-        // persists in SQLite and is loaded on open without replaying chunk bodies.
-        self.invertedIndex = InvertedIndexStore(storage: storage)
-        // Test seam: same shared-store lookup as the production init; the rule is at CorpusContentEngine.init.
+        self.invertedIndex = try InvertedIndexStore.shared(storage: storage)
         self.vectorStore = try CorpusVectorStoreLookup.shared(
             storage: storage, sidecarURL: VectorStore.defaultSidecarURL(for: storage))
         self.basisStore = BasisStore(storage: storage)
@@ -493,8 +415,7 @@ public actor Corpus {
             chunkSourceMap[pair.id] = pair.sourceID
         }
 
-        // Backfill corpus_metadata rows for any existing chunks (same
-        // as production init — idempotent upsert).
+        // Recompute roots as a read; write only missing or changed roots.
         try await bundleStore.recomputeAllCorpusMerkleRoots()
         try await reconcileErasureDerivedState()
     }

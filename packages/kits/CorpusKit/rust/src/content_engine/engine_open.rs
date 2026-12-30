@@ -1,5 +1,3 @@
-// engine_open.rs: `CorpusContentEngine` the constructors: `scoped_lsa_resources`, `open`, `open_readonly`, `standalone_on`, `standalone_on_with_policy`.
-
 use super::*;
 
 impl CorpusContentEngine {
@@ -19,13 +17,6 @@ impl CorpusContentEngine {
         Self::open_with_policy(storage, configuration, source, models, false)
     }
 
-    /// Open existing compatible derived stores without migrations or policy writes.
-    /// The corpus profile, vector store and representation-claims declarations are
-    /// registered on `storage` through `open_existing`; a ledger version behind or
-    /// ahead of the declaration, or a missing or mismatched table, fails with
-    /// `StoreUnavailable` (open writable to upgrade first).
-    /// Query providers and persisted counts are rehydrated normally. Callers must
-    /// also refrain from invoking mutation/reconciliation operations on this engine.
     pub fn open_readonly(
         storage: Arc<dyn Storage>,
         configuration: CorpusContentConfiguration,
@@ -42,17 +33,12 @@ impl CorpusContentEngine {
         storage: Arc<dyn Storage>,
         models: Vec<EmbeddingModelConfig>,
     ) -> CorpusKitResult<Self> {
-        storage
-            .migrate(&CorpusDocumentStore::schema_declaration())
-            .map_err(|e| CorpusKitError::StoreUnavailable(format!("{e:?}")))?;
-        let store = Arc::new(CorpusDocumentStore::new(Arc::clone(&storage)));
-        Self::open(
+        Self::open_standalone(
             storage,
             CorpusContentConfiguration::new(
                 CorpusOperatingMode::Standalone,
                 CorpusIndexUnitPolicy::WholeContent,
             )?,
-            store as Arc<dyn CorpusContentSource>,
             models,
         )
     }
@@ -65,15 +51,19 @@ impl CorpusContentEngine {
         index_unit: CorpusIndexUnitPolicy,
         models: Vec<EmbeddingModelConfig>,
     ) -> CorpusKitResult<Self> {
-        storage
-            .migrate(&CorpusDocumentStore::schema_declaration())
-            .map_err(|e| CorpusKitError::StoreUnavailable(format!("{e:?}")))?;
-        let store = Arc::new(CorpusDocumentStore::new(Arc::clone(&storage)));
-        Self::open(
+        Self::open_standalone(
             storage,
             CorpusContentConfiguration::new(CorpusOperatingMode::Standalone, index_unit)?,
-            store as Arc<dyn CorpusContentSource>,
             models,
         )
+    }
+
+    fn open_standalone(
+        storage: Arc<dyn Storage>,
+        configuration: CorpusContentConfiguration,
+        models: Vec<EmbeddingModelConfig>,
+    ) -> CorpusKitResult<Self> {
+        let store = Arc::new(CorpusDocumentStore::new(Arc::clone(&storage)));
+        Self::open(storage, configuration, store as Arc<dyn CorpusContentSource>, models)
     }
 }

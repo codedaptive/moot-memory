@@ -32,7 +32,14 @@ impl VectorStore {
             Some(values) => Self::commit_address(values).ok(),
             None => change.row_key.and_then(|id| state.commit_positions.get(&id).cloned()),
         };
-        let Some((position, generation)) = address else { return };
+        let Some((position, generation)) = address else {
+            // A key-only change to a row whose address is not recorded may touch
+            // any model, so every in-flight HNSW rebuild or load abandons its
+            // install (SPEC B-13h). The queued change installs through the
+            // recovery snapshot (B-3f).
+            if change.values.is_none() { Self::bump_all_hnsw_membership(state); }
+            return;
+        };
         if let Some(id) = change.row_key {
             state.commit_positions.insert(id, (position.clone(), generation));
         }

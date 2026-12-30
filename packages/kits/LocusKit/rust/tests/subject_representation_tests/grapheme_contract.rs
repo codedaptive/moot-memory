@@ -1,3 +1,4 @@
+// codechi:test zut
 //! SPEC B-18: subject length counts grapheme clusters, at capture and in the setter.
 
 use locus_kit::drawer_operational::CaptureChannel;

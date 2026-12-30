@@ -1,3 +1,4 @@
+// codechi:test rit
 // on_encoded_ordering.rs: the `on_encoded` callback fires once per pass, before any terminal reply.
 
 use super::*;

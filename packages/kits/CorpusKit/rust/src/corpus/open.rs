@@ -5,9 +5,6 @@ use super::*;
 impl Corpus {
     /// Construct a Corpus against a PersistenceKit Storage.
     ///
-    /// Applies the store schemas to the same underlying storage; subsequent calls
-    /// with the same storage are idempotent.
-    ///
     /// - `storage`: A `Arc<dyn Storage>` instance.
     /// - `model`: Embedding model configuration. Defaults to
     ///   `EmbeddingModelConfig::Deterministic`.

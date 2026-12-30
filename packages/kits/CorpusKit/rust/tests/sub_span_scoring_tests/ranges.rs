@@ -1,3 +1,4 @@
+// codechi:test zut
 use super::*;
 
 // ── §1: sub_span_ranges — deterministic segmentation ─────────────────────────

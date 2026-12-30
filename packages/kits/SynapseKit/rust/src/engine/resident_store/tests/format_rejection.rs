@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Sidecars that are refused: bad magic, earlier versions and a bad partition index.
 
 use super::*;

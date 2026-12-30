@@ -1,3 +1,4 @@
+// codechi:test zut
 /// The query's tokens produce the shared fixture exactly.
 #[test]
 fn saved_grounding_tokens_match_the_shared_fixture() {

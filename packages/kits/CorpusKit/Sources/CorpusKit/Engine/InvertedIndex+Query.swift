@@ -14,15 +14,6 @@ extension InvertedIndex {
         case blockMaxWand
     }
 
-    /// Exact top-k retrieval by score descending, tie-break by item_id ascending.
-    ///
-    /// - Parameters:
-    ///   - query: (termID, queryWeight) pairs. queryWeight must already be quantized
-    ///     (Int32 at QUANT_SCALE). A natural BM25 query has queryWeight = QUANT_SCALE
-    ///     (i.e. 100) per term.
-    ///   - k: number of results to return.
-    ///   - algorithm: `.wand` or `.blockMaxWand`. Both return identical results.
-    /// - Returns: Up to k SparseHit values, score descending, item_id ascending on ties.
     public func topK(
         query: [(termID: UInt32, queryWeight: Int32)],
         k: Int,
@@ -54,23 +45,20 @@ extension InvertedIndex {
     }
     #endif
 
-    /// Run `algorithm` over built cursors and convert to the SparseHit surface.
-    private func rankedHits(_ cursors: inout [PostingCursor], k: Int, algorithm: Algorithm) -> [SparseHit] {
-        let results: [(ordinal: ItemOrdinal, score: Int64)]
+    static func rank(
+        _ cursors: inout [PostingCursor], k: Int, population: Int, algorithm: Algorithm,
+        isLive: (ItemOrdinal) -> Bool
+    ) -> [TopKHeap.Entry] {
         switch algorithm {
-        case .wand:
-            results = runWAND(&cursors, k: k)
-        case .blockMaxWand:
-            results = runBMW(&cursors, k: k)
+        case .wand: runWAND(&cursors, k: k, population: population, isLive: isLive)
+        case .blockMaxWand: runBMW(&cursors, k: k, population: population, isLive: isLive)
         }
+    }
 
-        // Convert integer scores to float for the SparseHit surface.
-        // The integer score = Σ query_weight * impact; dividing by
-        // QUANT_SCALE² recovers approximate BM25 scale, but we expose
-        // the raw integer score divided by QUANT_SCALE for consumer
-        // convenience. This matches the SparseHit contract in SparseHit.swift.
-        // Ordinals map back to item ids here, at the boundary.
-        return results.map { hit in
+    private func rankedHits(_ cursors: inout [PostingCursor], k: Int, algorithm: Algorithm) -> [SparseHit] {
+        let results = Self.rank(&cursors, k: k, population: itemIDs.count, algorithm: algorithm) { _ in true }
+
+        return results.filter { $0.score > 0 }.map { hit in
             SparseHit(itemID: itemIDs[Int(hit.ordinal)], impact: Float(hit.score) / Float(invertedIndexQuantScale))
         }
     }

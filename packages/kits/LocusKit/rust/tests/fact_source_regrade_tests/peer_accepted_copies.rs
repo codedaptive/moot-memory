@@ -1,3 +1,4 @@
+// codechi:test rit
 //! A peer's tightening contests accepted copies; its relaxation leaves them untouched.
 //!
 //! The demotion passes the table check (LOCUSKIT_SPEC § FACT_SOURCE_REGRADE, Scope, Accepted facts)
@@ -27,7 +28,7 @@ fn a_peers_tightening_contests_accepted_copies_on_both_paths_and_a_mixed_change_
         adjective = (adjective & !(63 << 6)) | (AdjectiveSensitivity::Elevated.raw_value() << 6);
         adjective = (adjective & !(63 << 18)) | (Trust::Observed.raw_value() << 18);
         drawer.insert("adjectiveBitmap".into(), TypedValue::Bitmap(adjective));
-        let seam = InboundSyncStorage::new(f.storage.clone());
+        let seam = InboundSyncStorage::new(f.storage.clone(), crate::support::fixed_clock::fixed_clock());
         if path == "upsert_sync" {
             seam.row_store().upsert_sync("drawers", drawer.clone(), &["id".into()]).unwrap();
         } else {
@@ -65,7 +66,7 @@ fn a_relaxation_withheld_from_an_accepted_fact_is_never_delivered_by_a_later_tig
                 let mut drawer = record(&f.storage, "drawers", &f.source.id);
                 let adjective = derived(bits(&drawer, "adjectiveBitmap"));
                 drawer.insert("adjectiveBitmap".into(), TypedValue::Bitmap(adjective));
-                InboundSyncStorage::new(f.storage.clone()).row_store().upsert_sync("drawers", drawer, &["id".into()]).unwrap();
+                InboundSyncStorage::new(f.storage.clone(), crate::support::fixed_clock::fixed_clock()).row_store().upsert_sync("drawers", drawer, &["id".into()]).unwrap();
             }
             _ => {
                 // Behind the re-grade's back, as an estate written before the floor rule.
@@ -93,7 +94,7 @@ fn a_peers_relaxation_leaves_accepted_copies_untouched() {
     let mut drawer = record(&f.storage, "drawers", &f.source.id);
     let relaxed = bits(&drawer, "adjectiveBitmap") & !(63 << 6);
     drawer.insert("adjectiveBitmap".into(), TypedValue::Bitmap(relaxed));
-    InboundSyncStorage::new(f.storage.clone()).row_store().upsert_sync("drawers", drawer, &["id".into()]).unwrap();
+    InboundSyncStorage::new(f.storage.clone(), crate::support::fixed_clock::fixed_clock()).row_store().upsert_sync("drawers", drawer, &["id".into()]).unwrap();
     assert_eq!(row(&f.storage, "kg_facts", ACCEPTED), before);
     assert!(events(&f, ACCEPTED).is_empty());
 }

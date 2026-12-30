@@ -2,7 +2,7 @@
 # Publish Report
 
 Venue: `moot-memory`
-Source commit: `8c2f79240631437d40050dd0a45a9443931aba5c`
+Source commit: `d178a5af4da369be5ebf84c1d378e150a2e596cc`
 
 ## Loaded Packages
 
@@ -41,22 +41,21 @@ Removed internal/process comment lines:
 - `packages/kits/CorpusKit/Sources/CorpusKit/Corpus+IngestDrainBarrier.swift`: 5 line(s)
 - `packages/kits/CorpusKit/Sources/CorpusKit/Corpus+IngestEnqueue.swift`: 4 line(s)
 - `packages/kits/CorpusKit/Sources/CorpusKit/Corpus+IngestImportDrain.swift`: 1 line(s)
-- `packages/kits/CorpusKit/Sources/CorpusKit/Corpus+IngestMount.swift`: 3 line(s)
 - `packages/kits/CorpusKit/Sources/CorpusKit/Corpus.swift`: 3 line(s)
-- `packages/kits/CorpusKit/Sources/CorpusKit/CorpusContentEngine+BackfillCoverage.swift`: 1 line(s)
 - `packages/kits/CorpusKit/Sources/CorpusKit/CorpusContentEngine+ContentDrainClaimLimitForTests.swift`: 2 line(s)
 - `packages/kits/CorpusKit/Sources/CorpusKit/CorpusContentEngine+IndexUnits.swift`: 1 line(s)
+- `packages/kits/CorpusKit/Sources/CorpusKit/CorpusContentEngine+ProviderTrainOwed.swift`: 1 line(s)
 - `packages/kits/CorpusKit/Sources/CorpusKit/CorpusContentEngine+ProviderTrainingJobs.swift`: 1 line(s)
 - `packages/kits/CorpusKit/Sources/CorpusKit/CorpusContentEngine+QueueConstants.swift`: 2 line(s)
 - `packages/kits/CorpusKit/Sources/CorpusKit/CorpusContentEngine+QueueDrainBarrier.swift`: 3 line(s)
-- `packages/kits/CorpusKit/Sources/CorpusKit/CorpusContentEngine+QueueDrainPass.swift`: 2 line(s)
+- `packages/kits/CorpusKit/Sources/CorpusKit/CorpusContentEngine+QueueDrainPass.swift`: 1 line(s)
 - `packages/kits/CorpusKit/Sources/CorpusKit/CorpusContentEngine+TrainTrainableSlots.swift`: 1 line(s)
 - `packages/kits/CorpusKit/Sources/CorpusKit/CorpusContentSource.swift`: 1 line(s)
-- `packages/kits/CorpusKit/Sources/CorpusKit/CorpusReindexLatch.swift`: 3 line(s)
+- `packages/kits/CorpusKit/Sources/CorpusKit/CorpusReindexLatch.swift`: 1 line(s)
+- `packages/kits/CorpusKit/Sources/CorpusKit/DrainClaimGate+ClaimWindow.swift`: 2 line(s)
 - `packages/kits/CorpusKit/Sources/CorpusKit/DrainLoopState.swift`: 1 line(s)
 - `packages/kits/CorpusKit/Sources/CorpusKit/Tokenizer.swift`: 1 line(s)
 - `packages/kits/CorpusKit/Sources/CorpusKit/TrainableEmbeddingBasis.swift`: 2 line(s)
-- `packages/kits/CorpusKit/Sources/CorpusKit/reindexRequired.swift`: 2 line(s)
 - `packages/kits/CorpusKit/Sources/CorpusKitProviders/Encoder/CoreAICallGate+Wait.swift`: 1 line(s)
 - `packages/kits/CorpusKit/Sources/CorpusKitProviders/Encoder/CoreAICallGate.swift`: 2 line(s)
 - `packages/kits/CorpusKit/Sources/CorpusKitProviders/LsaProvider+Finalize.swift`: 1 line(s)
@@ -76,14 +75,14 @@ Removed internal/process comment lines:
 - `packages/kits/CorpusKit/Tests/CorpusKitTests/DeclaredReadsGateTests.swift`: 1 line(s)
 - `packages/kits/CorpusKit/Tests/CorpusKitTests/ScopedLSAIndexMaxCellsTests.swift`: 1 line(s)
 - `packages/kits/CorpusKit/docs/CHANGELOG.md`: 1 line(s)
-- `packages/kits/CorpusKit/rust-providers/Cargo.toml`: 1 line(s)
-- `packages/kits/CorpusKit/rust-providers/README.md`: 1 line(s)
-- `packages/kits/CorpusKit/rust-providers/src/basis_codec.rs`: 1 line(s)
-- `packages/kits/CorpusKit/rust-providers/src/engine_refusal.rs`: 1 line(s)
-- `packages/kits/CorpusKit/rust-providers/src/scoped_lsa_max_cells.rs`: 1 line(s)
-- `packages/kits/CorpusKit/rust-providers/src/term_document_counts.rs`: 2 line(s)
-- `packages/kits/CorpusKit/rust/Cargo.toml`: 1 line(s)
-- `packages/kits/CorpusKit/rust/README.md`: 1 line(s)
+- `packages/kits/CorpusKit/rust/providers/Cargo.toml`: 1 line(s)
+- `packages/kits/CorpusKit/rust/providers/README.md`: 1 line(s)
+- `packages/kits/CorpusKit/rust/providers/src/basis_codec.rs`: 1 line(s)
+- `packages/kits/CorpusKit/rust/providers/src/scoped_lsa_max_cells.rs`: 1 line(s)
+- `packages/kits/CorpusKit/rust/providers/src/term_document_counts.rs`: 2 line(s)
+- `packages/kits/CorpusKit/rust/providers/tests/fixtures/cem_ms_marco_three_plane.json`: 1 line(s)
+- `packages/kits/CorpusKit/rust/providers/tests/fixtures/vea_arctic_s_three_plane.json`: 1 line(s)
+- `packages/kits/CorpusKit/rust/providers/tests/fixtures/vem_minilm_l6_mean_three_plane.json`: 1 line(s)
 - `packages/kits/CorpusKit/rust/src/content/corpus_content_source.rs`: 1 line(s)
 - `packages/kits/CorpusKit/rust/src/content_drain_claim_limit.rs`: 1 line(s)
 - `packages/kits/CorpusKit/rust/src/content_engine/train_trainable_slots.rs`: 1 line(s)
@@ -91,10 +90,8 @@ Removed internal/process comment lines:
 - `packages/kits/CorpusKit/rust/src/content_engine_queue/await_ingest_drain.rs`: 1 line(s)
 - `packages/kits/CorpusKit/rust/src/content_engine_queue/await_ingest_drain_within.rs`: 1 line(s)
 - `packages/kits/CorpusKit/rust/src/content_engine_queue/content_encode_stream_id.rs`: 2 line(s)
-- `packages/kits/CorpusKit/rust/src/content_engine_queue/drain_content_queue_once.rs`: 1 line(s)
 - `packages/kits/CorpusKit/rust/src/content_engine_queue/tests/support.rs`: 1 line(s)
 - `packages/kits/CorpusKit/rust/src/corpus_ingest_queue.rs`: 2 line(s)
-- `packages/kits/CorpusKit/rust/src/corpus_ingest_queue/await_ingest_drain.rs`: 1 line(s)
 - `packages/kits/CorpusKit/rust/src/corpus_ingest_queue/drain_with_queue.rs`: 1 line(s)
 - `packages/kits/CorpusKit/rust/src/corpus_ingest_queue/encode_stream_id.rs`: 2 line(s)
 - `packages/kits/CorpusKit/rust/src/corpus_ingest_queue/enqueue_ingest_batch_import.rs`: 1 line(s)
@@ -105,9 +102,8 @@ Removed internal/process comment lines:
 - `packages/kits/CorpusKit/rust/src/corpus_ingest_queue/ingest_queue_state.rs`: 1 line(s)
 - `packages/kits/CorpusKit/rust/src/corpus_ingest_queue/mount_ingest_queue.rs`: 4 line(s)
 - `packages/kits/CorpusKit/rust/src/error/corpus_kit_error.rs`: 1 line(s)
-- `packages/kits/CorpusKit/rust/src/reindex_latch.rs`: 1 line(s)
-- `packages/kits/CorpusKit/rust/src/reindex_latch/latch_constants.rs`: 3 line(s)
-- `packages/kits/CorpusKit/rust/src/reindex_latch/reindex_required.rs`: 2 line(s)
+- `packages/kits/CorpusKit/rust/src/provider_train_duty/mount.rs`: 1 line(s)
+- `packages/kits/CorpusKit/rust/src/reindex_latch/latch_constants.rs`: 2 line(s)
 - `packages/kits/CorpusKit/rust/src/tokenizer.rs`: 1 line(s)
 - `packages/kits/CorpusKit/rust/tests/crash_recovery_reclaim_tests/mod.rs`: 1 line(s)
 - `packages/kits/CorpusKit/rust/tests/crash_recovery_reclaim_tests/reference_queue_restart.rs`: 1 line(s)
@@ -118,8 +114,8 @@ Removed internal/process comment lines:
 - `packages/kits/FactExtractionKit/Tests/FactExtractionKitTestSupport/offPoolAsync.swift`: 1 line(s)
 - `packages/kits/FactExtractionKit/Tests/FactExtractionKitTestSupport/offPoolSync.swift`: 1 line(s)
 - `packages/kits/FactExtractionKit/Tests/FactExtractionKitTestSupport/offPoolTask.swift`: 1 line(s)
-- `packages/kits/FactExtractionKit/rust-providers/src/jev_fact_judge/jev_deadline_stream.rs`: 2 line(s)
-- `packages/kits/FactExtractionKit/rust-providers/tests/jev_fact_judge_tests/response.rs`: 1 line(s)
+- `packages/kits/FactExtractionKit/rust/providers/src/jev_fact_judge/jev_deadline_stream.rs`: 2 line(s)
+- `packages/kits/FactExtractionKit/rust/providers/tests/jev_fact_judge_tests/response.rs`: 1 line(s)
 - `packages/kits/FactExtractionKit/rust/src/fact_template/fact_template_library.rs`: 1 line(s)
 - `packages/kits/FactExtractionKit/rust/src/fact_template/fact_template_library_error.rs`: 1 line(s)
 - `packages/kits/LocusKit/Package.swift`: 2 line(s)
@@ -232,7 +228,6 @@ Removed internal/process comment lines:
 - `packages/kits/LocusKit/Sources/LocusKit/LearnMode.swift`: 1 line(s)
 - `packages/kits/LocusKit/Sources/LocusKit/LearnedReferenceOperational.swift`: 1 line(s)
 - `packages/kits/LocusKit/Sources/LocusKit/LearnedReferenceSource.swift`: 1 line(s)
-- `packages/kits/LocusKit/Sources/LocusKit/LocusKitError+CustomStringConvertible.swift`: 1 line(s)
 - `packages/kits/LocusKit/Sources/LocusKit/LocusKitVocabulary.swift`: 1 line(s)
 - `packages/kits/LocusKit/Sources/LocusKit/MutationKind.swift`: 1 line(s)
 - `packages/kits/LocusKit/Sources/LocusKit/NodeBundleStore.swift`: 1 line(s)
@@ -312,7 +307,7 @@ Removed internal/process comment lines:
 - `packages/kits/LocusKit/Tests/LocusKitTests/TunnelTests.swift`: 1 line(s)
 - `packages/kits/LocusKit/Tests/LocusKitTests/VaultImportRuleTests.swift`: 1 line(s)
 - `packages/kits/LocusKit/Tests/Validation/LocusKitValidationTests/TestScratch.swift`: 1 line(s)
-- `packages/kits/LocusKit/rust/Cargo.toml`: 3 line(s)
+- `packages/kits/LocusKit/rust/Cargo.toml`: 2 line(s)
 - `packages/kits/LocusKit/rust/src/diary_operational/diary_entry_accessors.rs`: 1 line(s)
 - `packages/kits/LocusKit/rust/src/drawer_state_validator.rs`: 1 line(s)
 - `packages/kits/LocusKit/rust/src/drawer_store.rs`: 1 line(s)
@@ -329,7 +324,6 @@ Removed internal/process comment lines:
 - `packages/kits/LocusKit/rust/src/proposal/proposal_methods.rs`: 1 line(s)
 - `packages/kits/LocusKit/rust/src/proposal_operational/proposal_accessors.rs`: 1 line(s)
 - `packages/kits/LocusKit/rust/src/recall_stream/recall_stream_methods.rs`: 2 line(s)
-- `packages/kits/LocusKit/rust/src/schema/declaration.rs`: 1 line(s)
 - `packages/kits/LocusKit/rust/src/sensitivity_filtered_storage.rs`: 4 line(s)
 - `packages/kits/LocusKit/rust/src/sensitivity_filtered_storage/ceiling_observer.rs`: 1 line(s)
 - `packages/kits/LocusKit/rust/src/sensitivity_filtered_storage/ceiling_observer_trait_impl.rs`: 1 line(s)
@@ -344,12 +338,10 @@ Removed internal/process comment lines:
 - `packages/kits/LocusKit/rust/tests/sensitivity_outbound_tests/subscription_lifetime.rs`: 1 line(s)
 - `packages/kits/LocusKit/rust/tests/sensitivity_outbound_tests/support.rs`: 2 line(s)
 - `packages/kits/LocusKit/rust/tests/tunnel_audit_tests/clock_sequence.rs`: 1 line(s)
-- `packages/kits/SynapseKit/CHANGELOG.md`: 2 line(s)
 - `packages/kits/SynapseKit/README.md`: 2 line(s)
 - `packages/kits/SynapseKit/Sources/SynapseKit/Engine/DenseHit.swift`: 1 line(s)
 - `packages/kits/SynapseKit/Sources/SynapseKit/FloatSimHashEmbeddingProvider.swift`: 1 line(s)
 - `packages/kits/SynapseKit/Sources/SynapseKit/VectorStore.swift`: 2 line(s)
-- `packages/kits/SynapseKit/Sources/SynapseKit/VectorStore/VectorStore+CommitObservation.swift`: 1 line(s)
 - `packages/kits/SynapseKit/Sources/SynapseKit/VectorStore/VectorStore+CommittedInstall.swift`: 1 line(s)
 - `packages/kits/SynapseKit/Tests/Integration/SynapseKitIntegrationTests/SharedResidentRecoveryIntegrationTests.swift`: 1 line(s)
 - `packages/kits/SynapseKit/Tests/SynapseKitTests/BatchedPayloadReadTests.swift`: 1 line(s)
@@ -363,7 +355,6 @@ Removed internal/process comment lines:
 - `packages/kits/SynapseKit/Tests/SynapseKitTests/SynapseKitTestSupport+Telemetry.swift`: 1 line(s)
 - `packages/kits/SynapseKit/Tests/SynapseKitTests/TelemetryCapture.swift`: 3 line(s)
 - `packages/kits/SynapseKit/Tests/SynapseKitTests/VectorStoreTests.swift`: 1 line(s)
-- `packages/kits/SynapseKit/docs/INTERFACE_DOCTRINE.md`: 1 line(s)
 - `packages/kits/SynapseKit/rust/README.md`: 1 line(s)
 - `packages/kits/SynapseKit/rust/src/engine/hit/dense_hit.rs`: 1 line(s)
 - `packages/kits/SynapseKit/rust/src/engine/hit/lane_tag.rs`: 1 line(s)
@@ -383,14 +374,6 @@ Removed internal/process comment lines:
 
 Rewritten cross-venue Cargo dependencies:
 
-- packages/kits/CorpusKit/rust-providers/Cargo.toml: `engram-lib` -> `codedaptive/moot-core`
-- packages/kits/CorpusKit/rust-providers/Cargo.toml: `model-runtime-kit` -> `codedaptive/moot-system`
-- packages/kits/CorpusKit/rust-providers/Cargo.toml: `moot-product-identity` -> `codedaptive/moot-core`
-- packages/kits/CorpusKit/rust-providers/Cargo.toml: `onnx-runtime-lib` -> `codedaptive/moot-system`
-- packages/kits/CorpusKit/rust-providers/Cargo.toml: `persistence-kit` -> `codedaptive/moot-system`
-- packages/kits/CorpusKit/rust-providers/Cargo.toml: `substrate-kernel` -> `codedaptive/moot-core`
-- packages/kits/CorpusKit/rust-providers/Cargo.toml: `substrate-ml` -> `codedaptive/moot-core`
-- packages/kits/CorpusKit/rust-providers/Cargo.toml: `substrate-types` -> `codedaptive/moot-core`
 - packages/kits/CorpusKit/rust/Cargo.toml: `convergence-kit` -> `codedaptive/moot-system`
 - packages/kits/CorpusKit/rust/Cargo.toml: `eidetic-lib` -> `codedaptive/moot-semantics`
 - packages/kits/CorpusKit/rust/Cargo.toml: `engram-lib` -> `codedaptive/moot-core`
@@ -402,8 +385,26 @@ Rewritten cross-venue Cargo dependencies:
 - packages/kits/CorpusKit/rust/Cargo.toml: `substrate-kernel` -> `codedaptive/moot-core`
 - packages/kits/CorpusKit/rust/Cargo.toml: `substrate-lib` -> `codedaptive/moot-core`
 - packages/kits/CorpusKit/rust/Cargo.toml: `substrate-types` -> `codedaptive/moot-core`
-- packages/kits/FactExtractionKit/rust-providers/Cargo.toml: `model-runtime-kit` -> `codedaptive/moot-system`
-- packages/kits/FactExtractionKit/rust-providers/Cargo.toml: `onnx-runtime-lib` -> `codedaptive/moot-system`
+- packages/kits/CorpusKit/rust/providers/Cargo.toml: `engram-lib` -> `codedaptive/moot-core`
+- packages/kits/CorpusKit/rust/providers/Cargo.toml: `model-runtime-kit-providers` -> `codedaptive/moot-system`
+- packages/kits/CorpusKit/rust/providers/Cargo.toml: `model-runtime-kit` -> `codedaptive/moot-system`
+- packages/kits/CorpusKit/rust/providers/Cargo.toml: `moot-product-identity` -> `codedaptive/moot-core`
+- packages/kits/CorpusKit/rust/providers/Cargo.toml: `onnx-runtime-lib` -> `codedaptive/moot-system`
+- packages/kits/CorpusKit/rust/providers/Cargo.toml: `persistence-kit` -> `codedaptive/moot-system`
+- packages/kits/CorpusKit/rust/providers/Cargo.toml: `substrate-kernel` -> `codedaptive/moot-core`
+- packages/kits/CorpusKit/rust/providers/Cargo.toml: `substrate-ml` -> `codedaptive/moot-core`
+- packages/kits/CorpusKit/rust/providers/Cargo.toml: `substrate-types` -> `codedaptive/moot-core`
+- packages/kits/CorpusKit/rust/schema-migrations/Cargo.toml: `persistence-kit-schema-migrations` -> `codedaptive/moot-system`
+- packages/kits/CorpusKit/rust/schema-migrations/Cargo.toml: `persistence-kit` -> `codedaptive/moot-system`
+- packages/kits/CorpusKit/rust/schema-migrations/Cargo.toml: `persistence-kit` -> `codedaptive/moot-system`
+- packages/kits/CorpusKit/rust/schema-migrations/Cargo.toml: `queuekit` -> `codedaptive/moot-system`
+- packages/kits/CorpusKit/rust/schema-migrations/Cargo.toml: `queuekit` -> `codedaptive/moot-system`
+- packages/kits/CorpusKit/rust/schema-migrations/Cargo.toml: `sqlcipher` -> `codedaptive/moot-system`
+- packages/kits/CorpusKit/rust/schema-migrations/Cargo.toml: `substrate-types` -> `codedaptive/moot-core`
+- packages/kits/FactExtractionKit/rust/providers/Cargo.toml: `model-runtime-kit-providers` -> `codedaptive/moot-system`
+- packages/kits/FactExtractionKit/rust/providers/Cargo.toml: `model-runtime-kit` -> `codedaptive/moot-system`
+- packages/kits/FactExtractionKit/rust/providers/Cargo.toml: `model-runtime-kit` -> `codedaptive/moot-system`
+- packages/kits/FactExtractionKit/rust/providers/Cargo.toml: `onnx-runtime-lib` -> `codedaptive/moot-system`
 - packages/kits/LocusKit/rust/Cargo.toml: `engram-lib` -> `codedaptive/moot-core`
 - packages/kits/LocusKit/rust/Cargo.toml: `intellectus-lib` -> `codedaptive/moot-core`
 - packages/kits/LocusKit/rust/Cargo.toml: `lattice-lib` -> `codedaptive/moot-semantics`
@@ -414,13 +415,21 @@ Rewritten cross-venue Cargo dependencies:
 - packages/kits/LocusKit/rust/Cargo.toml: `substrate-lib` -> `codedaptive/moot-core`
 - packages/kits/LocusKit/rust/Cargo.toml: `substrate-ml` -> `codedaptive/moot-core`
 - packages/kits/LocusKit/rust/Cargo.toml: `substrate-types` -> `codedaptive/moot-core`
+- packages/kits/LocusKit/rust/schema-migrations/Cargo.toml: `persistence-kit-schema-migrations` -> `codedaptive/moot-system`
+- packages/kits/LocusKit/rust/schema-migrations/Cargo.toml: `persistence-kit` -> `codedaptive/moot-system`
+- packages/kits/LocusKit/rust/schema-migrations/Cargo.toml: `persistence-kit` -> `codedaptive/moot-system`
+- packages/kits/LocusKit/rust/schema-migrations/Cargo.toml: `substrate-types` -> `codedaptive/moot-core`
 - packages/kits/SynapseKit/rust/Cargo.toml: `engram-lib` -> `codedaptive/moot-core`
 - packages/kits/SynapseKit/rust/Cargo.toml: `intellectus-lib` -> `codedaptive/moot-core`
+- packages/kits/SynapseKit/rust/Cargo.toml: `persistence-kit-schema-migrations` -> `codedaptive/moot-system`
 - packages/kits/SynapseKit/rust/Cargo.toml: `persistence-kit` -> `codedaptive/moot-system`
 - packages/kits/SynapseKit/rust/Cargo.toml: `persistence-kit` -> `codedaptive/moot-system`
 - packages/kits/SynapseKit/rust/Cargo.toml: `substrate-kernel` -> `codedaptive/moot-core`
 - packages/kits/SynapseKit/rust/Cargo.toml: `substrate-ml` -> `codedaptive/moot-core`
 - packages/kits/SynapseKit/rust/Cargo.toml: `substrate-types` -> `codedaptive/moot-core`
+- packages/kits/SynapseKit/rust/schema-migrations/Cargo.toml: `persistence-kit-schema-migrations` -> `codedaptive/moot-system`
+- packages/kits/SynapseKit/rust/schema-migrations/Cargo.toml: `persistence-kit` -> `codedaptive/moot-system`
+- packages/kits/SynapseKit/rust/schema-migrations/Cargo.toml: `persistence-kit` -> `codedaptive/moot-system`
 
 ## Notes
 

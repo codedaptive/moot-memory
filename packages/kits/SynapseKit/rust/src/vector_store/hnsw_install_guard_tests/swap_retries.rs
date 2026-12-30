@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Install-guard tests: gates 8 to 10, swap rebuild retries.
 
 use super::*;

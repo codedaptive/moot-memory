@@ -1,3 +1,4 @@
+// codechi:test zit
 use crate::provenance::SourceType;
 
 // --- SourceType raw values (cookbook §2.5 bits 0-5) ---

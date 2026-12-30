@@ -114,7 +114,7 @@ extension FusionTests {
 
         let vectorStore = try VectorStore.shared(for: vectorStorage)
         let bundleStore = BundleStore(storage: bundleStorage)
-        let invertedIndex = InvertedIndexStore(storage: bundleStorage)
+        let invertedIndex = try await InvertedIndexStore.openForStorage(storage: bundleStorage)
         try await invertedIndex.open()
 
         // Fixed reference date; passed as filedAt so Date() is not called inside engines.

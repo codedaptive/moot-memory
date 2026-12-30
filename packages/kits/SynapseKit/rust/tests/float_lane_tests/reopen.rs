@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The float index survives a SQLite reopen.
 
 use super::*;

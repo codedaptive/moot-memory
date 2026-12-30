@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Batch captures stamp with the caller's `now` and keep each row's capture date.
 
 use locus_kit::drawer_store::DrawerStore;

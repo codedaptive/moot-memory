@@ -1,12 +1,8 @@
 use super::*;
 
 impl SensitivityFilteredStorage {
-    /// Wrap `base`, the estate storage a sync engine applies into, in a new
-    /// inbound seam with this ceiling over it. The ceiling has no default;
-    /// callers name it. Pass the raw storage here, never a seam already, since
-    /// that would apply the seam's rules twice. Use [`Self::over`] for a seam.
-    pub fn new(base: Arc<dyn Storage>, ceiling: AdjectiveSensitivity) -> Self {
-        Self::over(Arc::new(InboundSyncStorage::new(base)), ceiling)
+    pub fn new(base: Arc<dyn Storage>, ceiling: AdjectiveSensitivity, now: Arc<dyn Fn() -> i64 + Send + Sync>) -> Self {
+        Self::over(Arc::new(InboundSyncStorage::new(base, now)), ceiling)
     }
 
     /// The ceiling over an existing inbound seam, so the seam's rules run once.

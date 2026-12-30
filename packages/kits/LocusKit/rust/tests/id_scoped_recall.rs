@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Gate for the scope-first candidate load by identity (LOCUSKIT_SPEC B-11b).
 //!
 //! 300 drawers filed after one drawer: the estate-wide newest-first scan (256

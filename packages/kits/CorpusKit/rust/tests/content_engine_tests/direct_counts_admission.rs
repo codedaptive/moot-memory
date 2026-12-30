@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::*;
 
 #[test]
@@ -5,9 +6,7 @@ fn direct_revisions_use_the_same_restart_stable_counts_admission() {
     use corpus_kit_providers::RandomIndexingProvider;
 
     let storage = in_memory_storage();
-    storage
-        .migrate(&corpus_kit::standalone_declaration(false))
-        .expect("content schema");
+    crate::common::schema_store::migrate_standalone_profile(storage.as_ref(), false);
     let source = Arc::new(CorpusDocumentStore::new(Arc::clone(&storage)));
     source
         .put("direct training anchor", "anchor", NOW)

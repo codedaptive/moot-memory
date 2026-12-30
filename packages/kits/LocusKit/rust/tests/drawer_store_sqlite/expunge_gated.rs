@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Gated expunge: the tombstone, the zeroed content and bit 26, across the lineage.
 
 use locus_kit::adjectives::{AdjectiveSensitivity, State};

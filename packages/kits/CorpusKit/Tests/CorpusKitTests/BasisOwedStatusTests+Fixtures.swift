@@ -32,19 +32,30 @@ extension BasisOwedStatusTests {
     }
 
     // MARK: - Counting storage
-    /// Counts what the check reads: basis rows returned WITH their `basis` payload
-    /// column, and every `corpus_index_state` row returned.
     final class ReadCounters: @unchecked Sendable {
         private let lock = NSLock()
+        private var basisReadCount = 0
+        private var basisMetaReadCount = 0
         private var basisPayloadRowCount = 0
         private var indexStateRowCount = 0
-        func reset() { lock.lock(); basisPayloadRowCount = 0; indexStateRowCount = 0; lock.unlock() }
+        func reset() {
+            lock.lock(); defer { lock.unlock() }
+            basisReadCount = 0
+            basisMetaReadCount = 0
+            basisPayloadRowCount = 0
+            indexStateRowCount = 0
+        }
+        var basisReads: Int { lock.lock(); defer { lock.unlock() }; return basisReadCount }
+        var basisMetaReads: Int { lock.lock(); defer { lock.unlock() }; return basisMetaReadCount }
         var basisPayloadRows: Int { lock.lock(); defer { lock.unlock() }; return basisPayloadRowCount }
         var indexStateRows: Int { lock.lock(); defer { lock.unlock() }; return indexStateRowCount }
         func observe(table: String, rows: [StorageRow]) {
             lock.lock(); defer { lock.unlock() }
             switch table {
-            case "corpus_provider_basis": basisPayloadRowCount += rows.filter { $0["basis"] != nil }.count
+            case "corpus_provider_basis_meta": basisMetaReadCount += 1
+            case "corpus_provider_basis":
+                basisReadCount += 1
+                basisPayloadRowCount += rows.filter { $0["basis"] != nil }.count
             case "corpus_index_state": indexStateRowCount += rows.count
             default: break
             }
@@ -83,7 +94,9 @@ extension BasisOwedStatusTests {
             return rows
         }
         func count(table: String, where predicate: StoragePredicate?) async throws -> Int {
-            try await inner.count(table: table, where: predicate)
+            let count = try await inner.count(table: table, where: predicate)
+            counters.observe(table: table, rows: [])
+            return count
         }
         func querySkipCorrupt(table: String, where predicate: StoragePredicate?, orderBy: [OrderClause],
                               limit: Int?, offset: Int?, columns: [String]?) async throws -> (rows: [StorageRow], skipped: Int) {
@@ -114,7 +127,9 @@ extension BasisOwedStatusTests {
             isolation: IsolationLevel,
             _ block: @Sendable (any StorageTransaction) async throws -> T
         ) async throws -> T {
-            try await inner.transaction(isolation: isolation, block)
+            try await inner.transaction(isolation: isolation) { [counters] txn in
+                try await block(CountingTransaction(inner: txn, counters: counters))
+            }
         }
         func currentSchemaVersion() async throws -> Int { try await inner.currentSchemaVersion() }
         func currentSchemaVersion(for kitID: String) async throws -> Int {
@@ -123,6 +138,7 @@ extension BasisOwedStatusTests {
         func renameSchemaKit(from oldKitID: String, to newKitID: String) async throws -> SchemaKitRenameOutcome {
             try await inner.renameSchemaKit(from: oldKitID, to: newKitID)
         }
+        func openExisting(schema: SchemaDeclaration) async throws { try await inner.openExisting(schema: schema) }
         func migrate(to schema: SchemaDeclaration) async throws { try await inner.migrate(to: schema) }
     }
 

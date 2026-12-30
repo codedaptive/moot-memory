@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Farthest (anti-similarity) search.
 
 use super::*;

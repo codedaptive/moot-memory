@@ -86,7 +86,7 @@ import SubstrateTypes
 /// PullCycle counts the throw
 /// as a conflict and continues. The row is not written locally. An admitted inbound
 /// row then meets LocusKit's inbound rules in the `InboundSyncStorage` this wrapper
-/// is built over: drawer bits 27, 28 and 29 and kg_facts bit 14 are recomputed for
+/// is built over: the masked drawer bits and kg_facts bit 14 are recomputed for
 /// this device (`InboundDeviceLocalBits`), a first-time kg_facts row takes the
 /// stricter of its sent access and its held source's, a drawer row that re-grades
 /// its source re-derives this device's copies of its facts in the same transaction,
@@ -118,8 +118,6 @@ import SubstrateTypes
 /// pass both the outbound filter and the inbound gate unchanged.
 public final class SensitivityFilteredStorage: Storage, @unchecked Sendable {
 
-    /// The storage the ceiling sits over: always an `InboundSyncStorage`, so every
-    /// row the ceiling admits meets LocusKit's inbound rules.
     let base: InboundSyncStorage
 
     // OSAllocatedUnfairLock<AdjectiveSensitivity> provides fast, correct concurrent
@@ -131,17 +129,13 @@ public final class SensitivityFilteredStorage: Storage, @unchecked Sendable {
     // tombstones only until the first subscription, not between sessions.
     let retractions = SensitivityRetractionHub()
 
-    /// Construct a sensitivity-filtered storage wrapper.
-    ///
-    /// - Parameters:
-    ///   - base: The underlying Storage instance (SQLiteStorage or InMemoryStorage),
-    ///     wrapped in an `InboundSyncStorage` here. An `InboundSyncStorage` handed
-    ///     in directly is used as is, so the rules never run twice on one row; one
-    ///     buried under another wrapper is not recognised and would run the rules
-    ///     twice, so pass the raw storage or the inbound wrapper itself.
-    ///   - ceiling: Initial rows-above-ceiling gate. Default `.elevated`.
-    public init(wrapping base: any Storage, ceiling: AdjectiveSensitivity = .elevated) {
-        self.base = (base as? InboundSyncStorage) ?? InboundSyncStorage(wrapping: base)
+    public init(over seam: InboundSyncStorage, ceiling: AdjectiveSensitivity = .elevated) {
+        self.base = seam
         self._ceiling = OSAllocatedUnfairLock(initialState: ceiling)
+    }
+
+    public convenience init(wrapping base: any Storage, ceiling: AdjectiveSensitivity = .elevated,
+                            now: @escaping @Sendable () -> Date) {
+        self.init(over: InboundSyncStorage(wrapping: base, now: now), ceiling: ceiling)
     }
 }

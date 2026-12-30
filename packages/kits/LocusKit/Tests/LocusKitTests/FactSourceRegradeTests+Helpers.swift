@@ -107,7 +107,7 @@ extension FactSourceRegradeTests {
     func deliverSource(_ f: Fixture, adjective: Int64) async throws {
         var drawer = try await record(f.storage, "drawers", f.source.id)
         drawer["adjectiveBitmap"] = .bitmap(adjective)
-        _ = try await SensitivityFilteredStorage(wrapping: f.storage, ceiling: .secret).rowStore.upsertSync(table: "drawers",
+        _ = try await SensitivityFilteredStorage(wrapping: f.storage, ceiling: .secret, now: TestInstant.clock).rowStore.upsertSync(table: "drawers",
             values: drawer, conflictColumns: ["id"])
     }
 

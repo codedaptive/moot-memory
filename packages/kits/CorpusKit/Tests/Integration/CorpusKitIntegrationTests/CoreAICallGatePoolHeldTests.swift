@@ -34,7 +34,7 @@ extension PoolHeldSuites {
             let hold = PoolHold(count: count)
             let (armed, armSignal) = AsyncStream<Void>.makeStream()
             let bounds = CoreAICallBounds(
-                load: .seconds(180), lookup: .seconds(45), run: .milliseconds(200),
+                run: .milliseconds(200),
                 sleep: { duration in
                     armSignal.yield(())
                     hold.waitUntilHeld()

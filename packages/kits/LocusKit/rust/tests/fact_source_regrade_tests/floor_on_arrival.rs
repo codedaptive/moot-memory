@@ -1,3 +1,4 @@
+// codechi:test rit
 //! An arrival's floor: kept, converged with the sender's, refused when bad, never lowered by an upsert.
 //!
 //! The filed-access floor (LOCUSKIT_SPEC § FACT_SOURCE_REGRADE, Floor and Upgrade)
@@ -23,7 +24,7 @@ fn a_fact_that_arrived_secret_under_a_held_normal_source_keeps_that_floor_and_a_
     sent.insert("adjectiveBitmap".into(), TypedValue::Bitmap(with(source & !63, Some(48), None, None)));
     // The peer claims no floor on any field; the arrival rule's fields stand.
     sent.insert("operationalBitmap".into(), TypedValue::Bitmap(recording_floor(0, LAXEST_ACCESS)));
-    let seam = InboundSyncStorage::new(f.storage.clone());
+    let seam = InboundSyncStorage::new(f.storage.clone(), crate::support::fixed_clock::fixed_clock());
     seam.row_store().insert_sync("kg_facts", sent).unwrap();
     let fact = row(&f.storage, "kg_facts", SECRET);
     assert_eq!((bits(&fact, "adjectiveBitmap") >> 6) & 63, 48, "filed secret");
@@ -47,7 +48,7 @@ fn a_fact_that_arrived_secret_under_a_held_normal_source_keeps_that_floor_and_a_
 fn an_arrivals_floor_is_the_stricter_of_the_senders_and_its_own_and_a_bad_sender_floor_is_refused() {
     let f = fixture();
     let source = bits(&row(&f.storage, "drawers", &f.source.id), "adjectiveBitmap");
-    let seam = InboundSyncStorage::new(f.storage.clone());
+    let seam = InboundSyncStorage::new(f.storage.clone(), crate::support::fixed_clock::fixed_clock());
     // Sent at the held source's access, with the sender's floor on sensitivity
     // (elevated) and trust (raw 5): the sensitivity is taken and the row filed
     // at it; the trust is not (the arrival rule files the held trust,
@@ -92,7 +93,7 @@ fn a_fact_sent_secret_and_public_is_refused_at_the_seam_and_the_public_sources_n
     let mut sent = record(&f.storage, "kg_facts", ACTIVE);
     sent.insert("id".into(), TypedValue::Text(SECRET.into()));
     sent.insert("adjectiveBitmap".into(), TypedValue::Bitmap(with(source & !63, Some(48), Some(32), None)));
-    let outcome = InboundSyncStorage::new(f.storage.clone()).row_store().insert_sync("kg_facts", sent);
+    let outcome = InboundSyncStorage::new(f.storage.clone(), crate::support::fixed_clock::fixed_clock()).row_store().insert_sync("kg_facts", sent);
     assert!(matches!(outcome, Err(StorageError::ConstraintViolation { .. })), "refused as I-22");
     assert!(f.storage.row_store().query("kg_facts",
         Some(&StoragePredicate::Eq(Column::new("kg_facts", "id"), TypedValue::Text(SECRET.into()))), &[], Some(1), None)
@@ -109,7 +110,7 @@ fn an_upsert_of_a_held_fact_row_never_lowers_it_below_its_floor_recorded_or_not(
     file(&f, SECRET, with(source & !63, Some(48), None, None), 0);
     let mut lowered = record(&f.storage, "kg_facts", SECRET);
     lowered.insert("adjectiveBitmap".into(), TypedValue::Bitmap(source & !63));
-    InboundSyncStorage::new(f.storage.clone()).row_store().upsert_sync("kg_facts", lowered, &["id".into()]).unwrap();
+    InboundSyncStorage::new(f.storage.clone(), crate::support::fixed_clock::fixed_clock()).row_store().upsert_sync("kg_facts", lowered, &["id".into()]).unwrap();
     let secret = row(&f.storage, "kg_facts", SECRET);
     assert_eq!((bits(&secret, "adjectiveBitmap") >> 6) & 63, 48, "still secret");
     assert_eq!(KGFact::access_floor_of(bits(&secret, "operationalBitmap")), Some(with(0, Some(48), Some(0), Some(0))),
@@ -117,7 +118,7 @@ fn an_upsert_of_a_held_fact_row_never_lowers_it_below_its_floor_recorded_or_not(
     // A floorless fact filed normal: a peer's tightened upsert, then its relaxed
     // one, leave it back at normal with the floor recorded.
     file(&f, ACCEPTED, source & !63, 0);
-    let seam = InboundSyncStorage::new(f.storage.clone());
+    let seam = InboundSyncStorage::new(f.storage.clone(), crate::support::fixed_clock::fixed_clock());
     for sensitivity in [16, 0] {
         let mut upsert = record(&f.storage, "kg_facts", ACCEPTED);
         upsert.insert("adjectiveBitmap".into(), TypedValue::Bitmap(with(source & !63, Some(sensitivity), None, None)));

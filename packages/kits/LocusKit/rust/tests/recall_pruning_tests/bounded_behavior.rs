@@ -1,3 +1,4 @@
+// codechi:test zit
 //! § 5: the pruning path stays bounded.
 
 use locus_kit::drawer_operational::DrawerFeatureFlags;

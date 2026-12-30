@@ -50,10 +50,15 @@ extension VectorStore {
         vectorIndex: UInt32,
         modelID: String
     ) async throws {
-        _ = try await storage.rowStore.delete(table: "vectors",
+        try await _deleteRowsWithCredit(
             where: Self._rowPredicate(itemID: itemID, vectorIndex: vectorIndex, modelID: modelID))
         residentRevision.bump()
-        try await _forgetResident(itemID: itemID, vectorIndex: vectorIndex, modelID: modelID)
+        do {
+            try await _forgetResident(itemID: itemID, vectorIndex: vectorIndex, modelID: modelID)
+        } catch {
+            _markPublicationOwed(for: [])
+            throw error
+        }
     }
 
     /// The `vectors` row at one logical position, every generation.

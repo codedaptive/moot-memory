@@ -268,6 +268,9 @@ impl DrawerStore for std::sync::Arc<dyn DrawerStore> {
     fn count_tunnel_rows(&self) -> Result<usize, LocusKitError> {
         self.as_ref().count_tunnel_rows()
     }
+    fn count_tunnel_states(&self) -> Result<crate::status_counts::TunnelStateCounts, LocusKitError> {
+        self.as_ref().count_tunnel_states()
+    }
     fn count_kg_fact_rows(&self) -> Result<usize, LocusKitError> {
         self.as_ref().count_kg_fact_rows()
     }

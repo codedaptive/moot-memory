@@ -46,7 +46,7 @@ extension VectorStore {
     /// receipt. In particular, caller staging never needs this turn while a
     /// recovery waits on PK's transaction gate.
     func _recoverResidentState(allowSidecar: Bool = false) async throws {
-        if !allowSidecar { _observeCommittedChanges() }
+        try await _observeCommittedChangesWithAddresses()
         while true {
             let revision = residentRevision.value
             let queued = committedChanges.count

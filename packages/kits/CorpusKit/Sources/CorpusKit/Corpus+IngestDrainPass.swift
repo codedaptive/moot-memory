@@ -11,16 +11,23 @@ public extension Corpus {
 
     /// One pass of the foreground drain loop for the corpus's ingest queue.
     ///
-    /// Lease bookkeeping first, then the whole available encode batch
-    /// (`drainIngestQueueOnce`), then the deferred resident-index publish once
-    /// a burst has drained to empty. Returns the updated bookkeeping and how
-    /// long the worker sleeps before the next pass: nothing while a burst is
-    /// still draining, the standby interval while another process holds the
-    /// lease, the poll cadence otherwise. The short idle cadence is the
+    /// The pass asks the claim gate at its start and again right before its
+    /// claim; a no at either point takes the refused pass
+    /// (`DrainClaimGate.refusedPass`): nothing claimed or published, the lease
+    /// released. Between the two asks comes the lease bookkeeping; after them,
+    /// the whole available encode batch (`drainIngestQueueOnce`), then the
+    /// deferred resident-index publish once a burst has drained to empty.
+    /// Returns the updated bookkeeping and how long the worker sleeps before
+    /// the next pass: nothing while a burst is still draining, the standby
+    /// interval while another process holds the lease, the gate retry pause
+    /// after a refusal, the poll cadence otherwise. The short idle cadence is the
     /// near-realtime latency floor; long enough that an idle corpus does not
     /// spin a core. The worker task holds `self` only for the pass (see
     /// `mountIngestQueue`); cancelled in `dropIngestQueue`.
     internal func ingestDrainPass(_ input: DrainLoopState) async -> (state: DrainLoopState, pause: Duration) {
+        if await DrainClaimGate.refuses(claimGate) {
+            return DrainClaimGate.refusedPass(input, lease: drainLease)
+        }
         var state = input
         if let lease = drainLease {
             let now = Date()
@@ -63,6 +70,9 @@ public extension Corpus {
                 lease.heartbeat(now: now)
                 state.heldLeaseAt = now
             }
+        }
+        if await DrainClaimGate.refusesClaim(claimGate, at: .corpusEncode) {
+            return DrainClaimGate.refusedPass(state, lease: drainLease)
         }
         do {
             let drained = try await drainIngestQueueOnce()

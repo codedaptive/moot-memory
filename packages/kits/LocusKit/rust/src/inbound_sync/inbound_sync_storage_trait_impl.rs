@@ -4,7 +4,7 @@ impl Storage for InboundSyncStorage {
     fn configuration(&self) -> &EstateConfiguration { self.base.configuration() }
     fn row_store(&self) -> Arc<dyn RowStore> {
         Arc::new(InboundRows { base: self.base.row_store(), audit: self.base.audit_log(),
-            scope: InboundScope::Direct(self.base.clone()) })
+            scope: InboundScope::Direct(self.base.clone()), now: self.now.clone() })
     }
     fn blob_store(&self) -> Arc<dyn BlobStore> { self.base.blob_store() }
     fn audit_log(&self) -> Arc<dyn AuditLog> { self.base.audit_log() }
@@ -30,6 +30,8 @@ impl Storage for InboundSyncStorage {
     /// Catalog question): it is not an inbound row, so R-7, S-3 and
     /// device-local bits do not apply.
     fn has_no_tables(&self) -> StorageResult<bool> { self.base.has_no_tables() }
+    fn schema_ladder_base(&self) -> Option<persistence_kit::SchemaLadderBase<'_>> { self.base.schema_ladder_base() }
+    fn database_has_user_tables(&self) -> StorageResult<bool> { self.base.database_has_user_tables() }
     /// Forwarded to the base: the trait default answers `FeatureGated`, which
     /// would hide the base's own schema ledger (absent, or the kit's version)
     /// from a caller holding the seam.
@@ -39,6 +41,7 @@ impl Storage for InboundSyncStorage {
     /// Forwarded to the base: the trait default refuses a read-only open with
     /// `FeatureGated`, which would hide the base's own support for it.
     fn open_existing(&self, schema: &SchemaDeclaration) -> StorageResult<()> { self.base.open_existing(schema) }
+    fn open_existing_for_upgrade(&self, schema: &SchemaDeclaration) -> StorageResult<()> { self.base.open_existing_for_upgrade(schema) }
     /// Forwarded to the base: a shard merge copies this device's own shard
     /// file into the estate (PersistenceKit `Storage::merge_shard`), not rows a
     /// peer sent, so the inbound rules do not apply to it. Without the forward
@@ -103,17 +106,6 @@ impl Storage for InboundSyncStorage {
     ) -> Result<persistence_kit::maintenance::MaintenanceReport, persistence_kit::maintenance::MaintenanceError> {
         self.base.perform_maintenance(progress, should_cancel)
     }
-    /// The block's row store applies the rule over the transaction's own rows,
-    /// so a sync write made inside a block passes the same seam.
-    ///
-    /// Whether the base holds `erasure_ledger` is asked here, before the
-    /// transaction opens (module doc): `StorageTransaction` has no
-    /// `table_exists`, and the storage's own probe, made inside the block,
-    /// would take a second PostgreSQL pool connection (a pool of one waits for
-    /// itself) and read outside the transaction's snapshot. The answer, or the
-    /// probe's error, is carried into the block's row store, which reads it only
-    /// for a drawers sync write or delete: a probe error refuses that write with
-    /// nothing written and leaves every other call in the block untouched.
     fn transaction(
         &self,
         isolation: IsolationLevel,
@@ -121,7 +113,7 @@ impl Storage for InboundSyncStorage {
     ) -> StorageResult<()> {
         let ledger = self.base.table_exists(ERASURE_LEDGER);
         self.base.transaction(isolation, &mut |transaction| {
-            block(&InboundTransaction { base: transaction, ledger: ledger.clone() })
+            block(&InboundTransaction { base: transaction, ledger: ledger.clone(), now: self.now.clone() })
         })
     }
 }

@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::*;
 
 /// § 11 K1 (b): a chunk of the never-erased T held under one spelling of its key (typed, or

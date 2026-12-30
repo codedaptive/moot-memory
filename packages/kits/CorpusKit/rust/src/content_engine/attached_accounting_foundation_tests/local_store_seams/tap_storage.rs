@@ -62,6 +62,9 @@ impl Storage for TapStorage {
     fn current_schema_version(&self) -> StorageResult<i32> {
         self.inner.current_schema_version()
     }
+    fn current_schema_version_for(&self, kit_id: &str) -> StorageResult<i32> {
+        self.inner.current_schema_version_for(kit_id)
+    }
 
     /// Forwards to the inner storage.
     fn schema_ledger_version_for(

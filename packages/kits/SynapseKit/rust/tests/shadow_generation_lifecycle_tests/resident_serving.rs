@@ -1,3 +1,4 @@
+// codechi:test zit
 //! The resident and binary indexes serve only the serving generation.
 
 use super::*;
@@ -40,7 +41,7 @@ fn cf7de0c_resident_rebuild_excludes_shadow_generation_vectors() {
         !ids.contains(&"shadow-item-0"),
         "B4 FAILED: shadow-gen vector 'shadow-item-0' surfaced in binary search after \
          reopen-triggered rebuild. Generation filter missing in \
-         fetch_all_binary_records / binary_row_count. ids={ids:?}"
+         fetch_all_binary_records / sidecar_count_matches. ids={ids:?}"
     );
 
     // At least one serving item is reachable (index is non-empty).

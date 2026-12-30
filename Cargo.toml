@@ -3,11 +3,14 @@
 resolver = "2"
 members = [
     "packages/kits/CorpusKit/rust",
-    "packages/kits/CorpusKit/rust-providers",
+    "packages/kits/CorpusKit/rust/providers",
+    "packages/kits/CorpusKit/rust/schema-migrations",
     "packages/kits/FactExtractionKit/rust",
-    "packages/kits/FactExtractionKit/rust-providers",
+    "packages/kits/FactExtractionKit/rust/providers",
     "packages/kits/LocusKit/rust",
+    "packages/kits/LocusKit/rust/schema-migrations",
     "packages/kits/SynapseKit/rust",
+    "packages/kits/SynapseKit/rust/schema-migrations",
 ]
 
 [workspace.package]
@@ -17,3 +20,4 @@ repository = "https://github.com/codedaptive/moot-memory"
 
 [workspace.dependencies]
 serde_json = { version = "1", features = ["float_roundtrip"] }
+rusqlite = { version = "0.44", default-features = false, features = ["cache", "sqlcipher", "limits", "modern_sqlite"] }

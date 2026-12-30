@@ -16,9 +16,6 @@ impl VectorStore {
     /// caller that wraps a fresh storage object per call gets a fresh store
     /// per call.
     ///
-    /// The caller is responsible for calling
-    /// `Storage::open(schema_declaration())` before using the store.
-    ///
     /// The registry holds the store weakly: it stays alive only as long as a
     /// caller holds the returned `Arc`.
     ///
@@ -52,25 +49,9 @@ impl VectorStore {
         Ok(store)
     }
 
-    /// Open the storage's schema and return THE store for `storage`: the
-    /// production counterpart of the test-only `open`. Opens `schema_declaration()` on the
-    /// storage, then resolves the store exactly as `shared_for(storage, None)`
-    /// does, so every caller with the same storage object gets the same `Arc`,
-    /// whichever of the two it called.
-    ///
-    /// Opening the schema runs on every call, including when the store
-    /// already exists; it is the same call `open` makes, and `Storage::open`
-    /// runs migrations only up to the declared version, so a repeat open of
-    /// a schema already at that version migrates nothing.
-    ///
-    /// Errors: `StoreUnavailable` when the schema open fails (nothing is
-    /// registered); `StoreConfigurationMismatch` when the storage already has
-    /// a live store opened with a sidecar, since this lookup asks for none.
     pub fn open_shared(storage: Arc<dyn Storage>) -> Result<Arc<VectorStore>, SynapseKitError> {
         let schema = Self::schema_declaration();
-        storage
-            .open(&schema)
-            .map_err(|e| SynapseKitError::StoreUnavailable(e.to_string()))?;
+        storage.open(&schema).map_err(SynapseKitError::SchemaStoreFailed)?;
         Self::shared_for(storage, None)
     }
 

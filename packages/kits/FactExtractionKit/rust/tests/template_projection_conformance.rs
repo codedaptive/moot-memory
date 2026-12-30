@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Contract 2.0.0 conformance (C1 v2 shapes, C1b, C15 v2): the shared
 //! `Tests/Conformance/template_projection_v2.json` vector pins how a filled v4
 //! template becomes the stored searchable triple (the template's `projection`

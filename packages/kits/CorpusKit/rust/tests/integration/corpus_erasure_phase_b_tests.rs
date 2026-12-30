@@ -17,6 +17,9 @@ use uuid::Uuid;
 
 use crate::serial::shared_lock;
 
+#[path = "corpus_erasure_vector_read_tests.rs"]
+mod corpus_erasure_vector_read_tests;
+
 type Row = BTreeMap<String, TypedValue>;
 
 const SOURCE_S: &str = "source-S";

@@ -1,3 +1,4 @@
+// codechi:test zut
 use super::*;
 
 // ── §2: cosine_similarity — inline dot-product unit tests ────────────────────

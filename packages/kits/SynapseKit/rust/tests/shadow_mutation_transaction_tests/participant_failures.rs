@@ -1,3 +1,4 @@
+// codechi:test rit
 //! No participant deletes a serving generation, and a failed commit discards every
 //! participant's writes and memory effects.
 

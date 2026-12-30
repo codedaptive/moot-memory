@@ -1,3 +1,4 @@
+// codechi:test zit
 // CrossEncoderProfile: the packaged profile's values, artifact name, column-style round trip and manifest version.
 use corpus_kit::encoder::{CrossEncoderProfile, EncoderModelSpec};
 
@@ -25,21 +26,17 @@ fn profile_serialises_column_style_and_round_trips() {
     assert_eq!(back, CrossEncoderProfile::minilm_l6());
 }
 
-/// The code profile carries the full 40-char HF revision; both manifests must
-/// record the same string so a version bump is caught in one place.
 #[test]
 fn cross_encoder_model_version_matches_manifests() {
-    // CARGO_MANIFEST_DIR is the `rust/` crate directory; navigate up to the repo
-    // root and across to `tools/encoder-models/`.
     let crate_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let repo_root = crate_dir
-        .parent().unwrap() // CorpusKit/
-        .parent().unwrap() // kits/
-        .parent().unwrap() // packages/
-        .parent().unwrap(); // repo root
+        .parent().unwrap()
+        .parent().unwrap()
+        .parent().unwrap()
+        .parent().unwrap();
     let manifest_dir = repo_root.join("tools/encoder-models");
     let profile = CrossEncoderProfile::minilm_l6();
-    for name in &["cross-encoder-models-linux.json", "cross-encoder-models-apple.json"] {
+    for name in &["cross-encoder-models-onnx.json", "cross-encoder-models-apple.json"] {
         let path = manifest_dir.join(name);
         let text = std::fs::read_to_string(&path)
             .unwrap_or_else(|e| panic!("failed to read {}: {}", path.display(), e));

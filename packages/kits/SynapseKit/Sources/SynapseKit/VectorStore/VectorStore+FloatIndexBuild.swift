@@ -14,7 +14,7 @@ extension VectorStore {
     /// into memory — checking after the fetch would allocate the very spike this
     /// admission gate exists to prevent. The gate therefore:
     ///   1. Counts rows via RowStore.count (no payload transferred).
-    ///   2. Derives stride from one sampled row (single-row fetch, minimal transfer).
+    ///   2. Derives stride from the `dim` column of one sampled row.
     ///   3. Projects the total heap cost.
     ///   4. Reserves the projection on the ledger under (`residentLedgerOwner`,
     ///      `modelID`). A refusal increments `floatIndexAdmissionRefusalCount`,
@@ -29,8 +29,7 @@ extension VectorStore {
     ///
     /// - Returns: the built and cached `FloatBruteForceIndex`, or `nil` when:
     ///   (a) no float rows exist for the model (caller's scan returns empty),
-    ///   (b) the sampled row does not decode as a float32 payload, so the
-    ///       stride cannot be determined,
+    ///   (b) the sampled row carries no readable `dim`, so no projection can be made,
     ///   (c) the ledger refused the projected charge, or
     ///   (d) the rows vanished between the count and the full fetch (a race
     ///       with a delete),
@@ -42,6 +41,7 @@ extension VectorStore {
     ///       one; nothing is installed and the charge is released, or
     ///   (g) the cached serving selection moved from the generation fetched.
     func _buildFloatIndexIfAdmitted(modelID: String) async throws -> FloatBruteForceIndex? {
+        try await _observeCommittedChangesWithAddresses()
         let epoch = registryFlipEpoch
         // Stamped before the first read, as a rebuild or load does (B-13h).
         let stamp = _hnswMembershipStamp(for: modelID)
@@ -62,7 +62,8 @@ extension VectorStore {
             return nil
         }
 
-        // Step 2: derive stride from one sampled row.
+        // Step 2: project four bytes per float32 from the sampled row's `dim`.
+        // A malformed payload is skipped at fetch, not a reason to reject the model.
         let sampleRows = try await storage.rowStore.query(
             table: "vectors",
             where: .and([
@@ -76,12 +77,12 @@ extension VectorStore {
             offset: nil
         )
         guard let sampleRow = sampleRows.first,
-              let samplePayload = Self.decodePayload(from: sampleRow),
-              samplePayload.kind == .float32 else {
+              case let .int(dim)? = sampleRow["dim"],
+              dim >= 0, dim <= Int64(UInt32.max) else {
             // Cannot determine stride; fall back to the scan path conservatively.
             return nil
         }
-        let stride = samplePayload.bytes.count
+        let stride = Int(dim) * 4
 
         // Step 3: project byte cost.
         let projection = _projectFloatIndexBytes(recordCount: rowCount, stride: stride)

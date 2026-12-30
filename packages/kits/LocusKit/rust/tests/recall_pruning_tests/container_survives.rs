@@ -1,3 +1,4 @@
+// codechi:test zit
 //! § 2: `BitmapEvaluator::container_survives`.
 
 use locus_kit::bitmap_evaluator::BitmapEvaluator;

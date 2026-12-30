@@ -20,12 +20,14 @@ impl VectorStore {
     /// built exact index retires every live slot at the position, under any
     /// model version, then adds the row; the live float count grows only when
     /// nothing was replaced, so HNSW activates when the live set itself reaches
-    /// the threshold. A resident graph receives the row whether or not the exact
-    /// index is built (`insert` supersedes the item's prior node) and its
-    /// partition is marked dirty so `flush()` persists it; incremental inserts
-    /// keep arrival order (SPEC B-13b). With neither lane resident the next
-    /// float query builds or loads from the table. Any other row, or none,
-    /// drops the model's float lane (change of kind).
+    /// the threshold. A resident graph follows the row whether or not the exact
+    /// index is built: one that already holds a live node for the item with the
+    /// same float bits keeps it, with no insert and no dirty mark; otherwise
+    /// `insert` supersedes the item's prior node and the partition is marked
+    /// dirty so `flush()` persists it. Incremental inserts keep arrival order
+    /// (SPEC B-13b). With neither lane resident the next float query builds or
+    /// loads from the table. Any other row, or none, drops the model's float
+    /// lane (change of kind).
     pub(super) fn apply_serving_float_rows_locked(
         state: &mut HotState,
         rows: &[ServingFloatRow],
@@ -60,8 +62,10 @@ impl VectorStore {
             }
             if let Some(graph) = state.hnsw_indices.get_mut(model_id) {
                 if let Ok(floats) = payload.as_f32_vec() {
-                    graph.insert(position.item_id.clone(), position.model_id.clone(), floats);
-                    state.hnsw_graph_dirty.insert(position.model_id.clone());
+                    if !graph.holds_live_vector(&position.item_id, &floats) {
+                        graph.insert(position.item_id.clone(), position.model_id.clone(), floats);
+                        state.hnsw_graph_dirty.insert(position.model_id.clone());
+                    }
                 }
             }
         }
@@ -94,7 +98,7 @@ impl VectorStore {
             let rows = row_store.query("vectors", Some(&predicate), &[], None, None)
                 .map_err(|e| SynapseKitError::StoreUnavailable(e.to_string()))?;
             for row in rows {
-                let (position, generation) = Self::commit_address(&row.values)?;
+                let Ok((position, generation)) = Self::commit_address(&row.values) else { continue };
                 if generations.get(&position.model_id) != Some(&generation) { continue; }
                 let (Ok(payload), Some(TypedValue::Text(version))) = (decode_payload(&row), row.get("model_version"))
                 else { continue };

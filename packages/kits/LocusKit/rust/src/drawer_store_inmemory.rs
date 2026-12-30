@@ -10,7 +10,7 @@
 //!   `Arc<dyn Storage>`.  Its constructor is `pub(crate)` — no external
 //!   crate may construct a bare storage-unknown core.  Kit-internal code
 //!   (e.g. tests that share a single `InMemoryStorage` across two opens)
-//!   may call `DrawerStoreCore::new` directly.
+//!   may call `DrawerStoreCore::open_over` directly.
 //!
 //! - [`InMemoryDrawerStore`] — thin public newtype wrapping
 //!   `DrawerStoreCore` over an `InMemoryStorage` backend.  This is what
@@ -117,7 +117,7 @@ mod tables;
 mod core_helpers;
 mod drawer_store_core;
 mod source_transaction;
-mod drawer_store_core_new;
+mod drawer_store_core_open_over;
 mod classify_estate_uuid;
 mod estate_uuid_state;
 mod add_drawer_with_cascade;
@@ -141,6 +141,7 @@ mod drawer_from_row;
 mod stored_fingerprint;
 mod temporal_bit_set;
 mod physical_drawers;
+mod preferred_drawers;
 mod tunnel_values;
 mod tunnel_from_row;
 mod active_tunnel_predicate;
@@ -150,8 +151,17 @@ mod association_rows;
 mod proposal_rows;
 mod recall_trace_rows;
 mod subject_debt_predicate;
+mod subject_debt_order;
+mod subject_debt_page;
+mod skipped_subject_debt_ids;
+mod decode_rows_collecting_corrupt;
+mod stored_row_is_undecodable;
+mod undecodable_verdict;
+mod flag_subject_not_subject;
+mod subject_debt_batch;
 mod conflict_proposal_helpers;
 mod value_accessors;
+mod opt_stored_date_ms;
 mod learned_reference_rows;
 mod source_catalog_rows;
 mod bulk_exportable;
@@ -183,6 +193,7 @@ use recall_trace_rows::*;
 use subject_debt_predicate::*;
 use conflict_proposal_helpers::*;
 use value_accessors::*;
+use opt_stored_date_ms::opt_stored_date_ms;
 use learned_reference_rows::*;
 use source_catalog_rows::*;
 use bulk_exportable::*;
@@ -198,6 +209,7 @@ pub(crate) use debt_predicates::{span_index_debt_predicate, fact_vector_debt_pre
 pub(crate) use insert_cleared_representation::insert_cleared_representation;
 pub(crate) use drawer_from_row::drawer_from_row;
 pub(crate) use physical_drawers::decode_rows_skip_corrupt;
+pub(crate) use preferred_drawers::preferred_drawers;
 pub(crate) use assign_stored_fact_identities::{refresh_reason, assign_stored_fact_identities};
 pub(crate) use corpus_content_ids_page::room_read_id_cmp;
 pub(crate) use query_by_id_chunks::{validate_non_empty, require_uuid};
@@ -465,21 +477,7 @@ impl DrawerStore for DrawerStoreCore {
     }
 
     fn get_drawer(&self, id: &str) -> Result<Option<Drawer>, LocusKitError> {
-        let rows = self
-            .storage
-            .row_store()
-            .query(
-                T_DRAWERS,
-                Some(&text_id_eq(Column::new(T_DRAWERS, "id"), id)),
-                &[],
-                None,
-                None,
-            )
-            .map_err(LocusKitError::Storage)?;
-        match preferred_row(&rows, "id", id).map(drawer_from_row).transpose()? {
-            Some(d) => Ok(Some(d)),
-            None => Ok(None),
-        }
+        preferred_drawers(self.storage.row_store().as_ref(), &[id])?.remove(id).transpose()
     }
 
     /// One `WHERE id IN (...)` query per chunk of shared spellings, decoded as
@@ -1357,12 +1355,6 @@ impl DrawerStore for DrawerStoreCore {
                     LocusKitError::InvalidContent(format!("expunge rejected by gate: {}", v))),
             };
 
-            // Materialized projection: write the merged adjective snapshot, zero the
-            // content blob, stamp tombstonedAt. The content-derived columns
-            // (ssc_facts, subject trio) are NULLed and the bits in
-            // DrawerFeatureFlags::CLEARED_ON_CONTENT_WRITE (bits 19, 27, 28, 29) are
-            // cleared in the same statement (destruction contract, SPEC §2; cookbook
-            // §2.4.1).
             let cleared_op = prior_operational & !DrawerFeatureFlags::CLEARED_ON_CONTENT_WRITE;
             let mut update_vals = BTreeMap::new();
             update_vals.insert("adjectiveBitmap".to_string(), TypedValue::Bitmap(event.after_bitmaps.0));
@@ -1471,8 +1463,6 @@ impl DrawerStore for DrawerStoreCore {
                     continue;
                 }
 
-                // Tombstone: clear the CLEARED_ON_CONTENT_WRITE bits (19, 27, 28, 29)
-                // and the content-derived columns (cookbook §2.4.1).
                 let sib_cleared_op = sib_operational & !DrawerFeatureFlags::CLEARED_ON_CONTENT_WRITE;
                 let mut vals = BTreeMap::new();
                 vals.insert("content".to_string(), TypedValue::Text(String::new()));
@@ -2958,13 +2948,6 @@ impl DrawerStore for DrawerStoreCore {
             .map_err(LocusKitError::Storage)
     }
 
-    /// Producer-contract regeneration count for live, non-empty-content drawers:
-    /// subject absent, NULL pipeline provenance, or a pipeline version different
-    /// from the requested producer. A NULL version differs from every producer.
-    /// Uses NULL predicates because the subject trio has no presence bit.
-    /// The explicit NULL-version predicate is needed because inequality with
-    /// NULL is unknown, not true, under storage's three-valued logic.
-    /// Projected to `id` only.
     fn count_missing_subject(&self, pipeline_version: &str) -> Result<usize, LocusKitError> {
         let row_store = self.storage.row_store();
         let predicate = StoragePredicate::And(vec![
@@ -2973,6 +2956,10 @@ impl DrawerStore for DrawerStoreCore {
                 Column::new(T_DRAWERS, "content"),
                 TypedValue::Text(String::new()),
             ),
+            StoragePredicate::BitmaskNone {
+                column: Column::new(T_DRAWERS, "operationalBitmap"),
+                mask: DrawerFeatureFlags::SUBJECT_NOT_SUBJECT,
+            },
             StoragePredicate::Or(vec![
                 StoragePredicate::IsNull(Column::new(T_DRAWERS, "subject")),
                 StoragePredicate::IsNull(Column::new(T_DRAWERS, "subject_pipeline_version")),
@@ -2988,30 +2975,22 @@ impl DrawerStore for DrawerStoreCore {
         Ok(rows.len())
     }
 
-    /// Presence debt, NULL-only: the subject-backfill drain lane's `pending`.
     fn count_subject_debt(&self) -> Result<usize, LocusKitError> {
         self.count_subject_debt_including(&[])
     }
 
-    /// Tier-aware debt count. A single `COUNT(*)` query (`RowStore::count`)
-    /// rather than materializing and decoding every matching row just to measure
-    /// `rows.len()`; see `count_span_index_debt`'s note. The same five-second
-    /// poll cadence applies here.
     fn count_subject_debt_including(&self, pipelines: &[String]) -> Result<usize, LocusKitError> {
         self.count_subject_debt_for_producer(pipelines, None)
     }
 
-    /// Debt count for one producer: the tier-aware count minus the rows
-    /// that producer has refused.
     fn count_subject_debt_for_producer(
         &self,
         pipelines: &[String],
         refused_by: Option<&str>,
     ) -> Result<usize, LocusKitError> {
-        let predicate = subject_debt_predicate(pipelines, refused_by);
         self.storage
             .row_store()
-            .count(T_DRAWERS, Some(&predicate))
+            .count(T_DRAWERS, Some(&subject_debt_predicate(pipelines, refused_by)))
             .map_err(LocusKitError::Storage)
     }
 
@@ -3115,14 +3094,10 @@ impl DrawerStore for DrawerStoreCore {
         Ok(updated)
     }
 
-    /// The subject-backfill sweep enumerator. Deterministic
-    /// (eventTime ASC, id ASC) order; full rows so the producer can read
-    /// `content`; corrupt rows skip-and-log like every corpus scan.
     fn subject_debt_batch(&self, limit: usize) -> Result<Vec<Drawer>, LocusKitError> {
         self.subject_debt_batch_including(limit, &[])
     }
 
-    /// Tier-aware sweep enumerator.
     fn subject_debt_batch_including(
         &self,
         limit: usize,
@@ -3131,30 +3106,13 @@ impl DrawerStore for DrawerStoreCore {
         self.subject_debt_batch_for_producer(limit, pipelines, None)
     }
 
-    /// Sweep enumerator for one producer: the tier-aware batch minus the
-    /// rows that producer has refused.
     fn subject_debt_batch_for_producer(
         &self,
         limit: usize,
         pipelines: &[String],
         refused_by: Option<&str>,
     ) -> Result<Vec<Drawer>, LocusKitError> {
-        let predicate = subject_debt_predicate(pipelines, refused_by);
-        let (rows, _skipped) = self
-            .storage
-            .row_store()
-            .query_skip_corrupt(
-                T_DRAWERS,
-                Some(&predicate),
-                &[
-                    OrderClause::new(Column::new(T_DRAWERS, "eventTime"), OrderDirection::Ascending),
-                    OrderClause::new(Column::new(T_DRAWERS, "id"), OrderDirection::Ascending),
-                ],
-                Some(limit),
-                None,
-            )
-            .map_err(LocusKitError::Storage)?;
-        decode_rows_skip_corrupt(&rows, "subject_debt_batch")
+        self.subject_debt_batch_core(limit, pipelines, refused_by)
     }
 
     /// Reanchor a drawer: update its placement columns and append one sealed
@@ -5148,14 +5106,9 @@ impl DrawerStore for DrawerStoreCore {
         &self,
         ratings: &[crate::recall_rating::RecallRating],
     ) -> Result<(), LocusKitError> {
-        // One upsert per rating keyed on `drawer_id` (the ledger's primary
-        // key): the row store's dialect-neutral upsert renders INSERT OR
-        // REPLACE on SQLite and INSERT ... ON CONFLICT DO UPDATE on Postgres.
-        // An empty slice is a no-op.
         if ratings.is_empty() {
             return Ok(());
         }
-        ensure_recall_ratings_table(self.storage.as_ref())?;
         let conflict_columns = vec!["drawer_id".to_string()];
         for rating in ratings {
             self.storage
@@ -5170,20 +5123,9 @@ impl DrawerStore for DrawerStoreCore {
         &self,
         ids: &[&str],
     ) -> Result<Vec<crate::recall_rating::RecallRating>, LocusKitError> {
-        // One point read per id, in the caller's order; ids without a row
-        // are absent from the result.
         if ids.is_empty() {
             return Ok(Vec::new());
         }
-        // A read never writes. When the schema ledger carries no row for the
-        // rating declaration's kit id the table has never been created
-        // (neither the 1.8 → 1.9 capsule nor an upsert has run), so no drawer
-        // holds a rating and the read returns empty without creating the
-        // table. The scorer reads ratings on every matrix-aware recall, and a
-        // frozen estate must stay byte-identical on disk across a pure read.
-        // When the ledger does carry it, the store's open attached the
-        // declaration to this storage (`attach_side_declarations`), so the
-        // read below is of a declared table.
         let schema = crate::recall_rating::recall_ratings_schema();
         if self
             .storage
@@ -5304,20 +5246,21 @@ impl DrawerStore for DrawerStoreCore {
         }
         let kept: std::collections::HashSet<String> =
             crate::fact_derivation_binding::FactDerivationBindingStore::filter_accepted_fact_derivations_with_acceptance_source(
-                self.storage.as_ref(), self, source.as_deref(), candidates.clone())?
+                self.storage.as_ref(), source.as_deref(), candidates.clone())?
                 .into_iter().map(|fact| fact.id).collect();
         let dropped = candidates.iter().filter(|fact| !kept.contains(&fact.id)).count();
         Ok(crate::status_counts::KGFactStatusCounts { active: active - dropped })
     }
 
     fn count_tunnel_rows(&self) -> Result<usize, LocusKitError> {
-        // One COUNT(*) on the tunnels table, tombstoned tunnels included.
-        // Used by the composite topology-change signature so the governor detects
-        // standalone tunnel writes that produce no audit event.
         self.storage
             .row_store()
             .count(T_TUNNELS, None)
             .map_err(LocusKitError::Storage)
+    }
+
+    fn count_tunnel_states(&self) -> Result<crate::status_counts::TunnelStateCounts, LocusKitError> {
+        crate::status_counts::count_tunnel_states(&*self.storage.row_store(), T_TUNNELS)
     }
 
     fn count_kg_fact_rows(&self) -> Result<usize, LocusKitError> {

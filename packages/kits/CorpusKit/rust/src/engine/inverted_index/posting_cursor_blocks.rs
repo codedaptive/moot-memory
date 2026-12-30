@@ -30,6 +30,7 @@ impl PostingCursor<'_> {
     pub(super) fn block_max_contribution(&self, ordinal: ItemOrdinal) -> i64 {
         let Some(block_idx) = self.covering_block(ordinal) else { return 0 };
         let bm = self.block_max.get(block_idx).copied().unwrap_or(0);
-        i64::from(bm) * i64::from(self.query_weight)
+        let bound = self.scorer.map_or(bm, |s| s.bound(bm, s.block_min_dl[block_idx]));
+        i64::from(bound) * i64::from(self.query_weight)
     }
 }

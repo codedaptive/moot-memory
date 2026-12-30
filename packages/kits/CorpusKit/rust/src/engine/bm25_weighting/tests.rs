@@ -1,3 +1,4 @@
+// codechi:test zit
 // tests.rs: unit tests of BM25 quantization and weighting.
 
 use super::*;
@@ -13,6 +14,24 @@ fn quantize_round_half_even() {
     assert_eq!(quantize_impact(0.035), 4,   "3.5 → nearest even 4");
     // Negative
     assert_eq!(quantize_impact(-0.005), 0,  "-0.5 → nearest even 0");
+}
+
+#[test]
+fn quantize_non_finite_impact() {
+    for (value, expected) in [
+        (f64::NAN, 0),
+        (f64::INFINITY, i32::MAX),
+        (f64::NEG_INFINITY, i32::MIN),
+    ] {
+        assert_eq!(quantize_impact(value), expected, "{value}");
+    }
+}
+
+#[test]
+fn impact_with_nan_inputs() {
+    for (k1, b, avgdl) in [(f64::NAN, 0.75, 1.0), (1.5, f64::NAN, 1.0), (1.5, 0.75, f64::NAN)] {
+        assert_eq!(BM25Weighting::impact(1, 1, 1.0, avgdl, BM25Parameters::new(k1, b)), 0, "{k1} {b} {avgdl}");
+    }
 }
 
 #[test]

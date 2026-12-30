@@ -1,3 +1,4 @@
+// codechi:test zit
 //! `mutate_provenance` and `mutate_operational`: each writes its audit row.
 use super::*;
 

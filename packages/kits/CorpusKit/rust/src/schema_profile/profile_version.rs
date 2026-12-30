@@ -2,6 +2,6 @@
 
 use persistence_kit::SchemaDeclaration;
 
-pub(super) fn profile_version(components: &[&SchemaDeclaration]) -> i32 {
+pub(super) fn profile_version(components: &[SchemaDeclaration]) -> i32 {
     components.iter().map(|c| c.version).sum()
 }

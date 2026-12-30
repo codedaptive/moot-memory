@@ -10,6 +10,7 @@ mod fact_router_conformance;
 mod grounding;
 mod p09_fact_qualification_tests;
 mod p11_canonical_fact_tests;
+mod template_adapter_table_conformance;
 mod template_bits_conformance;
 mod template_integer_fields_conformance;
 mod template_library_error_text_conformance;

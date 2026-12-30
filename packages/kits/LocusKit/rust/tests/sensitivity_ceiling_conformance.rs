@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The inbound sensitivity ceiling's shared case list (LOCUSKIT_SPEC
 //! § FACT_SOURCE_REGRADE, Receiver, The ceiling, both ports),
 //! `../Tests/Conformance/sensitivity_ceiling_v1.json`, run against
@@ -11,6 +12,7 @@
 //! Over 150 lines: one behaviour's tests (the inbound ceiling over the shared case list) and the probe they share, kept whole under 300.
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use crate::scratch::ScratchDir;
@@ -97,7 +99,7 @@ fn every_case_is_admitted_or_refused_as_the_shared_list_says_on_all_six_tables_a
     for (index, case) in cases.iter().enumerate() {
         let name = case["name"].as_str().unwrap();
         let expect = case["expect"].as_str().unwrap();
-        let ceiling = SensitivityFilteredStorage::new(p.base.clone(), tier(&case["ceiling"]));
+        let ceiling = SensitivityFilteredStorage::new(p.base.clone(), tier(&case["ceiling"]), crate::support::fixed_clock::fixed_clock());
         for table in &tables {
             for path in ["insert_sync", "upsert_sync", "transaction"] {
                 let label = format!("{name} / {table} / {path}");
@@ -150,7 +152,7 @@ fn an_inbound_tombstone_is_blocked_when_any_row_it_matches_is_above_the_ceiling_
     for (index, item) in tombstones.iter().enumerate() {
         let name = item["name"].as_str().unwrap();
         let expect = item["expect"].as_str().unwrap();
-        let ceiling = SensitivityFilteredStorage::new(p.base.clone(), tier(&item["ceiling"]));
+        let ceiling = SensitivityFilteredStorage::new(p.base.clone(), tier(&item["ceiling"]), crate::support::fixed_clock::fixed_clock());
         let stored = item["stored"].as_i64().unwrap();
         for table in &tables {
             let insert = |id: String, bits: i64| p.base.row_store().insert(table, BTreeMap::from([
@@ -200,7 +202,7 @@ fn a_tombstone_whose_ceiling_pre_read_fails_is_refused_with_that_error_and_delet
         let cell = FaultCell::for_table("notes");
         cell.arm(refusal.clone());
         let ceiling = SensitivityFilteredStorage::new(Arc::new(FaultingStorage::new(inner.clone(), cell.clone())),
-            AdjectiveSensitivity::Elevated);
+            AdjectiveSensitivity::Elevated, crate::support::fixed_clock::fixed_clock());
         let predicate = StoragePredicate::Eq(Column::new("notes", "id"), TypedValue::Text("n".into()));
         let outcome = if in_transaction {
             let mut deleted = Ok(0);
@@ -217,35 +219,41 @@ fn a_tombstone_whose_ceiling_pre_read_fails_is_refused_with_that_error_and_delet
     }
 }
 
-/// `over` builds the ceiling over a seam the caller holds, and the result
-/// behaves as `new` does: the seam's rules run on an admitted drawer (bit 27,
-/// span indexed, arrives clear), and the ceiling's refusals run first.
 #[test]
 fn the_ceiling_over_a_held_seam_behaves_as_one_built_with_new() {
-    // The seam reads kg_facts for a drawer's facts.
     let tables = vec!["drawers".to_string(), "kg_facts".to_string(), "proposals".to_string()];
-    let a = probe(&tables);
-    let b = probe(&tables);
-    let built = SensitivityFilteredStorage::new(a.base.clone(), AdjectiveSensitivity::Elevated);
-    let over = SensitivityFilteredStorage::over(
-        Arc::new(locus_kit::inbound_sync::InboundSyncStorage::new(b.base.clone())), AdjectiveSensitivity::Elevated);
-    assert_eq!(built.sync_ceiling(), AdjectiveSensitivity::Elevated);
-    assert_eq!(over.sync_ceiling(), AdjectiveSensitivity::Elevated);
     let span_indexed = locus_kit::drawer_operational::DrawerFeatureFlags::SPAN_INDEXED;
-    for (ceiling, probe) in [(&built, &a), (&over, &b)] {
-        ceiling.row_store().insert_sync("drawers", BTreeMap::from([
-            ("id".to_string(), TypedValue::Text("d1".into())),
-            ("adjectiveBitmap".to_string(), TypedValue::Bitmap(16 << 6)),
-            ("operationalBitmap".to_string(), TypedValue::Bitmap(span_indexed)),
-        ])).unwrap();
-        let stored = probe.base.row_store().query("drawers", None, &[], None, None).unwrap();
-        assert_eq!(stored.len(), 1);
-        assert_eq!(stored[0].get("operationalBitmap"), Some(&TypedValue::Bitmap(0)), "the seam cleared bit 27");
-        let refused = ceiling.row_store().insert_sync("proposals", BTreeMap::from([
-            ("id".to_string(), TypedValue::Text("p1".into())),
-            ("adjectiveBitmap".to_string(), TypedValue::Bitmap(7 << 18)),
-        ]));
-        assert!(matches!(refused, Err(StorageError::ConstraintViolation { .. })), "{refused:?}");
-        assert_eq!(count(&probe.base, "proposals"), 0);
+    for sensitivity in [AdjectiveSensitivity::Elevated, AdjectiveSensitivity::Restricted] {
+        let a = probe(&tables);
+        let b = probe(&tables);
+        let built = SensitivityFilteredStorage::new(a.base.clone(), sensitivity, crate::support::fixed_clock::fixed_clock());
+        let reads = Arc::new(AtomicUsize::new(0));
+        let fixed = crate::support::fixed_clock::fixed_clock();
+        let counted = reads.clone();
+        let counting_clock: Arc<dyn Fn() -> i64 + Send + Sync> = Arc::new(move || {
+            counted.fetch_add(1, Ordering::SeqCst);
+            fixed()
+        });
+        let over = SensitivityFilteredStorage::over(
+            Arc::new(locus_kit::inbound_sync::InboundSyncStorage::new(b.base.clone(), counting_clock)), sensitivity);
+        assert_eq!(reads.load(Ordering::SeqCst), 0, "{sensitivity:?}: over reads no clock");
+        assert_eq!(built.sync_ceiling(), sensitivity);
+        assert_eq!(over.sync_ceiling(), sensitivity);
+        for (ceiling, probe) in [(&built, &a), (&over, &b)] {
+            ceiling.row_store().insert_sync("drawers", BTreeMap::from([
+                ("id".to_string(), TypedValue::Text("d1".into())),
+                ("adjectiveBitmap".to_string(), TypedValue::Bitmap(16 << 6)),
+                ("operationalBitmap".to_string(), TypedValue::Bitmap(span_indexed)),
+            ])).unwrap();
+            let stored = probe.base.row_store().query("drawers", None, &[], None, None).unwrap();
+            assert_eq!(stored.len(), 1, "{sensitivity:?}");
+            assert_eq!(stored[0].get("operationalBitmap"), Some(&TypedValue::Bitmap(0)), "{sensitivity:?}: the seam cleared bit 27");
+            let refused = ceiling.row_store().insert_sync("proposals", BTreeMap::from([
+                ("id".to_string(), TypedValue::Text("p1".into())),
+                ("adjectiveBitmap".to_string(), TypedValue::Bitmap(7 << 18)),
+            ]));
+            assert!(matches!(refused, Err(StorageError::ConstraintViolation { .. })), "{sensitivity:?}: {refused:?}");
+            assert_eq!(count(&probe.base, "proposals"), 0, "{sensitivity:?}");
+        }
     }
 }

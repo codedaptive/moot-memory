@@ -28,11 +28,7 @@ struct DrainClockOnEncodedTests {
     @Test func onEncodedCarriesTheInjectedDrainClockInstant() async throws {
         let storage = InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-#if CORPUSKIT_STANDALONE_PASSAGES
-        try await storage.migrate(to: CorpusSchemaProfile.standaloneDeclaration(passageIndexing: false))
-#else
-        try await storage.migrate(to: CorpusSchemaProfile.standaloneDeclaration())
-#endif
+        try await migrateStandaloneProfile(storage)
         let documents = CorpusDocumentStore(storage: storage)
         let record = try await documents.put(DrainTime.textA, id: "a", now: DrainTime.first)
         let engine = try await CorpusContentEngine(

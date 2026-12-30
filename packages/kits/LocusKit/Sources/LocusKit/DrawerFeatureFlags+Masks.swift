@@ -16,13 +16,8 @@ public extension DrawerFeatureFlags {
     /// frame never sets them.
     static let captureMask: Int64 = 0xFFF000 | isVaultClass.rawValue
 
-    /// The bits every content write clears in the same UPDATE that changes
-    /// `content`: bit 19 (retained, always cleared), bit 27 (the span rows
-    /// describe the previous content), and bits 28 and 29 (the extraction
-    /// outcome described the previous content, so the drawer owes a fresh
-    /// extraction attempt). Applied as `operationalBitmap & ~clearedOnContentWrite`.
     static let clearedOnContentWrite: Int64 =
         hasCurrentRepresentation.rawValue | spanIndexed.rawValue
-        | factsExtracted.rawValue | factsRejected.rawValue
+        | factsExtracted.rawValue | factsRejected.rawValue | subjectNotSubject.rawValue
 
 }

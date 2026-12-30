@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Misaligned and oversized blobs are rejected.
 
 // ── misaligned blob rejects whole graph ───────────────────────────────

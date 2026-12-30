@@ -8,6 +8,8 @@
 //! build per batch) and the write-behind single-add path (deferred sidecar flush,
 //! persisted by `flush()`).
 
+#[path = "../shared/bulk_ingest_fixtures.rs"]
+mod bulk_ingest_fixtures;
 mod revision_fixtures;
 mod position_fixtures;
 mod sidecar_write_bounds;
@@ -19,11 +21,11 @@ mod back_pressure;
 mod deferred_window_revisions;
 mod filed_at_precision;
 mod memory_only_revisions;
-mod cross_call_ghost_fixture;
 mod same_batch_revisions;
 mod same_batch_same_version;
 mod same_batch_distinct_and_rejection;
 
+use bulk_ingest_fixtures::*;
 use revision_fixtures::*;
 use position_fixtures::*;
 
@@ -31,9 +33,7 @@ use engram_lib::Engram;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
-use persistence_kit::{
-    BackendConfiguration, EstateConfiguration, SqliteStorage, Storage,
-};
+use persistence_kit::Storage;
 use persistence_kit::inmemory::InMemoryStorage;
 use uuid::Uuid;
 use synapsekit::engine::mih::MIHBandCount;
@@ -42,8 +42,6 @@ use synapsekit::{
     engine::metric::FloatMetric, ResidentArrayStore, SynapseKitError, VectorPayloadInput,
     VectorStore,
 };
-
-const FILED_AT: i64 = 1_700_000_000;
 
 /// Deterministic binary engram for index i. Spreads bits across all four
 /// blocks so distances are non-trivial and the corpus is well separated.
@@ -61,33 +59,6 @@ fn binary_input(i: usize) -> VectorPayloadInput {
         model_version: "1.0.0".to_string(),
         filed_at_ms: FILED_AT,
     }
-}
-
-fn sqlite_storage(path: &str) -> Arc<dyn Storage> {
-    let cfg = EstateConfiguration::new(
-        Uuid::new_v4(),
-        BackendConfiguration::Sqlite {
-            path: path.to_string(),
-            busy_timeout_secs: 5.0,
-        },
-    );
-    Arc::new(SqliteStorage::new(cfg).expect("open SQLite"))
-}
-
-fn open_schema(storage: &Arc<dyn Storage>) {
-    storage
-        .open(&VectorStore::schema_declaration())
-        .expect("open schema");
-}
-
-/// A scratch directory for one test. Bind it for the whole test: dropping it,
-/// on return or on panic, removes every database, `-wal` / `-shm` file and
-/// sidecar the test wrote inside it.
-fn scratch_dir() -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix("synapsekit-test-")
-        .tempdir()
-        .expect("create scratch dir")
 }
 
 fn tmp_db(dir: &Path) -> PathBuf {

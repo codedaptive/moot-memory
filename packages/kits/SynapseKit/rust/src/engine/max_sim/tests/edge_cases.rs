@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Edge cases: empty inputs, k = 0 and truncation.
 
 use super::*;

@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The Estate's batch collision fallback reads through a custom store and returns its error.
 //!
 //! One behaviour's tests with the counting store only they use, so this file runs past 150 lines.

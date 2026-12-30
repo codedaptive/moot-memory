@@ -60,7 +60,7 @@ struct ExpungeLedgersStoredSpellingTests {
         }
         let allSpellings = StoragePredicate.in(Column(table: "drawers", name: "id"), spellings)
         #expect(try await base.rowStore.count(table: "drawers", where: allSpellings) == 0)
-        let seam = InboundSyncStorage(wrapping: base)
+        let seam = InboundSyncStorage(wrapping: base, now: { filedAt })
         for id in [upper, lower] {
             var sent = preErase
             sent["id"] = .text(id)

@@ -19,7 +19,7 @@ extension SensitivityTierCleanupTests {
             targetWing: "w", targetRoom: "r2", label: "references", addedBy: "test-agent",
             filedAt: Date(timeIntervalSince1970: 1_790_000_000)))
         let held = try await record(f.storage, "tunnels", "tier-tunnel")
-        let seam = InboundSyncStorage(wrapping: f.storage)
+        let seam = InboundSyncStorage(wrapping: f.storage, now: TestInstant.clock)
         for (adjective, field) in [(Int64(8) << 6, "sensitivity"), (17 << 6, "sensitivity"), (50 << 6, "sensitivity"),
                                    (9 << 18, "trust"), (48 << 6 | 32 << 12, "I-22")] {
             for id in ["tier-tunnel", "new-tier-tunnel"] {
@@ -71,7 +71,7 @@ extension SensitivityTierCleanupTests {
         let f = try await fixture()
         let factID = "00000000-0000-4000-8000-0000000fd001"
         try await f.estate.store.addKGFact(fact(factID, f.source, adjective: 0))
-        let seam = InboundSyncStorage(wrapping: f.storage)
+        let seam = InboundSyncStorage(wrapping: f.storage, now: TestInstant.clock)
         for (table, id) in [("drawers", f.source.id), ("kg_facts", factID)] {
             let held = try await record(f.storage, table, id)
             var sent = held

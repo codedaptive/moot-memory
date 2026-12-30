@@ -1,57 +1,15 @@
-// One function of 224 lines; it stays whole under the small-files conversion's no-logic-change rule.
-// backfill_coverage.rs: the coverage backfill, which writes only the provider
-// representations missing under each slot's current basis digest, vector rows
-// before coverage rows.
-//
-// Tests: rust/tests/content_engine_tests/
-// released_estate_backfill_takes_no_lane_one_claim_or_row.
-
 use super::*;
 
 mod backfill_provider_coverage;
 
 impl CorpusContentEngine {
-    /// The backfill body. `claimed` is the claim set the caller registered
-    /// (reconcile passes its desired set); `None` registers the desired claims
-    /// here and uses the returned set. Either way the set gates the float rows.
-    pub(super) fn backfill_coverage(
+    fn backfill_coverage(
         &self,
         now_millis: i64,
         batch_size: usize,
-        claimed: Option<&BTreeSet<VectorRepresentationKey>>,
+        targets: Vec<(usize, String, String)>,
     ) -> CorpusKitResult<usize> {
-        let targets: Vec<(usize, String, String)> = self
-            .slots
-            .iter()
-            .enumerate()
-            .filter_map(|(index, slot)| {
-                let digest = slot.basis_digest.lock().unwrap().clone();
-                if digest.is_empty() {
-                    return None;
-                }
-                Some((index, slot.model_id.clone(), digest))
-            })
-            .collect();
-        if targets.is_empty() {
-            return Ok(0);
-        }
-        if !matches!(
-            self.configuration.index_unit(),
-            CorpusIndexUnitPolicy::WholeContent
-        ) {
-            return Err(CorpusKitError::InvalidConfiguration(
-                "backfill_provider_coverage supports the wholeContent index unit                  (the mandatory attached policy); passage engines reindex instead"
-                    .into(),
-            ));
-        }
-        let registered;
-        let claimed = match claimed {
-            Some(set) => set,
-            None => {
-                registered = self.register_desired_claims(now_millis)?;
-                &registered
-            }
-        };
+        let claimed = self.register_desired_claims(now_millis)?;
 
         let indexed: std::collections::HashSet<String> =
             self.indexed_content_ids()?.into_iter().collect();

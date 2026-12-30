@@ -1,3 +1,4 @@
+// codechi:test rit
 // configuration_tests.rs: configuration store seams.
 
 use crate::error::CorpusKitResult;

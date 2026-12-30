@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Vector 2: a lineage sibling's sensitivity is read up against the ceiling.
 
 use std::collections::BTreeMap;

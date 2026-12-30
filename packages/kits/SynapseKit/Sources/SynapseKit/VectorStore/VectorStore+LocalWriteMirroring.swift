@@ -70,7 +70,8 @@ extension VectorStore {
     }
 
     /// Credits cover ordinary writes whose existing amortised mirror already
-    /// installed the change. Transaction staging never receives a credit.
+    /// installed the change, and item and exact-key deletes whose resident removal
+    /// follows their commit. Caller-transaction staging never receives a credit.
     func _discardLocallyMirroredChanges() {
         guard localWritesInFlight == 0, !publicationTurnHeld else { return }
         var remaining: [TableChange] = []
@@ -88,7 +89,9 @@ extension VectorStore {
     }
 
     func _consumeMirroredChange(_ change: TableChange) -> Bool {
-        guard change.event != .delete, let key = change.rowKey, let values = change.values else { return false }
+        guard let key = change.rowKey else { return false }
+        if change.event == .delete { return _consumeDeleteCredit(key) }
+        guard let values = change.values else { return false }
         let signature = MirroredVectorChange(key: key, values: values)
         guard let count = locallyMirroredChanges[signature], count > 0 else { return false }
         locallyMirroredChanges[signature] = count == 1 ? nil : count - 1
@@ -97,10 +100,11 @@ extension VectorStore {
 
     func _finishLocalWrite(mirrored: Bool) {
         localWritesInFlight -= 1
+        if !mirrored { _markPublicationOwed() }
+        _drainParkedReceipts()
         if mirrored {
             _discardLocallyMirroredChanges()
         } else {
-            _markPublicationOwed()
             locallyMirroredChanges = [:]
         }
         _scheduleCommitWorker()

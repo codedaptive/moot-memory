@@ -1,3 +1,4 @@
+// codechi:test zit
 // Past 150 lines: six cases of one rule, one vector store per storage instance, each opening corpora or engines over one storage, or two, a different way.
 use super::*;
 

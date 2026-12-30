@@ -1,3 +1,4 @@
+// codechi:test zit
 use super::support::*;
 
 // --- recall internal-read failure surfacing ---

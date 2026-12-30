@@ -1,13 +1,5 @@
 import Foundation
 
-/// Errors thrown by LocusKit.
-///
-/// Every failure mode the kit surfaces is enumerated here so
-/// callers can recover specifically — for example, treating a
-/// missing drawer as a routine query miss while still
-/// propagating SQLite failures. Equatable conformance comes
-/// free from the associated-value shapes and is exercised by
-/// the test suite.
 public enum LocusKitError: Error, Sendable, Equatable {
 
     /// SQLite could not open or create the database at the
@@ -40,6 +32,7 @@ public enum LocusKitError: Error, Sendable, Equatable {
     /// Schema version on disk is newer than this build expects. Nothing in
     /// LocusKit throws this case.
     case schemaTooNew(found: Int, expected: Int)
+    case migrationRequired(stored: Int, required: Int)
 
     /// Drawer, tunnel, or diary content failed validation.
     /// The associated message names the rule that was violated

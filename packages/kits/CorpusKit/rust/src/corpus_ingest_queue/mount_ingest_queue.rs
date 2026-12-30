@@ -1,8 +1,8 @@
 // mount_ingest_queue.rs: `Corpus::mount_ingest_queue`, mounting the ingest queue and starting its
 // encode and import drain workers.
-// One function of 159 lines; stays whole under the small-files conversion's no-logic-change rule.
 
 use super::*;
+use crate::carried_claim_window::CarriedClaimWindow;
 
 impl Corpus {
     /// Mount the corpus's dedicated ingest queue and start its foreground poll
@@ -122,18 +122,22 @@ impl Corpus {
         // ends. Only `drop_ingest_queue` guarantees the worker's exit: it
         // awaits it before returning.
         let worker_corpus = Arc::downgrade(self);
+        let worker_gate = self.claim_gate.clone();
         #[cfg(test)]
         let standby_trace = Arc::new(StandbyTrace::default());
         #[cfg(test)]
         let worker_standby_trace = Arc::clone(&standby_trace);
+        // The claim window hook in force here, which only tests install, governs
+        // both workers for their lives.
+        let claim_window = CarriedClaimWindow::capture();
         let handle = std::thread::Builder::new()
             .name("corpus-ingest-drain".to_string())
             .spawn(move || {
-                run_ingest_drain_loop(
-                    worker_corpus, worker_queue, worker_stop, drain_lease,
+                claim_window.run(|| run_ingest_drain_loop(
+                    worker_corpus, worker_queue, worker_stop, drain_lease, worker_gate,
                     #[cfg(test)]
                     worker_standby_trace,
-                );
+                ));
             })
             .map_err(|e| CorpusKitError::StoreUnavailable(format!("ingest drain spawn: {e}")))?;
 
@@ -149,19 +153,26 @@ impl Corpus {
         let worker_import_queue = Arc::downgrade(&import_queue);
         let import_stop = Arc::clone(&stop);
         let import_corpus = Arc::downgrade(self);
+        let import_gate = self.claim_gate.clone();
         #[cfg(test)]
         let import_standby_trace = Arc::clone(&standby_trace);
+        let import_claim_window = CarriedClaimWindow::capture();
         let import_handle = std::thread::Builder::new()
             .name("corpus-import-drain".to_string())
             .spawn(move || {
-                run_import_drain_loop(
-                    import_corpus, worker_import_queue, import_stop, import_lease,
+                import_claim_window.run(|| run_import_drain_loop(
+                    import_corpus, worker_import_queue, import_stop, import_lease, import_gate,
                     #[cfg(test)]
                     import_standby_trace,
-                );
+                ));
             })
             .map_err(|e| CorpusKitError::StoreUnavailable(format!("import drain spawn: {e}")))?;
 
+        *self.rebuild_duty.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(
+            crate::bm25_rebuild_duty::BM25RebuildDuty::start(
+                queue.clone(), self.claim_gate.clone(), self.inverted_index.clone(),
+            ),
+        );
         *guard = Some(IngestQueueState {
             queue,
             _import_queue: import_queue,

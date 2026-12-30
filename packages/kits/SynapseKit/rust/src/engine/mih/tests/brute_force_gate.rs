@@ -1,3 +1,4 @@
+// codechi:test zit
 //! MIH == BruteForce on the canonical vectors.
 
 use super::*;

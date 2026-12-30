@@ -1,3 +1,4 @@
+// codechi:test zit
 //! `consolidate_transactionally` stamps each `_consolidated_from` tunnel with the max sensitivity.
 
 use locus_kit::adjectives::AdjectiveSensitivity;

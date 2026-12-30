@@ -36,11 +36,6 @@ final class CoreAINuExtractEngine: @unchecked Sendable, TinyKeyValueSteps {
     let headDimension: Int
     let cacheScalarType: NDArray.ScalarType
     let maximumNewTokens: Int
-    /// The one prefill shape, from the package's export receipt. Every
-    /// prompt is padded to exactly this many tokens: Core AI keeps a compiled
-    /// program for each input shape it sees and never releases it, so one
-    /// shape per function keeps the footprint flat. `extend_b` and `decode_b`
-    /// are fixed-shape graphs ([1, E] and [1, 1]), so each adds one program.
     let prefillTokens: Int
     /// The cache state every function reads and writes: one-element placeholders
     /// until the first prefill. `prefill` starts from fresh zeroed arrays, so a
@@ -50,10 +45,6 @@ final class CoreAINuExtractEngine: @unchecked Sendable, TinyKeyValueSteps {
     let decoder: TinyGreedyDecoder
 
     /// - Parameters:
-    ///   - prefillTokens: the export receipt's fixed prefill shape
-    ///     (`NuExtractExportReceipt.prefillTokens`), read by the caller from
-    ///     the bytes the package was charged for; the engine never reads the
-    ///     receipt file itself.
     ///   - reusesPrefix: keep the cache between calls and continue from a
     ///     shared token prefix. `false` prefills every prompt.
     ///   - extendsThroughExtendB: feed a reused prompt's rest through the
@@ -68,7 +59,7 @@ final class CoreAINuExtractEngine: @unchecked Sendable, TinyKeyValueSteps {
         assetURL: URL,
         tokenizerURL: URL,
         maximumNewTokens: Int,
-        prefillTokens: Int,
+        prefillTokens givenPrefillTokens: Int?,
         reusesPrefix: Bool = true,
         extendsThroughExtendB: Bool = true,
         preferredUnit: FactComputeUnit = .gpu,
@@ -76,23 +67,21 @@ final class CoreAINuExtractEngine: @unchecked Sendable, TinyKeyValueSteps {
     ) async throws {
         let loadedTokenizer = try NuExtractQwenTokenizer(tokenizerJSON: tokenizerURL)
         tokenizer = loadedTokenizer
-        stopIDs = Set(["<|endoftext|>", "<|end|>", "<|im_end|>"].compactMap {
-            loadedTokenizer.specialID($0)
-        })
+        stopIDs = tinyStopIDs(loadedTokenizer)
         self.maximumNewTokens = maximumNewTokens
 
-        // On the compute ladder like every fact-chain load: the GPU by default,
-        // so the engine is never asked for unless `extractor_unit` names it.
-        let model = try await CoreAIModelLoad.load(assetURL, name: "tiny", preferring: preferredUnit.modelComputeUnit,
-                                                   recordingIn: placements) { rung in
+        let (prefill, decode, extend) = try await CoreAIModelLoad.load(
+            assetURL, name: "tiny", preferring: preferredUnit.modelComputeUnit, recordingIn: placements
+        ) { rung -> (InferenceFunction, InferenceFunction, InferenceFunction?) in
             var options = rung
             options.expectFrequentReshapes = true
-            return try await AIModel(contentsOf: assetURL, options: options)
-        }
-        guard let prefill = try model.loadFunction(named: "prefill_b"),
-              let decode = try model.loadFunction(named: "decode_b") else {
-            throw FactExtractionError.unavailable(
-                "NuExtract CoreAI asset lacks prefill_b/decode_b")
+            let model = try await AIModel(contentsOf: assetURL, options: options)
+            guard let prefill = try model.loadFunction(named: "prefill_b"),
+                  let decode = try model.loadFunction(named: "decode_b") else {
+                throw FactExtractionError.unavailable(
+                    "NuExtract CoreAI asset lacks prefill_b/decode_b")
+            }
+            return (prefill, decode, extendsThroughExtendB ? try model.loadFunction(named: "extend_b") : nil)
         }
         guard case .ndArray(let decodeCache)? = decode.descriptor.stateDescriptor(of: "cache_k"),
               decodeCache.shape.count == 5,
@@ -108,16 +97,17 @@ final class CoreAINuExtractEngine: @unchecked Sendable, TinyKeyValueSteps {
             throw FactExtractionError.invalidRequest(
                 "NuExtract generation budget does not fit the model cache")
         }
-        // The prefill input is [1, prefillTokens] and fills the cache from position 0.
+        let staticPrefillShape: [Int]?
+        if case .ndArray(let ids)? = prefill.descriptor.inputDescriptor(of: "input_ids"), !ids.hasDynamicShape {
+            staticPrefillShape = ids.shape
+        } else {
+            staticPrefillShape = nil
+        }
+        let prefillTokens = NuExtractPrefillShape.resolve(receipt: givenPrefillTokens, inputShape: staticPrefillShape)
         guard prefillTokens > 0, prefillTokens <= decodeCache.shape[3] else {
             throw FactExtractionError.invalidRequest(
                 "NuExtract export receipt prefill shape is outside the model cache")
         }
-        // extend_b(input_ids [1, E], attention_mask [1, cache], start [1], position [1]) -> logits, all
-        // inputs Int32, over the same cache states, returning the same logits as decode_b (one row, not one
-        // per chunk token). An asset that has the function with any other geometry is refused, not run
-        // without it: it is not the export this engine reads. An asset without it loads as nil.
-        let extend = extendsThroughExtendB ? try model.loadFunction(named: "extend_b") : nil
         if let extend {
             guard case .ndArray(let ids)? = extend.descriptor.inputDescriptor(of: "input_ids"),
                   !ids.hasDynamicShape, ids.shape.count == 2, ids.shape[0] == 1,

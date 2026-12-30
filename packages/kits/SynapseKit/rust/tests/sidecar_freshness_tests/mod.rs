@@ -8,7 +8,7 @@
 //! freshness check that counts all binary rows sees 2N against a sidecar
 //! live_count of N and reports the sidecar stale on every open of such an
 //! estate. This test pins the serving-generation predicate
-//! (`binary_row_count(&gen_pred)`) applied by the freshness count.
+//! (`sidecar_count_matches(&gen_pred, live)`) applied by the freshness count.
 //!
 //! The count alone cannot
 //! tell a sidecar built from the previous generation apart from the current

@@ -37,25 +37,10 @@ extension BundleStore {
     /// compared with folded source frontiers; an unreadable covered-source stamp
     /// is covered. Scrubbed rows also stay dark when scrubbed directly by the owner.
     package func allowedRankingIDs() async throws -> Set<UUID> {
-        try await rankingInventory().allowed
-    }
-
-    func coveredRankingIDs() async throws -> Set<UUID> {
-        try await rankingInventory().covered
-    }
-
-    private func rankingInventory() async throws -> (allowed: Set<UUID>, covered: Set<UUID>) {
         try await storage.transaction(isolation: .serializable) { txn in
-            let facts = try await txn.rowStore.query(
-                table: CorpusErasureStore.tableName, where: nil, orderBy: [], limit: nil, offset: nil)
-            var frontiers: [String: HLC] = [:]
-            for row in facts {
-                let fact = try CorpusErasureStore.storedFact(row)
-                frontiers[fact.sourceID] = max(frontiers[fact.sourceID] ?? fact.stamp, fact.stamp)
-            }
+            let frontiers = try await Self.erasureFrontiers(rows: txn.rowStore)
             let rows = try await txn.rowStore.query(table: "chunks", where: nil, orderBy: [], limit: nil, offset: nil)
             var allowed = Set<UUID>()
-            var covered = Set<UUID>()
             for row in rows {
                 guard let id = Self.decodeRowUUID(row["id"]), case let .text(source)? = row["source_id"] else {
                     throw StorageError.backendUnavailable(reason: "chunks: unreadable canonical identity")
@@ -63,17 +48,27 @@ extension BundleStore {
                 let erased = frontiers[source].map { frontier in
                     CorpusErasureStore.fullWidthStamp(row.values).map { $0 <= frontier } ?? true
                 } ?? false
-                if erased || (row["text"] == .text("") && Self.isNullValue(row["content_hash"])) {
-                    covered.insert(id)
-                } else {
-                    allowed.insert(id)
-                }
+                if erased || (row["text"] == .text("") && Self.isNullValue(row["content_hash"])) { continue }
+                allowed.insert(id)
             }
-            return (allowed, covered)
+            return allowed
         }
     }
 
-    /// Exact covered keys, computed from canonical stamps inside an erasure's transaction.
+    /// Ranking and cleanup use the greatest immutable erasure stamp per source.
+    static func erasureFrontiers(rows: any RowStore) async throws -> [String: HLC] {
+        let facts = try await rows.query(
+            table: CorpusErasureStore.tableName, where: nil, orderBy: [], limit: nil, offset: nil)
+        var frontiers: [String: HLC] = [:]
+        for row in facts {
+            let fact = try CorpusErasureStore.storedFact(row)
+            frontiers[fact.sourceID] = max(frontiers[fact.sourceID] ?? fact.stamp, fact.stamp)
+        }
+        return frontiers
+    }
+
+    /// Compute covered keys from canonical stamps on the supplied row store.
+    /// Called inside an erasure's transaction and by open-time cleanup of owed erasures.
     static func coveredChunkIDs(sourceID: String, coveredBy stamp: HLC, rows: any RowStore) async throws -> [UUID] {
         let held = try await rows.query(
             table: "chunks", where: .eq(Column(table: "chunks", name: "source_id"), .text(sourceID)),

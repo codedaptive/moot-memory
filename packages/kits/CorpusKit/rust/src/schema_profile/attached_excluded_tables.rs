@@ -1,8 +1,8 @@
-// attached_excluded_tables.rs: `attached_excluded_tables`, the tables an attached profile never declares.
+// attached_excluded_tables.rs: `attached_excluded_tables`, the tables no attached component declares.
 
 use std::collections::BTreeSet;
 
-/// Table names a profile must NEVER contain in attached mode.
+/// Table names that `attached_component_declarations` must NEVER declare.
 pub fn attached_excluded_tables() -> BTreeSet<&'static str> {
     [
         "chunks",

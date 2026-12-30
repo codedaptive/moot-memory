@@ -4,8 +4,6 @@ import FactExtractionKit
 import ModelRuntimeKit
 @testable import FactExtractionKitProviders
 
-/// The NuExtract export receipt (twin of the Rust `nu_extract_export_receipt` tests) and,
-/// on a real asset, the Core AI engine at the receipt's fixed prefill shape.
 struct NuExtractExportReceiptTests {
     @Test("A complete receipt reads its shape, peak and precision; unknown keys are ignored")
     func completeReceipt() throws {
@@ -81,14 +79,10 @@ struct NuExtractExportReceiptTests {
         try Data(#"{"schema_version":1,"prefill_tokens":512,"measured_peak_bytes":7}"#.utf8).write(to: target)
         let receipt = root.appendingPathComponent(NuExtractExportReceipt.fileName)
         try FileManager.default.createSymbolicLink(at: receipt, withDestinationURL: target)
-        #expect(throws: FactExtractionError.self) { try NuExtractExportReceipt(beside: asset) }
-        do { _ = try NuExtractExportReceipt(beside: asset) } catch FactExtractionError.invalidRequest {} catch {
-            Issue.record("a symlinked receipt must be invalidRequest, got \(error)")
-        }
+        #expect(throws: FactExtractionError.invalidRequest("NuExtract receipt tampered: export receipt is not a regular file within the size bound")) { try NuExtractExportReceipt(beside: asset) }
         try FileManager.default.removeItem(at: receipt)
         try Data(repeating: 0x20, count: ModelReceiptFile.maximumBytes + 1).write(to: receipt)
-        do { _ = try NuExtractExportReceipt(beside: asset); Issue.record("an oversized receipt must not read") }
-        catch FactExtractionError.invalidRequest {}
+        #expect(throws: FactExtractionError.invalidRequest("NuExtract receipt tampered: export receipt is not a regular file within the size bound")) { try NuExtractExportReceipt(beside: asset) }
     }
 
     @Test("The receipt is read beside the engine file, and its absence is unavailable")
@@ -106,43 +100,4 @@ struct NuExtractExportReceiptTests {
             .write(to: root.appendingPathComponent("export-receipt.json"))
         #expect(try NuExtractExportReceipt(beside: asset).prefillTokens == 512)
     }
-
-    #if os(macOS) && canImport(CoreAI)
-    /// The real Core AI Tiny engine at the receipt's shape: each prompt in
-    /// `MOOTX01_TINY_PROMPTS` (JSON lines, `{"prompt": ...}`) generates, and a
-    /// prompt past the shape is refused with needs-subdivision. Runs only when
-    /// `MOOTX01_TINY_COREAI_ASSET` names an `.aimodel` with `export-receipt.json`
-    /// beside it and `MOOTX01_TINY_TOKENIZER` its tokenizer.
-    @Test("The Core AI Tiny engine runs at the receipt's fixed shape and refuses a longer prompt",
-          .enabled(if: ProcessInfo.processInfo.environment["MOOTX01_TINY_COREAI_ASSET"] != nil
-                       && ProcessInfo.processInfo.environment["MOOTX01_TINY_TOKENIZER"] != nil))
-    func coreAIEngineAtTheFixedShape() async throws {
-        let environment = ProcessInfo.processInfo.environment
-        let asset = URL(fileURLWithPath: environment["MOOTX01_TINY_COREAI_ASSET"]!, isDirectory: true)
-        let receipt = try NuExtractExportReceipt(beside: asset)
-        let engine = try await CoreAINuExtractEngine(assetURL: asset,
-            tokenizerURL: URL(fileURLWithPath: environment["MOOTX01_TINY_TOKENIZER"]!), maximumNewTokens: 1024,
-            prefillTokens: receipt.prefillTokens)
-        if let prompts = environment["MOOTX01_TINY_PROMPTS"] {
-            for line in try String(contentsOfFile: prompts, encoding: .utf8).split(separator: "\n") {
-                let entry = try #require(try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any])
-                // One line per entry for the memory run's record. An entry may
-                // still be refused (for example, no complete JSON object); that
-                // is the model's answer, not a shape failure.
-                do { print("live-entry ok \(try await engine.generate(try #require(entry["prompt"] as? String)))") }
-                catch {
-                    print("live-entry error \(error)")
-                    #expect(error as? FactExtractionError != .needsSubdivision("prompt exceeds the fixed prefill shape"))
-                }
-            }
-        }
-        // Longer than the shape, and short enough to pass the context check before it.
-        let long = String(repeating: "Maya Lopez works as a nurse in Lisbon. ", count: receipt.prefillTokens / 6)
-        let codec = try NuExtractQwenTokenizer(tokenizerJSON: URL(fileURLWithPath: environment["MOOTX01_TINY_TOKENIZER"]!))
-        #expect(codec.encode(long).count > receipt.prefillTokens)
-        await #expect(throws: FactExtractionError.needsSubdivision("prompt exceeds the fixed prefill shape")) {
-            _ = try await engine.generate(long)
-        }
-    }
-    #endif
 }

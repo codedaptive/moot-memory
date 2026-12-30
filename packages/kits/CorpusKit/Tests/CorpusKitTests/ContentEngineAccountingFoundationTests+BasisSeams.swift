@@ -50,13 +50,20 @@ extension ContentEngineAccountingFoundationTests {
         #expect(restored.parts == 3)
     }
 
-    @Test func basis_load_returns_nil_for_an_absent_key_without_a_transaction() async throws {
+    @Test func basis_load_reads_inside_a_transaction() async throws {
         let storage = try await Self.migratedStorage(BasisStore.schemaDeclaration)
-        let basis = BasisStore(storage: storage)
+        let basis = BasisStore(storage: storage, chunkByteLimit: 16)
+        let blob = Data((0..<40).map { UInt8(truncatingIfNeeded: $0 % 251) })
+        try await basis.upsert(PersistedBasis(
+            modelID: "m", modelVersion: "1", basis: blob, trainedAt: Self.fixedNow, trainedChunkCount: 2))
+        storage.outerHandleRefuses = true
         storage.events.clear()
-        let loaded = try await basis.load(modelID: "m", modelVersion: "1", from: storage.rowStore)
-        #expect(loaded == nil)
-        #expect(!storage.events.all.contains("transaction"))
+
+        let loaded = try await basis.load(modelID: "m", modelVersion: "1")
+        let absent = try await basis.load(modelID: "missing", modelVersion: "1")
+        #expect(loaded?.basis == blob)
+        #expect(absent == nil)
+        #expect(storage.events.all.contains("transaction"))
     }
 
     @Test func basis_load_with_malformed_trained_at_returns_nil() async throws {

@@ -1,104 +1,64 @@
-// One function of 168 lines; it stays whole under the small-files conversion's no-logic-change rule.
-
 use super::*;
+use crate::provider_train_duty::CorpusProviderTrainDuty;
 
 impl CorpusContentEngine {
-    /// Provider reconciliation. Provider additions train and
-    /// coverage-backfill through the ordinary engine; removals release the
-    /// Corpus claim and delete only vectors with no retained claimant plus the
-    /// retired provider's basis/count/coverage residue. This is runtime index
-    /// maintenance, not a historical estate migration. Every call first runs the
-    /// release sweep for tombstones whose vector rows a shared family kept. A
-    /// lane-1 claim released on a populated estate is not re-created, and the
-    /// coverage backfill writes float rows only for the desired set (see
-    /// `CLAIMED_LANES`).
+    /// Release retired providers and queue any change. This never writes the provider
+    /// attestation: the provider-train duty writes it when its work commits, as reindex does.
     pub fn reconcile_configured_providers(&self, now_millis: i64) -> CorpusKitResult<()> {
-        // The sweep runs before the early return below, so every open pays for
-        // it: one bitmask read when no tombstone is owed.
+        // I-25 is independent of provider changes: a foreign consumer may
+        // release a tombstone's last claim without changing our generation.
         self.release_retained_shared_rows()?;
-        let existing: BTreeSet<_> = self
-            .claims
-            .claims(CLAIMS_CONSUMER)
+        let existing: BTreeSet<_> = self.claims.claims(CLAIMS_CONSUMER)
             .map_err(|error| CorpusKitError::StoreUnavailable(format!("{error:?}")))?
-            .into_iter()
-            .collect();
+            .into_iter().collect();
         let slot_providers = self.slot_providers();
         let desired = self.desired_claims(&slot_providers, &existing)?;
-        if existing == desired
-            && self.provider_configuration_store.generation_token()?
-                == Some(self.provider_generation_token())
-        {
+        let token = self.provider_generation_token();
+        if self.provider_configuration_store.generation_token()?.as_ref() == Some(&token) && existing == desired {
             return Ok(());
         }
-        for key in &desired {
-            self.claims
-                .register_claim(CLAIMS_CONSUMER, key, now_millis)
-                .map_err(|e| CorpusKitError::StoreUnavailable(format!("{e:?}")))?;
-        }
-        let stale: Vec<_> = existing
-            .into_iter()
-            .filter(|key| !desired.contains(key))
-            .collect();
-        let mut retired: BTreeSet<(String, String)> = BTreeSet::new();
+        let retired = self.release_retired_claims(existing.difference(&desired))?;
+        self.delete_retired_providers(slot_providers, retired)?;
+        CorpusProviderTrainDuty::mount(&self.storage)?.enqueue(&token, now_millis)
+    }
+
+    fn release_retired_claims<'a>(
+        &self, stale: impl Iterator<Item = &'a VectorRepresentationKey>,
+    ) -> CorpusKitResult<BTreeSet<(String, String)>> {
+        let mut retired = BTreeSet::new();
         for key in stale {
-            // Scoped stores and the legacy-to-wing elevator are GLK-owned.
             if key.model_id == "lsa-v1" || ["lsa-v1/", "ppmi-v1/", "nmf-v1/"].iter().any(|p| key.model_id.starts_with(p)) { continue; }
-            let others: Vec<_> = self
-                .claims
-                .claimants(&key)
+            let shared = self.claims.claimants(key)
                 .map_err(|error| CorpusKitError::StoreUnavailable(format!("{error:?}")))?
-                .into_iter()
-                .filter(|consumer| consumer != CLAIMS_CONSUMER)
-                .collect();
-            self.claims
-                .release_claim(CLAIMS_CONSUMER, &key)
+                .into_iter().any(|consumer| consumer != CLAIMS_CONSUMER);
+            self.claims.release_claim(CLAIMS_CONSUMER, key)
                 .map_err(|error| CorpusKitError::StoreUnavailable(format!("{error:?}")))?;
-            if others.is_empty() {
-                let predicate = StoragePredicate::all(vec![
-                    StoragePredicate::Eq(
-                        Column::new("vectors", "model_id"),
-                        TypedValue::Text(key.model_id.clone()),
-                    ),
-                    StoragePredicate::Eq(
-                        Column::new("vectors", "vector_index"),
-                        TypedValue::Int(key.vector_index as i64),
-                    ),
-                ]);
-                let rows = self
-                    .storage
-                    .row_store()
-                    .query("vectors", Some(&predicate), &[], None, None)
-                    .map_err(|error| CorpusKitError::StoreUnavailable(format!("{error:?}")))?;
-                let exact: Vec<_> = rows
-                    .iter()
-                    .filter_map(|row| match (row.get("model_version"), row.get("item_id")) {
-                        (Some(TypedValue::Text(version)), Some(TypedValue::Text(item_id)))
-                            if version == &key.model_version =>
-                        {
-                            Some(VectorExactKey::new(
-                                item_id.clone(),
-                                key.vector_index,
-                                key.model_id.clone(),
-                            ))
-                        }
-                        _ => None,
-                    })
+            if !shared {
+                let exact: Vec<_> = self
+                    .vector_store
+                    .vector_keys(
+                        &key.model_id,
+                        key.vector_index,
+                        &key.model_version,
+                        self.storage.row_store().as_ref(),
+                    )
+                    .map_err(|error| CorpusKitError::StoreUnavailable(format!("{error:?}")))?
+                    .into_iter()
                     .collect();
                 self.vector_store
                     .delete_vectors(&exact)
                     .map_err(|error| CorpusKitError::StoreUnavailable(format!("{error:?}")))?;
             }
-            retired.insert((key.model_id, key.model_version));
+            retired.insert((key.model_id.clone(), key.model_version.clone()));
         }
+        Ok(retired)
+    }
 
-        // A provider whose persisted basis or counts row names a (model_id,
-        // model_version) no slot carries any more is retired even when it held
-        // no representation claim: a non-default attached slot writes no
-        // vector row in the default build (the engram row is the default
-        // slot's, the whole-record float row is the sidecar's), so the claims
-        // diff alone cannot see it leave.
-        let desired_providers: BTreeSet<(String, String)> =
-            slot_providers.iter().cloned().collect();
+    fn delete_retired_providers(
+        &self, slot_providers: Vec<(String, String)>, mut retired: BTreeSet<(String, String)>,
+    ) -> CorpusKitResult<()> {
+        // Also find generations left without claims by an interrupted cleanup.
+        let desired_providers: BTreeSet<_> = slot_providers.iter().cloned().collect();
         for table in ["corpus_provider_basis", "corpus_provider_counts"] {
             let persisted = self
                 .storage
@@ -122,6 +82,7 @@ impl CorpusContentEngine {
             slot_providers.into_iter().map(|(model_id, _)| model_id).collect();
         for (model_id, model_version) in retired {
             for table in [
+                "corpus_provider_basis_meta",
                 "corpus_provider_basis",
                 "corpus_provider_counts",
                 "corpus_provider_count_references",
@@ -157,18 +118,6 @@ impl CorpusContentEngine {
             }
         }
 
-        self.train_trainable_slots(now_millis, false)?;
-        self.vector_store
-            .begin_deferred_index()
-            .map_err(|error| CorpusKitError::StoreUnavailable(format!("{error:?}")))?;
-        self.backfill_coverage(now_millis, 500, Some(&desired))?;
-        self.vector_store
-            .publish_resident_index()
-            .map_err(|error| CorpusKitError::StoreUnavailable(format!("{error:?}")))?;
-        // LAST durable write: a crash before this point retries from
-        // per-provider coverage; a matching open avoids an O(corpus) scan.
-        self.provider_configuration_store
-            .mark_current(&self.provider_generation_token(), now_millis)?;
         Ok(())
     }
 }

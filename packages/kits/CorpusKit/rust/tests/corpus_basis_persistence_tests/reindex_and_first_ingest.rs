@@ -1,3 +1,4 @@
+// codechi:test zit
 use super::*;
 
 // ── §2 reindex persists a basis ──

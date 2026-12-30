@@ -1,3 +1,4 @@
+// codechi:test rit
 //! State mutations: transition validation and S-1 promote enforcement.
 //! It stays over 150 lines: one behaviour's tests, under 300 (small-files rule 4).
 use super::*;

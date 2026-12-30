@@ -45,7 +45,7 @@ struct ReindexSourceReadsTests {
         let source = CountingSource(records)
         let storage = try await runBlockingTestWork { try makeScratchStorage() }
         let config = try CorpusContentConfiguration(mode: .standalone, indexUnit: .wholeContent)
-        try await storage.migrate(to: CorpusSchemaProfile.standaloneDeclaration())
+        try await migrateStandaloneProfile(storage)
         let engine = try await CorpusContentEngine(storage: storage, configuration: config,
                                                    source: source, models: [.default])
         try await engine.reindex(now: Date(timeIntervalSince1970: 1_700_000_000))

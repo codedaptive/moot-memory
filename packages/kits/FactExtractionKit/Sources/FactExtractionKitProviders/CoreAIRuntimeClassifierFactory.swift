@@ -48,15 +48,18 @@ actor CoreAIGliclassWindowScorer: GliclassWindowScorer {
     private let form: GliclassWindowInputs.EmbedForm
     init(modelURL: URL, shape: GliclassRuntimeShape, textFeatures: Bool, pad: Int32, unit: ModelComputeUnit) async throws {
         self.shape = shape; self.textFeatures = textFeatures; self.pad = pad
-        let loaded = try await CoreAIModelLoad.model(contentsOf: modelURL, preferring: unit,
-            name: "gliclass finder member \(modelURL.deletingLastPathComponent().lastPathComponent)")
-        guard let embed = try loaded.loadFunction(named: "embed_l\(shape.sequenceLength)"),
-              let encode = try loaded.loadFunction(named: "encode_l\(shape.sequenceLength)") else {
-            throw RuntimeFailure.unavailableBackend
+        let (loaded, embed, encode) = try await CoreAIModelLoad.model(contentsOf: modelURL, preferring: unit,
+            name: "gliclass finder member \(modelURL.deletingLastPathComponent().lastPathComponent)"
+        ) { model -> (AIModel, InferenceFunction, InferenceFunction) in
+            guard let embed = try model.loadFunction(named: "embed_l\(shape.sequenceLength)"),
+                  let encode = try model.loadFunction(named: "encode_l\(shape.sequenceLength)") else {
+                throw RuntimeFailure.unavailableBackend
+            }
+            return (model, embed, encode)
         }
-        form = try GliclassWindowInputs.EmbedForm(inputs: GraphInput.inputs(of: embed), length: shape.sequenceLength)
-        guard let hidden = GraphInput.outputs(of: embed)["embeddings"]?.shape.last else { throw RuntimeFailure.assetMismatch }
-        try GliclassEncodeInputs.check(GraphInput.inputs(of: encode), length: shape.sequenceLength, hidden: hidden,
+        form = try GliclassWindowInputs.EmbedForm(inputs: CoreAIFunctionDescriber.inputs(of: embed), length: shape.sequenceLength)
+        guard let hidden = CoreAIFunctionDescriber.outputs(of: embed)["embeddings"]?.shape.last else { throw RuntimeFailure.assetMismatch }
+        try GliclassEncodeInputs.check(CoreAIFunctionDescriber.inputs(of: encode), length: shape.sequenceLength, hidden: hidden,
                                        labelCapacity: shape.labelCapacity, textFeatures: textFeatures)
         functions = (embed, encode)
         model = loaded

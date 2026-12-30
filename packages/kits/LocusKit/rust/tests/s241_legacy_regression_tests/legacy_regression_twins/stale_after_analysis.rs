@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Digest freshness: a drawer change after analysis makes the filing stale, and a stale
 //! filing writes nothing.
 

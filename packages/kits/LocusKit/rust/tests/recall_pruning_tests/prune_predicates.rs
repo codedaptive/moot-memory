@@ -1,3 +1,4 @@
+// codechi:test zit
 //! § 1: `BitmapEvaluator::chain_has_prunable_filter`.
 
 use locus_kit::bitmap_evaluator::BitmapEvaluator;

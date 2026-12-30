@@ -1,3 +1,4 @@
+// codechi:test rit
 //! A retrain reads its sources a batch at a time: the whole-content
 //! re-embed resolves each batch of ids with one `records_for` call, never a
 //! `record` call per id (on the attached path every `record` is a drawer

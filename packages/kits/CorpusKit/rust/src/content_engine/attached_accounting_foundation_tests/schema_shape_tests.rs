@@ -1,3 +1,4 @@
+// codechi:test rit
 // schema_shape_tests.rs: the ingest-accounting schema declaration's shape.
 
 use crate::engine::ingest_accounting_schema::schema_declaration;

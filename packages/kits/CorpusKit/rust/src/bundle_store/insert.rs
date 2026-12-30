@@ -16,9 +16,8 @@ impl BundleStore {
     /// `StorageError::DuplicateKey`, which is caught here as the documented no-op. The first
     /// write of a given id wins; chunks are immutable and content-addressed.
     ///
-    /// The chunks table is not append-only, so the erasure scrub (`scrub_text`,
-    /// `scrub_covered`, and the same rule inside `Corpus::expunge` and the inbound seam) can
-    /// clear a chunk's text and content hash in place.
+    /// The chunks table is not append-only, so the bounded erasure scrub
+    /// (`scrub_covered`) can clear a chunk's text and content hash in place.
     ///
     /// Telemetry: emits `corpuskit.ingest.latency_ms` and
     /// `corpuskit.ingest.chunk_count` when monitoring is enabled.

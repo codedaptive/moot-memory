@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Liveness: the fact query's gates on the fact's own state, its source's state and the
 //! visible successors. One behaviour's tests, kept together under 300 lines: splitting
 //! them would separate the fact-query fixture from the tests that share it.

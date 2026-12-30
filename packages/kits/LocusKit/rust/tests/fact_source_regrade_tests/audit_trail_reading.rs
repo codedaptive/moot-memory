@@ -1,3 +1,4 @@
+// codechi:test rit
 //! How the repair reads a source's audit trail: planted events, grants and non-capture events.
 //!
 //! The floor against the source at filing time (LOCUSKIT_SPEC § FACT_SOURCE_REGRADE, Upgrade)

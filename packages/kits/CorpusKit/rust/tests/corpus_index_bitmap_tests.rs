@@ -1,3 +1,4 @@
+// codechi:test rit
 use corpus_kit::index_state_operational::{
     basis_generation, clearing_coverage_and_generation, coverage_mask, fresh_checkpoint_bitmap,
     has_dense_text, is_fully_covered, is_lexically_indexed, is_removed, setting_coverage_slot,

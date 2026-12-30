@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::*;
 
 /// A requested insert that loses a race to a winner planted after the missing-key lookup. The real

@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Vector 1: the expunge target's sensitivity is read up against every ceiling.
 
 use locus_kit::adjectives::AdjectiveSensitivity;

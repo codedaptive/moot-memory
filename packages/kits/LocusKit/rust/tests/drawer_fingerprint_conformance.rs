@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The stored drawer `content_fingerprint` bytes, pinned by the shared vector
 //! `../Tests/Conformance/drawer_fingerprint_v1.json`. Both ports hash the estate
 //! UUID and the lineage in the uppercase hyphenated form (the form Swift's

@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The source-mutation observer opens one session per source transaction,
 //! reports each changed drawer row to it, and finishes it once on the
 //! transaction's own rows before commit; a failing block skips `finish`.

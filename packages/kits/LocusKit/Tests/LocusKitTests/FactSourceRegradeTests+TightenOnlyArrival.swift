@@ -22,7 +22,7 @@ extension FactSourceRegradeTests {
         let id = "00000000-0000-4000-8000-00000000f009"
         fact["id"] = .text(id)
         fact["adjectiveBitmap"] = .bitmap(held & ~(63 << 12) & ~63)
-        let seam = SensitivityFilteredStorage(wrapping: f.storage)
+        let seam = SensitivityFilteredStorage(wrapping: f.storage, now: TestInstant.clock)
         _ = try await seam.rowStore.insertSync(table: "kg_facts", values: fact)
         #expect(bits(try await row(f.storage, "kg_facts", id), "adjectiveBitmap") >> 12 & 63 == 0, "the fact arrives private")
         let drawer = sentDrawer
@@ -40,7 +40,7 @@ extension FactSourceRegradeTests {
         fact["id"] = .text(id)
         let sent = (bits(StorageRow(values: fact), "adjectiveBitmap") & ~(63 << 6)) | (48 << 6)
         fact["adjectiveBitmap"] = .bitmap(sent)
-        _ = try await SensitivityFilteredStorage(wrapping: f.storage, ceiling: .secret).rowStore
+        _ = try await SensitivityFilteredStorage(wrapping: f.storage, ceiling: .secret, now: TestInstant.clock).rowStore
             .insertSync(table: "kg_facts", values: fact)
         #expect(bits(try await row(f.storage, "kg_facts", id), "adjectiveBitmap") >> 6 & 63 == 48)
     }
@@ -115,7 +115,7 @@ extension FactSourceRegradeTests {
             let storageB = TestStorage.sqlite(url)
             _ = try await Estate.create(storage: storageB, owner: OwnerCredentials(ownerIdentifier: "test-owner"),
                 now: filedAt)
-            let seam = SensitivityFilteredStorage(wrapping: storageB)
+            let seam = SensitivityFilteredStorage(wrapping: storageB, now: TestInstant.clock)
             _ = try await seam.rowStore.insertSync(table: "kg_facts", values: fact)
             if path == "upsertSync" {
                 _ = try await seam.rowStore.upsertSync(table: "drawers", values: drawer, conflictColumns: ["id"])

@@ -9,8 +9,7 @@
 //   • synthesise a new per-provider header — it operates on a provider-agnostic
 //     column and carries no per-provider codec;
 //   • delete the row — `doc_count` / `vocab_size` are monotone anchors the
-//     migration is contractually required to preserve (pinned by upgrade.rs and
-//     the corpus_counts_migration_convergence_tests/migration.rs round-trip guard).
+//     migration is contractually required to preserve.
 //
 // An empty blob is therefore the defined "counts invalidated, rebuild from zero"
 // signal. Callers that see `Ok(false)` from `restore_counts_into` already treat

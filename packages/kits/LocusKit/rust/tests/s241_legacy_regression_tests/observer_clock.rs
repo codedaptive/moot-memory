@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The batch hands every observer session the batch `now`.
 //! `ClockObserver` and `ClockSession` are this test's own observer fake, so they stay here, not in support.rs.
 

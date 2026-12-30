@@ -110,6 +110,7 @@ impl Storage for RacingStorage {
     fn open(&self, schema: &SchemaDeclaration) -> StorageResult<()> { self.base.open(schema) }
     fn close(&self) -> StorageResult<()> { self.base.close() }
     fn current_schema_version(&self) -> StorageResult<i32> { self.base.current_schema_version() }
+    fn current_schema_version_for(&self, kit_id: &str) -> StorageResult<i32> { self.base.current_schema_version_for(kit_id) }
     fn table_exists(&self, name: &str) -> StorageResult<bool> { self.base.table_exists(name) }
     fn open_existing(&self, schema: &SchemaDeclaration) -> StorageResult<()> { self.base.open_existing(schema) }
     fn rename_schema_kit(&self, old_kit_id: &str, new_kit_id: &str) -> StorageResult<SchemaKitRenameOutcome> {

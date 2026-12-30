@@ -45,7 +45,7 @@ impl Corpus {
                     minted,
                     crate::erasure_store::Write::Local,
                 )?;
-                crate::bundle_store::scrub_source_in(rows.as_ref(), source_id, Some(stored))?;
+                crate::bundle_store::scrub_source_in(rows.as_ref(), source_id, stored)?;
                 let covered = crate::bundle_store::covered_source_chunk_ids_in(rows.as_ref(), source_id, stored)?;
                 crate::sync_engine_state_store::retire_chunk_keys_in(txn, &engines, &covered)
                     .map_err(|e| CorpusKitError::StoreUnavailable(format!("expunge retire chunk keys: {e:?}")))?;

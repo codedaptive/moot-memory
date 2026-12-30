@@ -1,3 +1,4 @@
+// codechi:test zit
 use super::support::*;
 
 // --- Recall hygiene: hint drawers are normal content ---

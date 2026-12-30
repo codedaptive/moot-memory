@@ -1,3 +1,4 @@
+// codechi:test zit
 //! The exactness cross-check against the naive reference.
 
 use super::*;

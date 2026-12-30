@@ -4,7 +4,7 @@
 mod is_shadow_mutation_busy;
 
 /// Structured errors for SynapseKit operations.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq)]
 pub enum SynapseKitError {
     /// Embedding inference failed. Payload is the underlying reason
     /// (e.g. ONNX runtime error). Surfaced by
@@ -15,10 +15,9 @@ pub enum SynapseKitError {
     /// names the model that was requested.
     ModelUnavailable(String),
 
-    /// Vector store could not be opened or created. Payload describes
-    /// the storage failure reported by persistence-kit. It also carries the
-    /// shadow mutation busy refusal (see `is_shadow_mutation_busy`).
     StoreUnavailable(String),
+
+    SchemaStoreFailed(persistence_kit::StorageError),
 
     /// A `VectorPayload` was constructed with an inconsistent or
     /// unsupported kind/dim/bytes combination. Payload describes the

@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Room-level fingerprints, bounded drawer reads and the active training-corpus id read.
 use super::*;
 
@@ -13,7 +14,8 @@ fn room_level_fingerprints_reads_container_aggregate() {
     // accessor reads the maintained aggregate rather than a separate table.
     let storage = Arc::new(InMemoryStorage::with_estate(Uuid::new_v4()));
     let store =
-        DrawerStoreCore::new(Arc::clone(&storage) as Arc<dyn Storage>, NOW, None).unwrap();
+        DrawerStoreCore::open_over(Arc::clone(&storage) as Arc<dyn Storage>, NOW, None, false)
+            .unwrap();
     let fp_store =
         ContainerFingerprintStore::new(Arc::clone(&storage) as Arc<dyn Storage>).unwrap();
     fp_store.or_in("study", "notes", 0b0011, 0b0100, 0, NOW).unwrap();

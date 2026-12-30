@@ -22,40 +22,26 @@ public enum CorpusKitHosting {
     /// The Arctic encoder's loader over the model directory `directory`. An
     /// engine refusal is a `ModelEngineRefusal`, so the host reports it waiting.
     public static func spanEncoderLoader(directory: URL) -> ModelHostLoaders.SpanEncoderLoader {
-        { model, unit in
+        MootAIWire.spanEncoderLoader { model, unit in
             HostedEncoder(model: model, encoder: try await refusing(model) {
-                try await SpanEncoderFactory.make(spec: arcticSpec, modelDirectory: directory, computeUnit: placementUnit(unit))
+                try await SpanEncoderFactory.make(spec: arcticSpec, modelDirectory: directory,
+                                                  computeUnit: ComputePlacement.Unit(unit))
             })
         }
     }
 
     /// MiniLM's loader over the model directory `directory`.
     public static func pairScorerLoader(directory: URL) -> ModelHostLoaders.PairScorerLoader {
-        { model, unit in
+        MootAIWire.pairScorerLoader { model, unit in
             HostedScorer(model: model, scorer: try await refusing(model) {
                 try await PairScorerFactory.make(profile: .minilmL6, modelDirectory: directory,
-                                                 computeUnit: placementUnit(unit))
+                                                 computeUnit: ComputePlacement.Unit(unit))
             })
         }
     }
 
-    static func placementUnit(_ unit: ModelComputeUnit) -> ComputePlacement.Unit {
-        switch unit {
-        case .neuralEngine: .neuralEngine
-        case .gpu: .gpu
-        case .cpu: .cpu
-        }
-    }
-
     static func hosted(_ placement: ComputePlacement?) -> HostedPlacement? {
-        placement.map { placement in
-            let unit: ModelComputeUnit = switch placement.unit {
-            case .neuralEngine: .neuralEngine
-            case .gpu: .gpu
-            case .cpu: .cpu
-            }
-            return HostedPlacement(unit: unit, fallbackReason: placement.fallbackReason)
-        }
+        placement.map { HostedPlacement(unit: $0.unit.modelComputeUnit, fallbackReason: $0.fallbackReason) }
     }
 
     /// `work` (a load or a run), its engine refusal (`EngineLoadPolicy.isRefusal`)
@@ -66,8 +52,6 @@ public enum CorpusKitHosting {
         }
     }
 
-    /// An encoder under the host; a run the engine refused is a
-    /// `ModelEngineRefusal`, so the host drops it and it waits.
     struct HostedEncoder: HostedSpanEncoder {
         let model: String
         let encoder: any SpanEncoder
@@ -85,10 +69,11 @@ public enum CorpusKitHosting {
         }
 
         func hostedPlacement() async -> HostedPlacement? { CorpusKitHosting.hosted(await encoder.computePlacement()) }
+
+        func isDead() async -> Bool { encoder.deadReason != nil }
     }
 
-    /// A scorer under the host; its refusals as for `HostedEncoder`.
-    private struct HostedScorer: HostedPairScorer {
+    struct HostedScorer: HostedPairScorer {
         let model: String
         let scorer: any PairScorer
 
@@ -97,5 +82,7 @@ public enum CorpusKitHosting {
         }
 
         func hostedPlacement() async -> HostedPlacement? { CorpusKitHosting.hosted(await scorer.computePlacement()) }
+
+        func isDead() async -> Bool { scorer.deadReason != nil }
     }
 }

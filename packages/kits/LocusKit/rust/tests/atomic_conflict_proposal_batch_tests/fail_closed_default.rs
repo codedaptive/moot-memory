@@ -1,3 +1,4 @@
+// codechi:test zit
 //! g10: a store that implements neither filing path refuses by default.
 
 use locus_kit::container_fingerprint_store::RoomLevelEntry;

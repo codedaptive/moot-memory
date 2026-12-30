@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Association lookups across spellings.
 
 use locus_kit::association::Association;

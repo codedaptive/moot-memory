@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Capture telemetry carries the caller's `now`; these tests hold the global lock.
 
 use std::sync::{Arc, Mutex};

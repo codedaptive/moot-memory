@@ -11,51 +11,6 @@ import PersistenceKitInMemory
 import SQLite3
 
 extension BundleStoreTests {
-    @Test func storedVersion3EmptyStoreIsRefusedAndUnchanged() async throws {
-        try await GlobalTestLock.shared.withSharedLock {
-            let storage = try makeScratchStorage()
-            try await storage.migrate(to: LegacyCorpusFixtures.legacyBundleStoreV3Declaration)
-            let before = try await bundleStoreSnapshot(storage)
-            #expect(before.version == 3)
-            #expect(before.rows["chunks"]?.isEmpty == true)
-            #expect(before.rows["corpus_metadata"]?.isEmpty == true)
-            #expect(before.schema.contains { $0[1] == "idx_chunks_hlc" && $0[3].contains("\"hlc\"") })
-            await expectLegacyRefusals(storage, version: 3)
-            #expect(try await bundleStoreSnapshot(storage) == before)
-            await expectLegacyColumnsAbsent(storage)
-        }
-    }
-
-    @Test func storedVersion3PopulatedStoreIsRefusedAndUnchanged() async throws {
-        try await GlobalTestLock.shared.withSharedLock {
-            let storage = try makeScratchStorage()
-            try await LegacyCorpusFixtures.buildLegacyV3BundleStore(storage: storage)
-            let before = try await bundleStoreSnapshot(storage)
-            #expect(before.version == 3)
-            #expect(before.rows["chunks"]?.count == 2)
-            #expect(before.rows["corpus_metadata"]?.count == 2)
-            #expect(before.schema.contains { $0[1] == "idx_chunks_hlc" && $0[3].contains("\"hlc\"") })
-            await expectLegacyRefusals(storage, version: 3)
-            #expect(try await bundleStoreSnapshot(storage) == before)
-            await expectLegacyColumnsAbsent(storage)
-        }
-    }
-
-    @Test func storedVersion4RetiredLayoutIsRefusedWithoutRecreatingChunks() async throws {
-        try await GlobalTestLock.shared.withSharedLock {
-            let storage = try makeScratchStorage()
-            try await storage.migrate(to: SchemaDeclaration(kitID: "CorpusKit", version: 4, tables: []))
-            let before = try await bundleStoreSnapshot(storage)
-            #expect(before.version == 4)
-            #expect(before.schema.isEmpty)
-            #expect(before.rows.isEmpty)
-            await expectLegacyRefusals(storage, version: 4)
-            #expect(try await bundleStoreSnapshot(storage) == before)
-            #expect(try await !storage.tableExists("chunks"))
-            #expect(try await !storage.tableExists("corpus_metadata"))
-        }
-    }
-
     @Test func freshStoreOpensAtVersion5() async throws {
         try await GlobalTestLock.shared.withSharedLock {
             let storage = try makeScratchStorage()

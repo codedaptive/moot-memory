@@ -1,3 +1,4 @@
+// codechi:test zit
 use crate::provenance::Channel;
 
 // --- Channel raw values (cookbook §2.5 bits 6-11) ---

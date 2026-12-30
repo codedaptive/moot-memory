@@ -23,11 +23,6 @@ fn set_operational(raw: &dyn Storage, value: i64) {
         &key()).unwrap();
 }
 
-/// File the drawer at trust canonical (raw 3 at shift 18, so S-1 admits
-/// accepted), then mark it per `mark`: accept-then-contest writes bit 31
-/// and the audit trail; clearing the bit below the store leaves the trail
-/// alone (a row accepted before the bit); a bare row with bit 31 set is a
-/// synced row with no local accept.
 pub(super) fn fixture(mark: Option<Mark>) -> Fixture {
     let raw: Arc<dyn Storage> = Arc::new(InMemoryStorage::with_estate(Uuid::new_v4()));
     let store = InMemoryDrawerStore::with_dyn_storage(raw.clone(), NOW, None).unwrap();
@@ -44,7 +39,7 @@ pub(super) fn fixture(mark: Option<Mark>) -> Fixture {
         Some(Mark::BitOnly) => set_operational(raw.as_ref(), DrawerFeatureFlags::EVER_ACCEPTED),
         None => {}
     }
-    Fixture { seam: InboundSyncStorage::new(raw.clone()), raw, store }
+    Fixture { seam: InboundSyncStorage::new(raw.clone(), Arc::new(|| NOW)), raw, store }
 }
 
 /// The row a peer that expunged the drawer sends: the stored row, less its

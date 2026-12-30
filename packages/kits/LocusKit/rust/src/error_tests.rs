@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::*;
 use persistence_kit::StorageError;
 
@@ -86,8 +87,6 @@ fn invalid_content() {
 
 #[test]
 fn discipline_violation_carries_raw_values() {
-    // from/to are i64 raw values of the State enum, not typed State cases, so the
-    // error stays Equatable without State in its dependency set.
     let err = LocusKitError::DisciplineViolation {
         from: 9, // arbitrary raw value (tombstoned is 33 in the scale-gapped layout)
         to: 0,   // active raw value
@@ -104,8 +103,7 @@ fn discipline_violation_carries_raw_values() {
 }
 
 #[test]
-fn all_sixteen_cases_are_distinct() {
-    // Confirm no two different cases compare equal — basic sanity check.
+fn all_seventeen_cases_are_distinct() {
     let variants: Vec<LocusKitError> = vec![
         LocusKitError::DatabaseUnavailable("x".to_string()),
         LocusKitError::DrawerNotFound { id: "x".to_string() },
@@ -130,9 +128,10 @@ fn all_sixteen_cases_are_distinct() {
         },
         LocusKitError::unconverted_canonical_payload(),
         LocusKitError::HlcCounterExhausted,
+        LocusKitError::MigrationRequired { stored: 12, required: 25 },
         LocusKitError::Storage(StorageError::TransactionConflict { detail: "x".into() }),
     ];
-    assert_eq!(variants.len(), 16);
+    assert_eq!(variants.len(), 17);
     for (i, a) in variants.iter().enumerate() {
         for (j, b) in variants.iter().enumerate() {
             if i == j {

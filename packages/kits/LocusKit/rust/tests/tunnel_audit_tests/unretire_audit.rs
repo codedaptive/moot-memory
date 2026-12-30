@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The audited unretire: commit, the already-clear no-op, missing and tombstoned ids.
 
 use locus_kit::error::LocusKitError;

@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Reclaim and the whole-record vacuum remove only the rows they own.
 
 use super::*;

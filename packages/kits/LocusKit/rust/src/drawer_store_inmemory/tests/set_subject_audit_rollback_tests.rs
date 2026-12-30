@@ -1,3 +1,4 @@
+// codechi:test rit
 //! setSubject custody: a failed audit append rolls the subject write back.
 use super::*;
 
@@ -13,7 +14,7 @@ fn set_subject_failed_audit_append_rolls_back_subject_write() {
     let storage = Arc::new(SetSubjectAuditFailingStorage {
         inner: Arc::new(InMemoryStorage::with_estate(Uuid::new_v4())),
     });
-    let store = DrawerStoreCore::new(storage, NOW, None).unwrap();
+    let store = DrawerStoreCore::open_over(storage, NOW, None, false).unwrap();
 
     let id = tid("atomicity-subject");
     let mut d = Drawer::new(

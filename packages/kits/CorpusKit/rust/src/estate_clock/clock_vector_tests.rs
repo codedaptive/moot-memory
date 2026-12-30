@@ -1,3 +1,4 @@
+// codechi:test rit
 // clock_vector_tests.rs: the shared chunk-clock vector tests: decoder strictness, seed selection and stamp sequences.
 
 use super::test_support::{clock, decode_vectors, probe};

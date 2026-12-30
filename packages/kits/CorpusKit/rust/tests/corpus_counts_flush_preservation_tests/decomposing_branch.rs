@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::*;
 
 // ─── DP1: decomposing branch ─────────────────────────────────────────────────

@@ -1,8 +1,7 @@
 // basis_publication.rs: the reindex pass's basis publication, for `reindex`,
 // the budgeted reindex and the young-basis settle. The trained basis rows
 // commit in the same shadow mutation transaction that flips the trainable
-// models' generations, so a reader (or a reopen) sees the old basis with the
-// old vectors or the new basis with the new vectors, never a mix. Also the in-memory
+// models' generations. Also the in-memory
 // restore of the serving bases on every exit that does not publish.
 
 use super::*;

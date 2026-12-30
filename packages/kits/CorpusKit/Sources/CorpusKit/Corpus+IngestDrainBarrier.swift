@@ -7,28 +7,15 @@ import QueueKit
 
 public extension Corpus {
 
-    /// Tear down the corpus's ingest queue and drain worker.
-    ///
-    /// Cancels the background workers and AWAITS their exit before releasing
-    /// the leases: a cancelled drain pass can still be mid-SQLite-transaction,
-    /// and a successor that mounts the same estate file after this returns
-    /// must not race that connection (its `PRAGMA journal_mode = WAL` open
-    /// fails with "database is locked" if it does). Only after both workers
-    /// have exited are the leases released and the queues dropped, so a
-    /// torn-down corpus leaves no orphan worker task. Idempotent. Called from
-    /// the lifecycle teardown (an orchestrator's `close`) before releasing
-    /// the corpus. This is the only teardown that awaits the workers' exit
-    /// (S-478): `deinit` cancels the workers and releases the leases but
-    /// cannot await, so a host that needs the estate file closed calls this.
     func dropIngestQueue() async {
         ingestDrainWorker?.cancel()
         importDrainWorker?.cancel()
+        await rebuildDuty?.stop()
+        rebuildDuty = nil
         _ = await ingestDrainWorker?.value
         _ = await importDrainWorker?.value
         ingestDrainWorker = nil
         importDrainWorker = nil
-        // Release the leases so another process can take over without waiting out
-        // the TTL. No-op if we do not hold them (or there is no lease).
         drainLease?.release()
         drainLease = nil
         importDrainLease?.release()

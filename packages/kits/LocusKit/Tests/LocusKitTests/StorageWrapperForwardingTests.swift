@@ -45,8 +45,8 @@ struct StorageWrapperForwardingTests {
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory)))
         try await base.open(schema: schema)
         let wrapper: any Storage = wrapperName == "InboundSyncStorage"
-            ? InboundSyncStorage(wrapping: base)
-            : SensitivityFilteredStorage(wrapping: base)
+            ? InboundSyncStorage(wrapping: base, now: TestInstant.clock)
+            : SensitivityFilteredStorage(wrapping: base, now: TestInstant.clock)
         // The outcomes are ignored; the recorded calls below are what is checked.
         _ = try? await wrapper.openExisting(schema: schema)
         _ = try? await wrapper.tableExists("items")
@@ -63,7 +63,7 @@ struct StorageWrapperForwardingTests {
     func inbound_bulk_write_options_reach_the_base() async throws {
         let base = RecordingStorage(base: InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory)))
-        let wrapper: any Storage = InboundSyncStorage(wrapping: base)
+        let wrapper: any Storage = InboundSyncStorage(wrapping: base, now: TestInstant.clock)
         let value = try await wrapper.withBulkWrites(options: .relaxedDurability) { 7 }
         #expect(value == 7)
         #expect(base.calls == ["withBulkWrites relaxesDurability=true"])
@@ -73,7 +73,7 @@ struct StorageWrapperForwardingTests {
     func sensitivity_bulk_write_options_reach_the_base() async throws {
         let base = RecordingStorage(base: InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory)))
-        let wrapper: any Storage = SensitivityFilteredStorage(wrapping: base)
+        let wrapper: any Storage = SensitivityFilteredStorage(wrapping: base, now: TestInstant.clock)
         let value = try await wrapper.withBulkWrites(options: .relaxedDurability) { 7 }
         #expect(value == 7)
         #expect(base.calls == ["withBulkWrites relaxesDurability=true"])
@@ -87,8 +87,8 @@ struct StorageWrapperForwardingTests {
         let base = InMemoryStorage(configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
         try await base.open(schema: schema)
         let wrapper: any Storage = wrapperName == "InboundSyncStorage"
-            ? InboundSyncStorage(wrapping: base)
-            : SensitivityFilteredStorage(wrapping: base)
+            ? InboundSyncStorage(wrapping: base, now: TestInstant.clock)
+            : SensitivityFilteredStorage(wrapping: base, now: TestInstant.clock)
         #expect(try await wrapper.tableExists("items"), "\(wrapperName): the opened table exists")
         #expect(try await !wrapper.tableExists("absent"), "\(wrapperName): an absent table does not")
     }
@@ -101,8 +101,8 @@ struct StorageWrapperForwardingTests {
     func schemaLedgerVersionIsTheBasesAnswer(wrapperName: String) async throws {
         let base = InMemoryStorage(configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
         let wrapper: any Storage = wrapperName == "InboundSyncStorage"
-            ? InboundSyncStorage(wrapping: base)
-            : SensitivityFilteredStorage(wrapping: base)
+            ? InboundSyncStorage(wrapping: base, now: TestInstant.clock)
+            : SensitivityFilteredStorage(wrapping: base, now: TestInstant.clock)
         #expect(try await wrapper.schemaLedgerVersion(for: "k") == .absent,
                 "\(wrapperName): a never-opened base has no ledger")
         try await base.open(schema: schema)
@@ -122,8 +122,8 @@ struct StorageWrapperForwardingTests {
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory)),
             encryptionPending: basePending)
         let wrapper: any Storage = wrapperName == "InboundSyncStorage"
-            ? InboundSyncStorage(wrapping: base)
-            : SensitivityFilteredStorage(wrapping: base)
+            ? InboundSyncStorage(wrapping: base, now: TestInstant.clock)
+            : SensitivityFilteredStorage(wrapping: base, now: TestInstant.clock)
         #expect(wrapper.encryptionPending == basePending,
                 "\(wrapperName): reports \(basePending) when the base reports \(basePending)")
     }
@@ -134,8 +134,8 @@ struct StorageWrapperForwardingTests {
         let base = RecordingStorage(base: InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory)))
         let wrapper: any Storage = wrapperName == "InboundSyncStorage"
-            ? InboundSyncStorage(wrapping: base)
-            : SensitivityFilteredStorage(wrapping: base)
+            ? InboundSyncStorage(wrapping: base, now: TestInstant.clock)
+            : SensitivityFilteredStorage(wrapping: base, now: TestInstant.clock)
         #expect(try await wrapper.checkpointWAL(mode: mode) == WalCheckpointResult(busy: true, log: 7, checkpointed: 5),
                 "\(wrapperName): the base's checkpoint row is the answer")
         #expect(base.calls == (mode == .passive ? ["checkpointWAL passive"] : ["checkpointWAL truncate"]),
@@ -150,8 +150,8 @@ struct StorageWrapperForwardingTests {
         let base = RecordingStorage(base: InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory)))
         let wrapper: any Storage = wrapperName == "InboundSyncStorage"
-            ? InboundSyncStorage(wrapping: base)
-            : SensitivityFilteredStorage(wrapping: base)
+            ? InboundSyncStorage(wrapping: base, now: TestInstant.clock)
+            : SensitivityFilteredStorage(wrapping: base, now: TestInstant.clock)
         let answer: Result<Int, BodyError>
         do {
             answer = .success(try await wrapper.withIndicesDropped(["idx_a", "idx_b"]) { throw BodyError.refused })
@@ -172,8 +172,8 @@ struct StorageWrapperForwardingTests {
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory)),
             auditTableExistsOutcome: outcome)
         let wrapper: any Storage = wrapperName == "InboundSyncStorage"
-            ? InboundSyncStorage(wrapping: base)
-            : SensitivityFilteredStorage(wrapping: base)
+            ? InboundSyncStorage(wrapping: base, now: TestInstant.clock)
+            : SensitivityFilteredStorage(wrapping: base, now: TestInstant.clock)
         let answer: Result<Bool, StorageError>
         do {
             answer = .success(try await wrapper.auditTableExists())

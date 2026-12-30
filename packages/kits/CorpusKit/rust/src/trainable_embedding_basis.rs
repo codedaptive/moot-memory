@@ -3,17 +3,6 @@
 //! embedding provider be trained on a corpus and serialized to (and
 //! reconstructed from) a basis blob, without a layering inversion.
 //!
-//! ## Why this trait lives in core `corpus-kit` (not `synapsekit`)
-//!
-//! Training-on-corpus is a corpus-kit concern, not a generic embedding
-//! concern. `synapsekit::EmbeddingProvider` is the universal embed surface; it
-//! must stay narrow so a future pre-trained encoder can conform WITHOUT being
-//! forced to declare a training method it cannot honour. `TrainableEmbeddingBasis`
-//! is the opt-in capability for the distributional providers (RI/LSA)
-//! that genuinely train on the estate's own content. The deterministic
-//! and `CandleNL` providers do NOT implement it; their
-//! opt-out is surfaced to callers as `CorpusKitError::NotTrainable`.
-//!
 //! ## Why this is the honest dispatch for type erasure
 //!
 //! `Corpus` holds the provider as `Box<dyn EmbeddingProvider>` (type-erased),
@@ -24,17 +13,6 @@
 //! providers. `reconstruct_basis` returns `Box<dyn EmbeddingProvider>` (a trait
 //! object cannot return `Self`), so the call routes to the correct concrete
 //! type's `from_serialized_basis` without core ever naming it.
-//!
-//! ## The `EmbeddingProvider` supertrait
-//!
-//! Rust has no runtime cross-cast between unrelated trait objects, so
-//! `EmbeddingProvider` is a SUPERTRAIT of `TrainableEmbeddingBasis`. A trained provider is
-//! therefore a `Box<dyn TrainableEmbeddingBasis>` that UPCASTS to
-//! `Box<dyn EmbeddingProvider>` (stable trait upcasting) wherever the corpus needs the embed
-//! surface. The trainable `EmbeddingModelConfig` cases carry `Box<dyn TrainableEmbeddingBasis>`
-//! directly, so `reconstruct` calls `reconstruct_basis` with no downcast and no `Any`; the
-//! non-trainable cases (Deterministic / CandleNL) carry `Box<dyn EmbeddingProvider>` and report
-//! `NotTrainable`.
 
 use crate::error::CorpusKitError;
 use synapsekit::EmbeddingProvider;

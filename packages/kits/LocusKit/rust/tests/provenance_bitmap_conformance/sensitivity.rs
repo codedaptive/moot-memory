@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Sensitivity (cookbook §2.5 bits 30-35).
 
 use locus_kit::provenance::Sensitivity;

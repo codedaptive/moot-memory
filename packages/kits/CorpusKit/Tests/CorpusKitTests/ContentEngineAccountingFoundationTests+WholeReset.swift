@@ -9,7 +9,27 @@ import Testing
 import CorpusKitTestSupport
 
 extension ContentEngineAccountingFoundationTests {
-    // MARK: Whole-reset order and rollback
+    @Test(arguments: [2, 3])
+    func wholeResetPreV4StoreCases(version: Int) async throws {
+        let schema = CorpusProviderCountsStore.schemaDeclaration
+        // The first two tables form v2; the third adds vocabulary in v3.
+        let storage = try await Self.migratedStorage(SchemaDeclaration(
+            kitID: schema.kitID, version: version, tables: Array(schema.tables.prefix(version))))
+        let counts = CorpusProviderCountsStore(storage: storage)
+        try await counts.upsert(PersistedCounts(modelID: "m", modelVersion: "1", counts: Data([1]),
+            documentCount: 1, vocabSize: 1, updatedAt: Self.fixedNow))
+        if version == 3 {
+            try await counts.replaceVocab(modelID: "m", modelVersion: "1", terms: [("a", Data([1]))],
+                                          into: storage.rowStore)
+        }
+        try await counts.deleteAll()
+        #expect(try await storage.rowStore.count(table: "corpus_provider_counts", where: nil) == 0)
+        if version == 3 {
+            #expect(try await storage.rowStore.count(table: "corpus_provider_vocab", where: nil) == 0)
+        }
+        #expect(try await storage.tableExists("corpus_provider_term_dictionary") == false)
+        #expect(try await storage.tableExists("corpus_provider_term_payload") == false)
+    }
 
     @Test func counts_reset_deletes_in_contract_order_through_the_caller_transaction() async throws {
         let storage = try await Self.migratedStorage(CorpusProviderCountsStore.schemaDeclaration)
@@ -17,7 +37,7 @@ extension ContentEngineAccountingFoundationTests {
         try await seedCounts(storage, counts)
         storage.events.clear()
         try await storage.transaction(isolation: .serializable) { txn in
-            try await counts.deleteAll(into: txn.rowStore)
+            try await counts.deleteAll(into: txn.rowStore, presentTables: Set(Self.countsTables))
         }
         #expect(storage.events.all.first == "transaction")
         let deletes = storage.events.all.filter { $0.hasPrefix("delete ") }
@@ -58,7 +78,7 @@ extension ContentEngineAccountingFoundationTests {
 
         await expectInjectedDelete(failingTable) {
             try await storage.transaction(isolation: .serializable) { txn in
-                try await counts.deleteAll(into: txn.rowStore)
+                try await counts.deleteAll(into: txn.rowStore, presentTables: Set(Self.countsTables))
             }
         }
         storage.failDeleteTable = nil
@@ -73,7 +93,7 @@ extension ContentEngineAccountingFoundationTests {
         let trained = try await seedCounts(storage, counts)
         storage.outerHandleRefuses = true
         try await storage.transaction(isolation: .serializable) { txn in
-            try await counts.deleteAll(into: txn.rowStore)
+            try await counts.deleteAll(into: txn.rowStore, presentTables: Set(Self.countsTables))
         }
         storage.outerHandleRefuses = false
         let after = try await countsState(storage, counts, modelID: trained.modelID, modelVersion: trained.modelVersion)
@@ -117,7 +137,7 @@ extension ContentEngineAccountingFoundationTests {
         await expectInjectedDelete("corpus_provider_term_dictionary") {
             try await storage.transaction(isolation: .serializable) { txn in
                 try await basis.deleteAll(into: txn.rowStore)
-                try await counts.deleteAll(into: txn.rowStore)
+                try await counts.deleteAll(into: txn.rowStore, presentTables: Set(Self.countsTables))
             }
         }
         storage.failDeleteTable = nil

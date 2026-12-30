@@ -20,11 +20,6 @@ public enum CrossEncoderJudgeText {
     /// The specials the pair template adds: `[CLS] A [SEP] B [SEP]`.
     static let pairSpecials = 3
 
-    /// The hypothesis: the lab's claim text, `json.dumps({"fields": ...,
-    /// "template": ...}, sort_keys=True)` with Python's default
-    /// `ensure_ascii=True`, as the J-v23 training claims and the vectors are
-    /// written. The layout is `BonsaiJudgeText.loraClaim`'s, every field kept,
-    /// empty or not; only the string escaping differs (`ensureASCIIString`).
     public static func claim(_ candidate: FactJudgeCandidate) -> String {
         let fields = BonsaiJudgeText.sortedNames(candidate.fields)
             .map { ensureASCIIString($0) + ": " + ensureASCIIString(candidate.fields[$0, default: ""]) }

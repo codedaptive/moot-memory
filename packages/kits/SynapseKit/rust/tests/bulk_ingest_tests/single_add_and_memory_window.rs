@@ -1,3 +1,4 @@
+// codechi:test rit
 //! A single-add loop equals one build; a memory-only deferred window merges every
 //! pass once.
 

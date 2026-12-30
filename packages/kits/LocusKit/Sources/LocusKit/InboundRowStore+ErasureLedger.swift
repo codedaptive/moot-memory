@@ -46,25 +46,10 @@ extension InboundRowStore {
         }
     }
 
-    /// Insert each pending erase into `erasure_ledger` on `rows`, the
-    /// write's or delete's transaction (the caller's block, or the one
-    /// `owner` opened), so the entries commit or roll back with it. The
-    /// `erased_hlc` is stamped from the estate's clock
-    /// (`EstateClock.estateStamp`), the one its `DrawerStore` and a re-grade
-    /// applied here stamp from. Only storage errors throw here, the clock's
-    /// exhaustion refusal (`clockRefusal()`) among them. Both
-    /// callers insert before the drawers write or delete they ledger, so a
-    /// storage error here leaves that write undone even inside a caller's
-    /// block that catches it per record; a block must still let it escape
-    /// for the transaction to roll back (both sync engines do).
-    ///
-    /// Without the entry a peer's erase leaves only the tombstoned row, which
-    /// a peer's tombstone removes; a third peer's pre-erase copy would then
-    /// meet neither a ledger entry nor a tombstone.
-    func record(_ pending: [PendingErasure], rows: any RowStore) async throws {
+    func record(_ pending: [PendingErasure], rows: any RowStore, at instant: Date) async throws {
         for erasure in pending {
             try await ErasureLedgerOps.recordErasure(rowStore: rows, drawerId: erasure.drawerID,
-                erasedHlc: EstateClock.estateStamp(estateText: erasure.estateText, now: Date()))
+                erasedHlc: EstateClock.estateStamp(estateText: erasure.estateText, now: instant))
             inboundSyncLog.info("inbound erase applied: the drawer is recorded in the erasure ledger (R-7)")
         }
     }

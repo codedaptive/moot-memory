@@ -1,3 +1,4 @@
+// codechi:test rit
 // remove_and_clear_tests.rs: index-state soft remove and the retained and whole clears.
 
 use crate::error::CorpusKitResult;

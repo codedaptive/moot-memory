@@ -1,3 +1,4 @@
+// codechi:test zit
 //! The lifecycle decode vector: raws 4-7 decode to `Withdrawn`.
 
 use locus_kit::tunnel_operational::{TunnelKind, TunnelLifecycle};

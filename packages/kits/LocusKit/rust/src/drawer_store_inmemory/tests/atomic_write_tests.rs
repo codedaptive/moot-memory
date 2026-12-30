@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The atomicity of the projection write with its audit event, and the InMemory transaction rollback.
 use super::*;
 

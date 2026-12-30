@@ -7,6 +7,8 @@
 
 pub mod counts_integrity;
 pub mod error_text_vectors;
+pub mod legacy_ledger;
+pub mod schema_store;
 
 use persistence_kit::{Column, Storage, StoragePredicate, TypedValue};
 use std::sync::Arc;

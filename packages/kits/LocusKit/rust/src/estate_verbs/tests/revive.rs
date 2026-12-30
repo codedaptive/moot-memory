@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::support::*;
 
 // --- revive: complete state semantics (cookbook §9.3 / §6.2) ---

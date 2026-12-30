@@ -1,3 +1,4 @@
+// codechi:test rit
 // Past 150 lines: the four cases at the top of the estate clock (G4 seed at the top, R7 raise while unseeded, the 513-item refusals of a batch and of a sharded import).
 use super::*;
 

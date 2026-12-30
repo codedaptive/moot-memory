@@ -1,3 +1,4 @@
+// codechi:test rit
 //! A live re-grade marks a stored whole floor per field.
 //!
 //! The filed-access floor (LOCUSKIT_SPEC § FACT_SOURCE_REGRADE, Floor and Upgrade)
@@ -76,7 +77,7 @@ fn a_sync_demoted_accepted_whole_floor_is_marked_by_the_live_regrade() {
     // A peer's demotion arrives: the held row, contested, same access.
     let mut sent = planted.clone();
     sent.insert("adjectiveBitmap".into(), TypedValue::Bitmap((accepted & !63) | CONTESTED_RAW));
-    InboundSyncStorage::new(f.storage.clone()).row_store().upsert_sync("kg_facts", sent, &["id".into()]).unwrap();
+    InboundSyncStorage::new(f.storage.clone(), crate::support::fixed_clock::fixed_clock()).row_store().upsert_sync("kg_facts", sent, &["id".into()]).unwrap();
     let contested = row(&f.storage, "kg_facts", ACCEPTED);
     let held_operational = bits(&contested, "operationalBitmap");
     assert_eq!(bits(&contested, "adjectiveBitmap") & 63, CONTESTED_RAW, "stored contested");

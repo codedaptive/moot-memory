@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Install-guard tests: no float lane is served from a stale generation.
 
 use super::*;

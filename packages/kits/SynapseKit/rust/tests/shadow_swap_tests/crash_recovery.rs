@@ -1,3 +1,4 @@
+// codechi:test zit
 //! A crash mid-build, and a flipped registry over a stale graph, recover to a served generation.
 
 use super::*;

@@ -10,20 +10,15 @@ import Foundation
 /// so a combining mark after a token does not hide it. `lstrip` / `rstrip`
 /// tokens absorb the whitespace (Unicode White_Space) on that side.
 /// `single_word` is not modelled; neither tokenizer sets it.
-///
-/// With `applyNormalizer`, the file's normalizer (none or NFC) runs where HF
-/// runs it: on the text left after the first pass, before the second. Without
-/// it the caller's text is tokenized as given.
 final class NuExtractQwenTokenizer: Sendable {
     struct AddedToken: Sendable {
         let token: String; let scalars: [Unicode.Scalar]; let id: Int32
-        let lstrip: Bool; let rstrip: Bool; let normalized: Bool
+        let lstrip: Bool; let rstrip: Bool; let normalized: Bool; let special: Bool
     }
     let vocab: [String: Int32]
     let idToToken: [Int32: String]
     let mergeRanks: [String: Int]
     let specials: [AddedToken]
-    /// NFC between the passes, when the caller asked for the file's normalizer and it is NFC.
     let normalizesToNFC: Bool
     let pretokenizer: NSRegularExpression
     let byteToCharacter: [UInt8: Character]
@@ -41,7 +36,7 @@ final class NuExtractQwenTokenizer: Sendable {
         }
     }
 
-    init(tokenizerJSON url: URL, byteLevel: Bool = false, applyNormalizer: Bool = false) throws {
+    init(tokenizerJSON url: URL, byteLevel: Bool = false) throws {
         guard let data = try? Data(contentsOf: url) else {
             throw TokenizerError.unreadable(url.path)
         }
@@ -51,13 +46,11 @@ final class NuExtractQwenTokenizer: Sendable {
             throw TokenizerError.malformed("missing model.vocab")
         }
 
-        if applyNormalizer {
-            switch root["normalizer"] {
-            case nil, is NSNull: normalizesToNFC = false
-            case let normalizer as [String: Any] where normalizer["type"] as? String == "NFC": normalizesToNFC = true
-            default: throw TokenizerError.malformed("unsupported normalizer")
-            }
-        } else { normalizesToNFC = false }
+        switch root["normalizer"] {
+        case nil, is NSNull: normalizesToNFC = false
+        case let normalizer as [String: Any] where normalizer["type"] as? String == "NFC": normalizesToNFC = true
+        default: throw TokenizerError.malformed("unsupported normalizer")
+        }
 
         // Ids come from the file, so each is checked, never narrowed blindly: a
         // negative id, one outside Int32 or one two tokens share is a malformed file.
@@ -84,7 +77,7 @@ final class NuExtractQwenTokenizer: Sendable {
                 guard let id = Int32(exactly: rawID), id >= 0 else { throw TokenizerError.malformed("added token id \(rawID) is out of range") }
                 addedTokens.append(AddedToken(token: token, scalars: Array(token.unicodeScalars), id: id,
                     lstrip: row["lstrip"] as? Bool ?? false, rstrip: row["rstrip"] as? Bool ?? false,
-                    normalized: row["normalized"] as? Bool ?? false))
+                    normalized: row["normalized"] as? Bool ?? false, special: row["special"] as? Bool ?? false))
                 reverse[id] = token
             }
         }

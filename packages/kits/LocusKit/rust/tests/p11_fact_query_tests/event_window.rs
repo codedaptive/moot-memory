@@ -1,3 +1,4 @@
+// codechi:test zit
 //! The event-time window selects facts before paging and binds the cursor.
 
 use std::collections::BTreeSet;

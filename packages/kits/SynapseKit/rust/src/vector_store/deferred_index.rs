@@ -33,6 +33,7 @@ impl VectorStore {
 
     pub fn begin_deferred_index(&self) -> Result<(), SynapseKitError> {
         let _permit = self.admission.ordinary()?;
+        self.ensure_commit_observer()?;
         let mut state = self.state.lock().map_err(|_| {
             SynapseKitError::StoreUnavailable("VectorStore: index mutex poisoned".into())
         })?;

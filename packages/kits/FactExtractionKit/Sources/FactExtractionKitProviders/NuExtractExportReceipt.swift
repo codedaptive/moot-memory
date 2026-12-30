@@ -44,18 +44,12 @@ public struct NuExtractExportReceipt: Sendable, Equatable {
             .appendingPathComponent(fileName, isDirectory: false)
     }
 
-    /// The receipt's bytes at `url`, read by ModelRuntimeKit's rules
-    /// (`ModelReceiptFile.readBytes`: a regular file, not a symlink, at most
-    /// `ModelReceiptFile.maximumBytes`), with its failure as this kit's.
-    ///
-    /// - Throws: `FactExtractionError.unavailable` when the file is missing or
-    ///   unreadable, `invalidRequest` for a symlink, another file type or an
-    ///   oversized file.
     public static func readBytes(at url: URL) throws -> Data {
         do { return try ModelReceiptFile.readBytes(at: url) } catch let failure as ModelPackageReceiptError {
             switch failure {
             case .unavailable(let message): throw FactExtractionError.unavailable("NuExtract \(message)")
             case .invalid(let message): throw FactExtractionError.invalidRequest("NuExtract \(message)")
+            case .tampered(let message): throw FactExtractionError.invalidRequest("NuExtract receipt tampered: \(message)")
             }
         }
     }

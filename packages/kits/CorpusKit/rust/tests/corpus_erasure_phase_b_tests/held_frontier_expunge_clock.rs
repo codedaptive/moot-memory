@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::*;
 
 /// S-249 and S-250 over a live clock, in two parts. Normal F: S holds no chunk and its held fact F

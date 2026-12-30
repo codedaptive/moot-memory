@@ -1,3 +1,4 @@
+// codechi:test rit
 //! A drawers subscription ends when its storage handles drop, and a dropped consumer is deregistered.
 
 use std::sync::mpsc::RecvTimeoutError;
@@ -18,7 +19,7 @@ use super::support::*;
 fn a_drawers_subscription_ends_when_every_handle_to_its_storage_is_dropped() {
     let base: Arc<dyn Storage> = Arc::new(InMemoryStorage::with_estate(Uuid::new_v4()));
     base.open(&SchemaDeclaration::new("SensitivityOutboundLifetimeProbe", 1, six_tables())).expect("schema");
-    let ceiling = SensitivityFilteredStorage::new(base.clone(), AdjectiveSensitivity::Elevated);
+    let ceiling = SensitivityFilteredStorage::new(base.clone(), AdjectiveSensitivity::Elevated, crate::support::fixed_clock::fixed_clock());
     let output = ceiling.observer().observe("drawers", every_event()).expect("observe");
     drop(ceiling);
     drop(base);
@@ -31,7 +32,7 @@ fn a_dropped_drawers_consumer_is_deregistered_at_the_next_send() {
     let f = fixture(None);
     let key = Uuid::new_v4();
     store(&f.inner, "drawers", key, Some(RESTRICTED));
-    let ceiling = SensitivityFilteredStorage::new(f.storage.clone(), AdjectiveSensitivity::Secret);
+    let ceiling = SensitivityFilteredStorage::new(f.storage.clone(), AdjectiveSensitivity::Secret, crate::support::fixed_clock::fixed_clock());
     let _upstreams = [f.observer.feed("drawers"), f.observer.feed("drawers")];
     let first = ceiling.observer().observe("drawers", every_event()).expect("observe");
     let second = ceiling.observer().observe("drawers", every_event()).expect("observe");

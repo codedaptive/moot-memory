@@ -35,6 +35,7 @@ impl VectorStore {
         }
 
         let _permit = self.admission.ordinary()?;
+        self.ensure_commit_observer()?;
         let _mutation = self.begin_durable_mutation()?;
         // Collect shadow generation for each model before the flip.
         let mut shadow_by_model: std::collections::HashMap<String, i64> = std::collections::HashMap::new();

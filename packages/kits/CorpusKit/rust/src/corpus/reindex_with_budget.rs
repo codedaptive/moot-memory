@@ -346,14 +346,6 @@ impl Corpus {
 
         eprintln!("[corpus] reindex: training complete — bases persisted");
 
-        // Phase 2 — re-embed every TRAINABLE slot's chunks under the just-retrained
-        // provider. Non-trainable providers (deterministic, CandleNL) are skipped for
-        // re-embedding: their vectors are item-local and invariant to basis retraining
-        // — the same embedding function applied to the same text always produces the
-        // same vector regardless of which distributional basis the trainable slots
-        // carry. Serial per slot: each re-embed already fans its embed compute across
-        // all cores and funnels one bulk single-writer transaction (replace_model_vectors).
-        //
         // STALE-VECTOR CLEANUP FOR NON-TRAINABLE SLOTS: Because non-trainable slots
         // never reach reembed_chunks (which calls replace_model_vectors and thus clears
         // the model's whole vector set before re-inserting), their rows for REMOVED

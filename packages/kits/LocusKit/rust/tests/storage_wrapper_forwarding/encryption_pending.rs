@@ -1,3 +1,4 @@
+// codechi:test zut
 //! `encryption_pending` gives the base's answer.
 
 use std::sync::Arc;

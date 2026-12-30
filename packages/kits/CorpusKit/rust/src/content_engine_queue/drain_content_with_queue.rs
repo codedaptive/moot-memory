@@ -18,6 +18,6 @@ impl CorpusContentEngine {
             .filter(|state| std::ptr::eq(queue, state.queue.as_ref()))
             .map(|state| Arc::clone(&state.terminal_completions))
             .unwrap_or_default();
-        self.drain_content_pass(queue, &terminal_completions)
+        self.drain_content_pass(queue, &terminal_completions, None)
     }
 }

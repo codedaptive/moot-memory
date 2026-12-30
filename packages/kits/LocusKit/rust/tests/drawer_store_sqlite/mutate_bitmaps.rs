@@ -1,3 +1,4 @@
+// codechi:test rit
 //! State and operational bitmap mutation on `SqliteDrawerStore`.
 
 use locus_kit::adjectives::{State, Trust};

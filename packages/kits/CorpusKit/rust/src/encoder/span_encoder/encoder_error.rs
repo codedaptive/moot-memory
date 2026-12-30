@@ -5,9 +5,6 @@ use std::fmt;
 /// Failure classes of building or running a span encoder.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EncoderError {
-    /// No usable model at the resolved location: the directory, the vocab
-    /// file or the weights are missing, or this build carries no inference
-    /// runtime (the `candle` feature is off).
     ModelUnavailable(String),
     /// `sha256(vocab.txt)` in the model directory differs from
     /// `EncoderModelSpec::tokenizer_hash`: the weights and the vocabulary the

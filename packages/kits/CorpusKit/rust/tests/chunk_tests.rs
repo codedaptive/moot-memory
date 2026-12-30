@@ -1,3 +1,4 @@
+// codechi:test rit
 // Tests for corpus-kit core types (Chunk, ScoredChunk).
 // Uses substrate's HLC directly -- the Chunk struct embeds the
 // substrate value, no flat-field decomposition.

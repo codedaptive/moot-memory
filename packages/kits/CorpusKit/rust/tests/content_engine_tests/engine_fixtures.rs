@@ -7,15 +7,15 @@ pub(crate) fn two_signal_engine() -> CorpusContentEngine {
     let storage = in_memory_storage();
     let config = CorpusContentConfiguration::new(
         CorpusOperatingMode::Standalone, CorpusIndexUnitPolicy::WholeContent).unwrap();
-    storage.migrate(&corpus_kit::standalone_declaration(false)).expect("migrate standalone profile");
+    crate::common::schema_store::migrate_standalone_profile(storage.as_ref(), false);
     let store = Arc::new(CorpusDocumentStore::new(Arc::clone(&storage)));
     let engine = CorpusContentEngine::open(
         Arc::clone(&storage),
         config,
         Arc::clone(&store) as Arc<dyn CorpusContentSource>,
         vec![
-            EmbeddingModelConfig::CandleNL { provider: Box::new(SpreadProvider { model: "test-spread-a".into() }) },
-            EmbeddingModelConfig::CandleNL { provider: Box::new(SpreadProvider { model: "test-spread-b".into() }) },
+            EmbeddingModelConfig::Pretrained { provider: Box::new(SpreadProvider { model: "test-spread-a".into() }) },
+            EmbeddingModelConfig::Pretrained { provider: Box::new(SpreadProvider { model: "test-spread-b".into() }) },
         ],
     )
     .expect("open engine");
@@ -75,7 +75,7 @@ pub(crate) fn released_float_estate() -> (CorpusContentEngine, Arc<CorpusDocumen
     use synapsekit::{VectorRepresentationClaims, VectorRepresentationKey};
 
     let storage = in_memory_storage();
-    storage.migrate(&corpus_kit::standalone_declaration(false)).unwrap();
+    crate::common::schema_store::migrate_standalone_profile(storage.as_ref(), false);
     let store = Arc::new(CorpusDocumentStore::new(Arc::clone(&storage)));
     store.put("harbour ferry and tide", "seed-a", NOW).unwrap();
     store.put("copper lantern and harbour", "seed-b", NOW).unwrap();
@@ -115,15 +115,15 @@ pub(crate) fn thirty_doc_engine() -> CorpusContentEngine {
     let storage = in_memory_storage();
     let config = CorpusContentConfiguration::new(
         CorpusOperatingMode::Standalone, CorpusIndexUnitPolicy::WholeContent).unwrap();
-    storage.migrate(&corpus_kit::standalone_declaration(false)).expect("migrate standalone profile");
+    crate::common::schema_store::migrate_standalone_profile(storage.as_ref(), false);
     let store = Arc::new(CorpusDocumentStore::new(Arc::clone(&storage)));
     let engine = CorpusContentEngine::open(
         Arc::clone(&storage),
         config,
         Arc::clone(&store) as Arc<dyn CorpusContentSource>,
         vec![
-            EmbeddingModelConfig::CandleNL { provider: Box::new(SpreadProvider { model: "test-spread-a".into() }) },
-            EmbeddingModelConfig::CandleNL { provider: Box::new(SpreadProvider { model: "test-spread-b".into() }) },
+            EmbeddingModelConfig::Pretrained { provider: Box::new(SpreadProvider { model: "test-spread-a".into() }) },
+            EmbeddingModelConfig::Pretrained { provider: Box::new(SpreadProvider { model: "test-spread-b".into() }) },
         ],
     )
     .expect("open engine");

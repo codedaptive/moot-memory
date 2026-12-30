@@ -1,11 +1,6 @@
-// drain_with_queue.rs: `Corpus::drain_with_queue`, the encode drain body shared by the worker and
-// the synchronous pump.
-
 use super::*;
 
 impl Corpus {
-    /// The shared drain body, parameterised by the backend handle so both the
-    /// background worker and the synchronous pump drive the same logic.
     /// Uses the stream-scoped `drain_for_stream` so it claims only `"encode"`
     pub(super) fn drain_with_queue(&self, queue: &IngestQueue) -> CorpusKitResult<usize> {
         let claimed = queue

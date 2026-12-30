@@ -1,3 +1,4 @@
+// codechi:test rit
 //! `drawers_in_wing` and `all_drawers` emit query metrics.
 //!
 //! §3 Drawer query emissions

@@ -29,10 +29,7 @@ impl Corpus {
             // Lsa: the caller built and trained the LsaProvider externally (term-
             // document matrix + Jacobi SVD). Retain the trainable box.
             EmbeddingModelConfig::Lsa { provider } => ProviderHandle::Trainable(provider),
-            // CandleNL: the caller loaded a CandleNLProvider from disk and passed
-            // it in as a Box<dyn EmbeddingProvider>. The provider owns its weights;
-            // no training step is needed or possible (not trainable).
-            EmbeddingModelConfig::CandleNL { provider } => ProviderHandle::Plain(provider),
+            EmbeddingModelConfig::Pretrained { provider } => ProviderHandle::Plain(provider),
         };
 
         // Capture the FRESH (untrained) basis factory and build the maintained-
@@ -84,19 +81,6 @@ impl Corpus {
             });
         }
 
-        // Load-on-open: if the provider is trainable AND a CURRENT basis is
-        // persisted for its (model_id, model_version), reconstruct the trained
-        // provider from that blob so the dense lane is trained-ready
-        // immediately after restart, without re-running training on every
-        // open. A non-trainable provider, or a trainable provider with
-        // no persisted basis, keeps the freshly-built handle.
-        //
-        // Format-version skew is recognised BEFORE decoding: a persisted blob
-        // carrying this provider's magic under another format version was
-        // written by an earlier codec. It is neither decoded nor served — the
-        // slot opens UNTRAINED (empty digest; the log names both versions) so
-        // the open-time reconcile / `mootx01 upgrade` retrain publishes a
-        // current basis over it.
         let served_basis: Option<PersistedBasis> = match (&fresh_basis_blob, handle.as_trainable()) {
             (Some(factory), Some(trainable)) => {
                 match basis_store.load(trainable.model_id(), trainable.model_version())? {

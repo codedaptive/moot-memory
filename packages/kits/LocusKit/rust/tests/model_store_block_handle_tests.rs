@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The encoder and fact-extractor model stores' blocks write through the
 //! block's own handle (PERSISTENCEKIT_SPEC B-2a), so each is one transaction
 //! on every backend, PostgreSQL included. `BlockHandleOnlyStorage` refuses a

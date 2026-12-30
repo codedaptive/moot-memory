@@ -31,14 +31,17 @@ public struct RuntimeArcticFactSelector: FactSpanListSelector {
     /// that fits (`ArcticGraphForm.graphLength`).
     static let maximumSpanBudget = 2046
 
-    /// The span's list under the manifest policy (`ArcticSelectorManifest.findings`,
-    /// threshold 0.5 and no cap when the manifest states none).
     public func find(text: String) async throws -> [FactTemplateFinding] {
         guard tokenizer.tokenize(text).count <= 512 else { throw FactExtractionError.invalidRequest("selector source exceeds 512 tokens") }
-        try await manager.register(descriptor: descriptor)
         let deadline = Date().addingTimeInterval(60)
-        let lease = try await manager.reserve(request: .init(ownerID: UUID().uuidString,
-            packageID: descriptor.packageID, priority: .background, requestBytes: Int64(text.utf8.count), deadline: deadline))
+        let lease: RuntimeReservation
+        do {
+            try await manager.register(descriptor: descriptor)
+            lease = try await manager.reserve(request: .init(ownerID: UUID().uuidString,
+                packageID: descriptor.packageID, priority: .background, requestBytes: Int64(text.utf8.count), deadline: deadline))
+        } catch let failure as RuntimeFailure {
+            throw Self.mapFailure(failure)
+        }
         do {
             let session = try await manager.session(packageID: descriptor.packageID, reservation: lease)
             let labels = manifest.routingLabels, id = UUID()
@@ -56,6 +59,8 @@ public struct RuntimeArcticFactSelector: FactSpanListSelector {
             await manager.release(reservation: lease)
             return try ArcticSelectorManifest.findings(categories: categories, variants: variants,
                 threshold: manifest.threshold ?? 0.5, topK: manifest.topK)
+        } catch let failure as RuntimeFailure {
+            await manager.release(reservation: lease); throw Self.mapFailure(failure)
         } catch { await manager.release(reservation: lease); throw error }
     }
 }

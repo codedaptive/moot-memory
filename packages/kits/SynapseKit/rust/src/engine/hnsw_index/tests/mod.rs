@@ -13,5 +13,6 @@ fn v3(x: f32, y: f32, z: f32) -> Vec<f32> {
 
 mod basics;
 mod bulk_build_order;
+mod holds_live_vector;
 mod recall;
 mod stored_norm;

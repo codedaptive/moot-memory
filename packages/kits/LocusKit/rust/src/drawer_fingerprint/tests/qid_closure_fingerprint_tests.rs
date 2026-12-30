@@ -1,3 +1,4 @@
+// codechi:test rit
 // EstateFingerprintFamilies::fingerprint: the Q-ID closure facet.
 
 use super::{sample, UUID_A};

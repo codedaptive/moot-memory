@@ -1,111 +1,37 @@
 // CorpusSchemaProfile.swift
 //
-// Explicit operating-profile schema declarations. The operating mode, the
+// The operating-profile schema declarations. Each table belongs to one
+// component declaration, which creates it under its own kit ID; a profile
+// declares no table and records only the profile version. The component lists
+// are in CorpusSchemaProfile+AttachedComponents.swift and
+// CorpusSchemaProfile+StandaloneComponents.swift. The operating mode, the
 // index-unit policy and their validation are in CorpusOperatingMode.swift,
 // CorpusIndexUnitPolicy.swift and CorpusContentConfiguration.swift.
 //
-// CorpusKit publishes exactly two schema profiles:
-//
-//   STANDALONE — CorpusKit owns canonical documents. `corpus_documents`
-//   (+ its change journal), the derived tables, `corpus_index_state`,
-//   and — only when passage indexing is enabled — `corpus_passages`
-//   (token-budgeted UTF-8 RANGES; a passage row holds no verbatim text).
-//
-//   ATTACHED — LocusKit Drawers are canonical; GLK owns the adapter. The
-//   attached declaration carries ONLY rebuildable derived state, keyed by
-//   canonical content ID (the Drawer ID): iix_termfreqs + iix_doclens,
-//   corpus_provider_basis + corpus_provider_counts, and
-//   corpus_index_state. It EXCLUDES chunks, corpus_metadata,
-//   corpus_documents, corpus_passages, and removed_sources — source
-//   removal in attached mode is a source change that removes the
-//   corresponding derived rows, not a second durable removal truth.
-//
-// The legacy `BundleStore` declaration (chunks + corpus_metadata) remains
-// separately addressable for 1.0 standalone compatibility and migration
-// tests. It is NOT part of either profile and must not be imported into
-// `GeniusLocusKitSchema`.
+// The `BundleStore` declaration (chunks + corpus_metadata) serves the 1.0
+// standalone `Corpus` surface. It is not a component of either profile and
+// must not be imported into `GeniusLocusKitSchema`.
 
-import Foundation
 import PersistenceKit
 
-/// The two published operating-profile declarations.
+/// The two published operating profiles: their version declarations and the
+/// component declarations that own their tables.
 public enum CorpusSchemaProfile {
 
-    /// The standalone profile: canonical documents + change journal,
-    /// derived index tables, checkpoint lane, and (optionally) the
-    /// passage-range table.
-    public static func standaloneDeclaration(
-        passageIndexing: Bool = false
-    ) -> SchemaDeclaration {
-        var components: [SchemaDeclaration] = [
-            CorpusDocumentStore.schemaDeclaration,
-            CorpusIndexStateStore.schemaDeclaration,
-            CorpusProviderCoverageStore.schemaDeclaration,
-            CorpusProviderConfigurationStore.schemaDeclaration,
-            InvertedIndexStore.schemaDeclaration,
-            BasisStore.schemaDeclaration,
-            CorpusProviderCountsStore.schemaDeclaration,
-        ]
-        var tables = CorpusDocumentStore.schemaDeclaration.tables
-            + CorpusIndexStateStore.schemaDeclaration.tables
-            + CorpusProviderCoverageStore.schemaDeclaration.tables
-            + CorpusProviderConfigurationStore.schemaDeclaration.tables
-            + InvertedIndexStore.schemaDeclaration.tables
-            + BasisStore.schemaDeclaration.tables
-            + CorpusProviderCountsStore.schemaDeclaration.tables
-        var indices = CorpusDocumentStore.schemaDeclaration.indices
-            + CorpusIndexStateStore.schemaDeclaration.indices
-            + InvertedIndexStore.schemaDeclaration.indices
-#if CORPUSKIT_STANDALONE_PASSAGES
-        // The policy row is standalone database authority. It is not part of
-        // the attached schema and therefore cannot enter a GLK estate.
-        components.append(CorpusIndexConfigurationStore.schemaDeclaration)
-        tables += CorpusIndexConfigurationStore.schemaDeclaration.tables
-        if passageIndexing {
-            tables.append(passagesTable)
-            indices.append(IndexDeclaration(
-                name: "idx_corpus_passages_content",
-                table: "corpus_passages",
-                columns: ["content_id"]))
-        }
-#else
-        precondition(!passageIndexing,
-                     "standalone passage indexing is not compiled in this build")
-#endif
-        return SchemaDeclaration(
-            kitID: "CorpusKitStandalone",
-            version: profileVersion(of: components),
-            tables: tables,
-            indices: indices)
+    /// The standalone profile's version row. It declares no table, index or
+    /// migration; `standaloneComponentDeclarations` own the tables and open first.
+    public static func standaloneDeclaration() -> SchemaDeclaration {
+        versionDeclaration(kitID: "CorpusKitStandalone", components: standaloneComponentDeclarations)
     }
 
-    /// The attached profile: ONLY rebuildable derived state, keyed by the
-    /// canonical content ID (the Drawer ID). No canonical content table of
-    /// any kind — opening an attached Corpus creates no place where text
-    /// could be copied.
+    /// The attached profile's version row. It declares no table, index or
+    /// migration; `attachedComponentDeclarations` own the tables and open first.
     public static var attachedDeclaration: SchemaDeclaration {
-        SchemaDeclaration(
-            kitID: "CorpusKitAttached",
-            version: profileVersion(of: [
-                CorpusIndexStateStore.schemaDeclaration,
-                CorpusProviderCoverageStore.schemaDeclaration,
-                CorpusProviderConfigurationStore.schemaDeclaration,
-                InvertedIndexStore.schemaDeclaration,
-                BasisStore.schemaDeclaration,
-                CorpusProviderCountsStore.schemaDeclaration
-            ]),
-            tables: CorpusIndexStateStore.schemaDeclaration.tables
-                + CorpusProviderCoverageStore.schemaDeclaration.tables
-                + CorpusProviderConfigurationStore.schemaDeclaration.tables
-                + InvertedIndexStore.schemaDeclaration.tables
-                + BasisStore.schemaDeclaration.tables
-                + CorpusProviderCountsStore.schemaDeclaration.tables,
-            indices: CorpusIndexStateStore.schemaDeclaration.indices
-                + InvertedIndexStore.schemaDeclaration.indices)
+        versionDeclaration(kitID: "CorpusKitAttached", components: attachedComponentDeclarations)
     }
 
-    /// Table names a profile must NEVER contain in attached mode — the
-    /// exclusion list the profile test and the migration verifier assert.
+    /// Table names no attached component may declare: the exclusion list the
+    /// profile test and the migration verifier assert.
     public static let attachedExcludedTables: Set<String> = [
         "chunks", "corpus_metadata", "corpus_documents",
         "corpus_passages", "corpus_index_configuration",
@@ -115,32 +41,9 @@ public enum CorpusSchemaProfile {
         "corpus_erasures", "corpus_sync_engine_state"
     ]
 
-    /// The standalone passage-range table (declared only when passage
-    /// indexing is enabled). A passage row is
-    /// (content_id, revision, digest, utf8_start, utf8_length, passage_id)
-    /// — a RANGE over canonical text; it holds no verbatim text.
-#if CORPUSKIT_STANDALONE_PASSAGES
-    static var passagesTable: TableDeclaration {
-        TableDeclaration(
-            name: "corpus_passages",
-            columns: [
-                .text("passage_id", nullable: false),
-                .text("content_id", nullable: false),
-                .int("revision", nullable: false),
-                .text("digest", nullable: false),
-                .int("utf8_start", nullable: false),
-                .int("utf8_length", nullable: false),
-                .text("policy_fingerprint", nullable: false)
-            ],
-            primaryKey: ["passage_id"]
-        )
-    }
-#endif
-
-    /// A profile's version is the sum of its component declarations' live
-    /// versions — the same live-sum convention as the GLK composite (never
-    /// a hand-copied literal).
-    private static func profileVersion(of components: [SchemaDeclaration]) -> Int {
-        components.reduce(0) { $0 + $1.version }
+    /// A profile's version is the sum of its components' declared versions, so
+    /// a component bump moves the profile with no second number to maintain.
+    private static func versionDeclaration(kitID: String, components: [SchemaDeclaration]) -> SchemaDeclaration {
+        SchemaDeclaration(kitID: kitID, version: components.reduce(0) { $0 + $1.version }, tables: [])
     }
 }

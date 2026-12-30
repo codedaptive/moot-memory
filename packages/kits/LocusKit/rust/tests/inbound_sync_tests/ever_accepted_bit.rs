@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The ever-accepted bit: carried from a peer, and marked by an accepted state.
 
 use std::collections::BTreeMap;
@@ -42,7 +43,7 @@ fn the_ever_accepted_bit_is_carried_and_an_accepted_state_marks_it() {
                      ColumnDeclaration::bitmap("adjectiveBitmap"), ColumnDeclaration::bitmap("operationalBitmap")],
                 vec!["id".to_string()]),
         ])).expect("schema");
-        Minimal { seam: InboundSyncStorage::new(base.clone()), base, _scratch: scratch }
+        Minimal { seam: InboundSyncStorage::new(base.clone(), crate::support::fixed_clock::fixed_clock()), base, _scratch: scratch }
     };
     let send = |m: &Minimal, content: &str, state: i64, bits: Option<i64>| {
         let mut values = row(Some(content), bits.map(TypedValue::Bitmap));

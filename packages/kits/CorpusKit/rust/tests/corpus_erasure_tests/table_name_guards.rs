@@ -1,3 +1,4 @@
+// codechi:test rit
 // Past 150 lines: one case, § 13 T1, that walks every table-name spelling through each seam guard and collects every failure, so one run names every bypass.
 use super::*;
 

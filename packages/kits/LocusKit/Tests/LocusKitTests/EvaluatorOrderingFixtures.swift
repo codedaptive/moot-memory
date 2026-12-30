@@ -47,6 +47,8 @@ final class TieReadStorage: Storage, Sendable {
     var encryptionPending: Bool { inner.encryptionPending }
     func open(schema: SchemaDeclaration) async throws { try await inner.open(schema: schema) }
     func openExisting(schema: SchemaDeclaration) async throws { try await inner.openExisting(schema: schema) }
+    func openExistingForUpgrade(schema: SchemaDeclaration) async throws { try await inner.openExistingForUpgrade(schema: schema) }
+    func databaseHasUserTables() async throws -> Bool { try await inner.databaseHasUserTables() }
     func tableExists(_ name: String) async throws -> Bool { try await inner.tableExists(name) }
     func hasNoTables() async throws -> Bool { try await inner.hasNoTables() }
     func schemaLedgerVersion(for kitID: String) async throws -> SchemaLedgerVersion {

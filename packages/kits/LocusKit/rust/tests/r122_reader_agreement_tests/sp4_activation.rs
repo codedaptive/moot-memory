@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Liveness: encoder activation clears bit 14 only on living facts.
 
 use std::sync::Arc;

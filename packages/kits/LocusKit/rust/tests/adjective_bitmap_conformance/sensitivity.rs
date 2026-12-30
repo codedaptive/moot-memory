@@ -1,3 +1,4 @@
+// codechi:test zit
 //! The AdjectiveSensitivity axis against the cookbook §2.8 verification table.
 //!
 //! AdjectiveSensitivity (cookbook §2.3 / §2.8 rows 11-14)

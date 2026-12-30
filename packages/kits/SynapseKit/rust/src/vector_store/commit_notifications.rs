@@ -20,7 +20,8 @@ impl VectorStore {
     /// A delayed insert therefore cannot resurrect a row a later commit deleted.
     /// The publication lock covers this method; the state lock covers validation
     /// and installation together, but never a gated table read. It installs
-    /// nothing while a deferred-index window is open.
+    /// nothing while a deferred-index window is open. A change whose address does
+    /// not resolve installs a full recovery snapshot, which drops every float lane.
     pub(super) fn install_commit_notifications(&self, drain_all: bool) -> Result<(), SynapseKitError> {
         loop {
             let (revision, count, positions) = {
@@ -28,18 +29,10 @@ impl VectorStore {
                     .map_err(|e| SynapseKitError::StoreUnavailable(e.to_string()))?;
                 Self::collect_commit_notifications(&mut state);
                 if !Self::commit_work_pending(&state) { return Ok(()); }
-                // Each address expands into three predicate terms. Leave room
-                // below SQLite's expression-depth bound for the outer disjunction.
                 let count = state.commit_queue.len().min(PAYLOAD_QUERY_ID_CHUNK / 4);
-                let mut positions = std::collections::BTreeSet::new();
-                for (index, change) in state.commit_queue.iter().take(count).enumerate() {
-                    if let Some((position, _)) = Self::queued_commit_address(&state, index, change)? {
-                        positions.insert(position);
-                    }
-                }
-                (state.store_revision, count, positions)
+                (state.store_revision, count, Self::queued_positions(&state, count))
             };
-            let (registry, rows) = self.read_committed_resident_rows(Some(&positions))?;
+            let (registry, rows) = self.read_committed_resident_rows(positions.as_ref())?;
             let mut state = self.state.lock()
                 .map_err(|e| SynapseKitError::StoreUnavailable(e.to_string()))?;
             Self::collect_commit_notifications(&mut state);
@@ -48,34 +41,42 @@ impl VectorStore {
                 if !drain_all { return Ok(()); }
                 continue;
             }
+            let Some(positions) = positions else {
+                Self::install_recovery_snapshot_locked(&mut state, &registry, &rows)?;
+                continue;
+            };
             self.apply_committed_notification_rows(&mut state, &registry, &rows, &positions, count)?;
-            // The worker yields its strong references and publication lock after
-            // one prefix, even under a continuous stream, so shutdown cannot be
-            // postponed indefinitely by notification backlog.
             if !drain_all { return Ok(()); }
         }
+    }
+
+    fn queued_positions(state: &HotState, count: usize) -> Option<std::collections::BTreeSet<VectorExactKey>> {
+        let mut positions = std::collections::BTreeSet::new();
+        for (index, change) in state.commit_queue.iter().take(count).enumerate() {
+            match Self::queued_commit_address(state, index, change) {
+                Ok(Some((position, _))) => { positions.insert(position); }
+                Err(_) if index >= state.snapshot_commit_prefix => return None,
+                Ok(None) | Err(_) => {}
+            }
+        }
+        Some(positions)
     }
 
     pub(super) fn apply_committed_notification_rows(
         &self, state: &mut HotState, registry: &[StorageRow], rows: &[StorageRow],
         positions: &std::collections::BTreeSet<VectorExactKey>, count: usize,
     ) -> Result<(), SynapseKitError> {
-        Self::remember_commit_positions(state, rows)?;
+        Self::remember_commit_positions(state, rows);
         let generations = Self::generation_stamp_from_rows(registry);
         let serving = Self::serving_notification_rows(&generations, rows)?;
         let (binary, retired) = Self::notification_binary_delta(state, positions, &serving);
         self.mirror_binary_write_behind_locked(state, binary)?;
         Self::retire_binary_positions_locked(state, &retired)?;
-        // Float lane (SPEC B-3f, B-13h): a serving-generation delete drops the
-        // model's lane; a serving-generation insert or update applies the row
-        // the table holds now at its position (none: the row is gone or no
-        // longer serving, so the lane drops). Shadow-generation events touch
-        // nothing (SPEC B-16a).
         let changes: Vec<_> = state.commit_queue.iter().take(count).cloned().collect();
         let mut written: Vec<ServingFloatRow> = Vec::new();
         let mut seen = std::collections::HashSet::new();
         for (index, change) in changes.iter().enumerate() {
-            let Some((position, generation)) = Self::queued_commit_address(state, index, change)? else { continue };
+            let Ok(Some((position, generation))) = Self::queued_commit_address(state, index, change) else { continue };
             if generation != generations.get(&position.model_id).copied().unwrap_or(0) { continue; }
             match change.event {
                 StorageEvent::Delete => Self::drop_float_lane_locked(state, &position.model_id),

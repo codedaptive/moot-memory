@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::*;
 
 /// C3: an inbound erasure at or below the held stamp rewrites nothing, and the bounded scrub

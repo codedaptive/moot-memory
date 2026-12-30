@@ -1,3 +1,4 @@
+// codechi:test zit
 //! g2-g4: a fresh batch files every pair, a retry finds them existing, and a
 //! duplicate pair files once.
 

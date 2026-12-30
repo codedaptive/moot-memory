@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The post-commit tunnel.add_count metric.
 //! `CapturingSink` and `TelemetryReset` are this test's own sink fake and reset guard, so they stay here, not in support.rs.
 

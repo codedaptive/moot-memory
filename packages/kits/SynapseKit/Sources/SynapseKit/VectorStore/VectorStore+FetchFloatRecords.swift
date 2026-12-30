@@ -8,10 +8,11 @@ extension VectorStore {
 
     /// Fetch the float32 rows for ONE modelID and the caller's selected
     /// generation from the `vectors` table, sorted by VectorRecordKey natural
-    /// order, so the cross-language scan order matches. Scoping the fetch to a
-    /// single modelID guarantees a uniform stride (one dimension per model), so
-    /// the resulting resident array — and the FloatBruteForceIndex built from it
-    /// — never mixes dimensions across models.
+    /// order, so the cross-language scan order matches. Scoping the fetch to
+    /// one modelID keeps one model's rows in one resident array and the
+    /// FloatBruteForceIndex built from it. A float32 row whose byte count is
+    /// not `dim × 4` fails `decodePayload(from:)` and is skipped here; the array
+    /// relies on the writers' one-dimension-per-model contract for the rest.
     func _fetchFloatRecords(
         modelID: String, generation: Int64
     ) async throws -> [(key: VectorRecordKey, payload: VectorPayload)] {
@@ -40,6 +41,7 @@ extension VectorStore {
         for row in rows {
             guard case let .text(itemID) = row["item_id"] ?? .null,
                   case let .int(vectorIndex) = row["vector_index"] ?? .null,
+                  vectorIndex >= 0, vectorIndex <= Int64(UInt32.max),
                   case let .text(rawModelID) = row["model_id"] ?? .null,
                   case let .text(rawModelVersion) = row["model_version"] ?? .null,
                   let payload = Self.decodePayload(from: row),

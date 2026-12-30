@@ -19,4 +19,12 @@ struct CorpusKitHostingTests {
             _ = try await CorpusKitHosting.refusing("m") { () async throws -> Int in throw EncoderError.loadFailed("x") }
         }
     }
+
+    @Test(arguments: [(String?.none, false), ("reason", true)])
+    func hostedIsDeadFollowsTheDeadReason(_ reason: String?, _ dead: Bool) async {
+        let encoder = CorpusKitHosting.HostedEncoder(model: "m", encoder: MarkedEncoder(deadReason: reason))
+        let scorer = CorpusKitHosting.HostedScorer(model: "m", scorer: MarkedScorer(deadReason: reason))
+        #expect(await encoder.isDead() == dead)
+        #expect(await scorer.isDead() == dead)
+    }
 }

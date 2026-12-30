@@ -259,6 +259,14 @@ impl Storage for RefusingStorage {
         self.inner.current_schema_version()
     }
 
+    fn current_schema_version_for(&self, kit_id: &str) -> StorageResult<i32> {
+        self.inner.current_schema_version_for(kit_id)
+    }
+
+    fn open_existing(&self, schema: &SchemaDeclaration) -> StorageResult<()> {
+        self.inner.open_existing(schema)
+    }
+
     fn rename_schema_kit(&self, old_kit_id: &str, new_kit_id: &str) -> StorageResult<SchemaKitRenameOutcome> {
         self.inner.rename_schema_kit(old_kit_id, new_kit_id)
     }
@@ -276,6 +284,8 @@ impl Storage for RefusingStorage {
             block(&RefusingTxn { inner: txn, refusal: self.refusal.clone() })
         })
     }
+    fn open_existing_for_upgrade(&self, schema: &SchemaDeclaration) -> StorageResult<()> { self.inner.open_existing_for_upgrade(schema) }
+    fn database_has_user_tables(&self) -> StorageResult<bool> { self.inner.database_has_user_tables() }
 }
 
 /// An open store on one backend whose storage is wrapped by `refusal`. The store is

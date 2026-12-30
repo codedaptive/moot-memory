@@ -2,6 +2,8 @@
 // One function of 304 lines; stays whole under the small-files conversion's no-logic-change rule.
 
 use super::*;
+use crate::drain_claim_gate::refuses;
+use queuekit::QueueClaimGate;
 
 impl CorpusContentEngine {
     /// Process one claimed batch: index every job, commit the batch-boundary
@@ -13,6 +15,7 @@ impl CorpusContentEngine {
         terminal_completions: &ContentTerminalCompletions,
         batch: &[Job],
         unit_session_id: &str,
+        settle_gate: Option<&Arc<dyn QueueClaimGate>>,
     ) -> CorpusKitResult<ContentDrainPass> {
         // One resident-index rebuild per burst.
         self.begin_deferred_vector_index()?;
@@ -276,15 +279,12 @@ impl CorpusContentEngine {
             self.fire_on_encoded(&encoded_ids, unit_session_id);
         }
         self.drain_progress.fetch_add(phase_tick, Ordering::Release);
-        // Post-ingest young-basis settle: fires only when nothing further is
-        // pending (this batch is committed above; it may still be in-flight
-        // until the reply below, which keeps the settle's embedding work
-        // inside drain-completion accounting — same rationale as the
-        // fire_on_encoded ordering). A retrain runs the reindex pass, whose
-        // resident-index publish also ends the deferred-index window
-        // drain_claimed_batch opened for this batch. See
-        // settle_young_basis_if_grown.
-        self.settle_young_basis_if_grown(batch_now_millis, false)?;
+        let settle_skipped_at = if refuses(settle_gate) {
+            Some(batch_now_millis)
+        } else {
+            self.settle_young_basis_if_grown(batch_now_millis, false)?;
+            None
+        };
         self.drain_progress.fetch_add(phase_tick, Ordering::Release);
         // Each reply remains active until its transaction commits, rolls back,
         // or unwinds; earlier committed replies remain observable as progress.
@@ -309,6 +309,7 @@ impl CorpusContentEngine {
         Ok(ContentDrainPass {
             claimed: batch.len(),
             deferred_busy: deferred_busy.len(),
+            settle_skipped_at,
         })
     }
 }

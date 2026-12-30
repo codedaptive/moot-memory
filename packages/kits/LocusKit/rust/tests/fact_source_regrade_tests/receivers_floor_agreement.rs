@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Receivers agree on a floor's trust and after a relaxation, whichever lands first.
 //!
 //! The filed-access floor (LOCUSKIT_SPEC § FACT_SOURCE_REGRADE, Floor and Upgrade)
@@ -46,7 +47,7 @@ fn receivers_agree_after_a_relaxation_fact_or_drawer_first_and_the_stale_source_
     for (label, sent, drawer_first) in [("fact first", &fact, false), ("drawer first", &fact, true),
         ("no sender floor", &unfloored, false), ("insert-time row", &insert_time, false)] {
         let b = fixture_named("b");
-        let seam = InboundSyncStorage::new(b.storage.clone());
+        let seam = InboundSyncStorage::new(b.storage.clone(), crate::support::fixed_clock::fixed_clock());
         let mut sent = sent.clone();
         let id = "00000000-0000-4000-8000-00000000e0ab";
         sent.insert("id".into(), TypedValue::Text(id.into()));
@@ -64,7 +65,7 @@ fn receivers_agree_after_a_relaxation_fact_or_drawer_first_and_the_stale_source_
     // tightening when the tightened fact arrives, so it floors the tightened
     // field and stays stricter after the relaxation.
     let c = fixture_named("c");
-    let seam = InboundSyncStorage::new(c.storage.clone());
+    let seam = InboundSyncStorage::new(c.storage.clone(), crate::support::fixed_clock::fixed_clock());
     let mut sent = unfloored.clone();
     let id = "00000000-0000-4000-8000-00000000e0ac";
     sent.insert("id".into(), TypedValue::Text(id.into()));

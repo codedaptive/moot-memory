@@ -3,7 +3,7 @@ import PersistenceKit
 @testable import CorpusKit
 import CorpusKitProviders
 
-/// Every schema declaration this target ships has a migration ladder that ends
+/// Each table-owning declaration in this list has a migration ladder that ends
 /// exactly at its declared version (PERSISTENCEKIT_SPEC I-7,
 /// `SchemaDeclaration.ladderEndsAtDeclaredVersion`). A ladder that stopped
 /// below would let the runner stamp the declared version past operations that
@@ -22,19 +22,14 @@ struct SchemaLadderEndTests {
             ("CorpusProviderConfigurationStore", CorpusProviderConfigurationStore.schemaDeclaration),
             ("CorpusProviderCountsStore", CorpusProviderCountsStore.schemaDeclaration),
             ("CorpusProviderCoverageStore", CorpusProviderCoverageStore.schemaDeclaration),
-            ("CorpusSchemaProfile.attached", CorpusSchemaProfile.attachedDeclaration),
-            ("CorpusSchemaProfile.standalone", CorpusSchemaProfile.standaloneDeclaration()),
             ("CorpusSyncEngineStateStore", CorpusSyncEngineStateStore.schemaDeclaration),
             ("InvertedIndexStore", InvertedIndexStore.schemaDeclaration),
             ("RemovedSourceStore", RemovedSourceStore.schemaDeclaration),
             ("WingLexiconStore.payload", WingLexiconStore.payloadSchemaDeclaration),
         ]
         #if CORPUSKIT_STANDALONE_PASSAGES
-        // The index configuration store and the passage-indexing profile
-        // exist only in the standalone passage build.
         let declarations = shipped + [
             ("CorpusIndexConfigurationStore", CorpusIndexConfigurationStore.schemaDeclaration),
-            ("CorpusSchemaProfile.standalone passages", CorpusSchemaProfile.standaloneDeclaration(passageIndexing: true)),
         ]
         #else
         let declarations = shipped

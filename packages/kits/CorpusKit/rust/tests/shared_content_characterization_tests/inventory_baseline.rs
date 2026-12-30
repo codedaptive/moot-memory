@@ -1,3 +1,4 @@
+// codechi:test rit
 // capture_inventory over a Corpus build: every derived table's row count, and deterministic folds across builds.
 use corpus_kit::Corpus;
 use persistence_kit::database_inventory::capture_inventory;

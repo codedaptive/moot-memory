@@ -1,3 +1,4 @@
+// codechi:test zit
 //! g6 and g7: outcome values compare by value, and a one-element batch answers as a
 //! single filing does.
 

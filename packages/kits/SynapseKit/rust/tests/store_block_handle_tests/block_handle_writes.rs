@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Vector, span, shadow publish and HNSW persist writes use the block handle.
 
 use super::*;

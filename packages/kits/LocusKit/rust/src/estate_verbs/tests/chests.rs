@@ -19,17 +19,15 @@ fn identical_content_does_not_collapse_chests() {
     let room_id = ns.get_node(Uuid::parse_str(&chests[0].chest_node_id).unwrap()).unwrap().unwrap().parent_id.unwrap();
     let hex = chests[0].low_key.hex();
     use crate::node_store::NodeStore;
-    assert_eq!(chests[0].chest_node_id, NodeStore::chest_id(room_id, &NodeStore::chest_name(&hex, false, 0)).to_string());
-    assert_eq!(chests[1].chest_node_id, NodeStore::chest_id(room_id, &NodeStore::chest_name(&hex, false, 1)).to_string(),
+    assert_eq!(chests[0].chest_node_id, NodeStore::chest_id(room_id, &NodeStore::chest_name(&hex, false, 0)).to_string().to_uppercase());
+    assert_eq!(chests[1].chest_node_id, NodeStore::chest_id(room_id, &NodeStore::chest_name(&hex, false, 1)).to_string().to_uppercase(),
         "the second range at a key is named by ordinal and gets its own derived id");
     assert_eq!(audit_count(&estate), audit_before + 1);
     // A new capture at the same key joins the newest range at that key.
     let more = estate.capture(chest_frame("the same note every time", "study"), 1_700_000_200_000).unwrap();
-    assert_eq!(more.parent_node_id, chests[1].chest_node_id);
+    assert_eq!(crate::id_binding::id_key(&more.parent_node_id), chests[1].chest_node_id);
 }
 
-// slow: The fixed 250-row fill needs 501 visible rows in each of two estates
-// and 251 hidden rows to prove the independent three-/two-chest deals.
 #[test]
 fn hidden_drawers_deal_apart() {
     use crate::adjectives::AdjectiveSensitivity;
@@ -81,9 +79,11 @@ fn hidden_drawers_deal_apart() {
     let mut secret = chest_frame("a brand new secret", "study");
     secret.sensitivity = AdjectiveSensitivity::Secret;
     let placed_secret = estate.capture(secret, 1_700_000_200_000).unwrap();
-    assert!(hidden_chests.contains(&placed_secret.parent_node_id));
+    assert!(hidden_chests.contains(&crate::id_binding::id_key(&placed_secret.parent_node_id)));
     let placed_visible = estate.capture(chest_frame("a brand new visible note", "study"), 1_700_000_200_001).unwrap();
-    assert!(!hidden_chests.contains(&placed_visible.parent_node_id) && placed_visible.parent_node_id != room_id.to_string());
+    let visible_parent = crate::id_binding::id_key(&placed_visible.parent_node_id);
+    assert!(!hidden_chests.contains(&visible_parent) && visible_parent != room_id.to_string().to_uppercase());
+    assert!(chests.iter().any(|c| c.chest_node_id == visible_parent));
 }
 
 fn chest_frame(content: &str, room: &str) -> CaptureFrame {
@@ -133,7 +133,7 @@ fn chest_rebin_deals_sorted_keys_into_derived_chests() {
     lows.sort();
     assert_eq!(lows, chests.iter().map(|c| c.low_key).collect::<Vec<_>>(), "chests come back in key order");
     for chest in &chests {
-        assert_eq!(chest.chest_node_id, crate::node_store::NodeStore::chest_id(room_id, &chest.low_key.hex()).to_string());
+        assert_eq!(chest.chest_node_id, crate::node_store::NodeStore::chest_id(room_id, &chest.low_key.hex()).to_string().to_uppercase());
         assert_eq!(ns.get_node(Uuid::parse_str(&chest.chest_node_id).unwrap()).unwrap().unwrap().depth, 3);
     }
     assert_eq!(audit_count(&estate), audit_before + 1, "one event per re-bin");
@@ -143,8 +143,8 @@ fn chest_rebin_deals_sorted_keys_into_derived_chests() {
     assert_eq!(ids_after, drawers.iter().map(|d| d.id.clone()).collect::<HashSet<_>>());
     let chest_ids: HashSet<String> = chests.iter().map(|c| c.chest_node_id.clone()).collect();
     for d in &after {
-        assert!(chest_ids.contains(&d.parent_node_id));
-        assert_eq!(d.parent_node_id, expected_chest(&d.content, &chests));
+        assert!(chest_ids.contains(&crate::id_binding::id_key(&d.parent_node_id)));
+        assert_eq!(crate::id_binding::id_key(&d.parent_node_id), expected_chest(&d.content, &chests));
     }
     // ADR-027 D1: each chest carries its own root and the room folds
     // them. The re-bin itself stores every chest's root and rolls the
@@ -192,13 +192,13 @@ fn chest_capture_and_reanchor_place_by_key_and_withdraw_rolls_up() {
     let ns = estate.node_store().unwrap().clone();
 
     let fresh = estate.capture(chest_frame("a fresh note about gardening", "study"), 1_700_000_101_000).unwrap();
-    assert_eq!(fresh.parent_node_id, expected_chest(&fresh.content, &chests));
+    assert_eq!(crate::id_binding::id_key(&fresh.parent_node_id), expected_chest(&fresh.content, &chests));
 
     let elsewhere = estate.capture(chest_frame("moved from the kitchen", "kitchen"), 1_700_000_102_000).unwrap();
     assert_eq!(ns.get_node(Uuid::parse_str(&elsewhere.parent_node_id).unwrap()).unwrap().unwrap().depth, 2);
     estate.reanchor_at(&elsewhere.id, Some("study"), None, None, 1_700_000_102_500).unwrap();
     let moved = estate.store.get_drawer(&elsewhere.id).unwrap().unwrap();
-    assert_eq!(moved.parent_node_id, expected_chest(&moved.content, &chests));
+    assert_eq!(crate::id_binding::id_key(&moved.parent_node_id), expected_chest(&moved.content, &chests));
     assert_eq!(estate.store.drawers_in_wing_room("w", "study").unwrap().len(), 302);
     assert!(estate.store.drawers_in_wing_room("w", "kitchen").unwrap().is_empty());
 
@@ -226,9 +226,10 @@ fn chest_empty_room_rebin_retires_chests_and_revives_them_by_id() {
     let back = estate.capture(chest_frame("short again", "study"), 1_700_000_201_000).unwrap();
     let room_id = Uuid::parse_str(&back.parent_node_id).unwrap();
     assert_eq!(ns.get_node(room_id).unwrap().unwrap().depth, 2);
+    assert_eq!(estate.containers_in("w", "study").unwrap()[0].chest_node_id, room_id.to_string().to_uppercase(), "containers_in reports the room id upper-case");
     assert_eq!(estate.rebin_room("w", "study", 1_700_000_300_000).unwrap(), 1);
     let revived = estate.chests_in("w", "study").unwrap();
-    assert_eq!(revived[0].chest_node_id, crate::node_store::NodeStore::chest_id(room_id, &revived[0].low_key.hex()).to_string());
+    assert_eq!(revived[0].chest_node_id, crate::node_store::NodeStore::chest_id(room_id, &revived[0].low_key.hex()).to_string().to_uppercase());
     assert!(ns.get_node(Uuid::parse_str(&revived[0].chest_node_id).unwrap()).unwrap().unwrap().is_active());
     assert!(estate.chests_in("w", "no-such-room").unwrap().is_empty());
     assert!(estate.rebin_room("w", "no-such-room", 1_700_000_400_000).is_err());

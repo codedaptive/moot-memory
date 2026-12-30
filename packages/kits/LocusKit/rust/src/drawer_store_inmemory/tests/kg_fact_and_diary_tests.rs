@@ -1,3 +1,4 @@
+// codechi:test zit
 //! KG facts filed for a drawer, and diary entries.
 use super::*;
 

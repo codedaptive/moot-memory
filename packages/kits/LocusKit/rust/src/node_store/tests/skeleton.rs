@@ -1,3 +1,4 @@
+// codechi:test zit
 use super::{make_skeleton, make_skeleton_with_names};
 
 #[test]

@@ -1,12 +1,13 @@
 use super::*;
 
-/// Even an error's free-text reason can carry stored data. Only the fixed
-/// variant name is safe to include in an outbound read-failure diagnostic.
 pub(super) fn read_error_kind(error: &StorageError) -> &'static str {
     match error {
+        StorageError::NotAPersistenceKitStore { .. } => "NotAPersistenceKitStore",
         StorageError::BackendUnavailable { .. } => "BackendUnavailable",
         StorageError::SchemaMismatch { .. } => "SchemaMismatch",
         StorageError::MigrationFailed { .. } => "MigrationFailed",
+        StorageError::StorageLayoutRequiresMigration { .. } => "StorageLayoutRequiresMigration",
+        StorageError::FrozenSchemaRequiresMigration { .. } => "FrozenSchemaRequiresMigration",
         StorageError::ConstraintViolation { .. } => "ConstraintViolation",
         StorageError::PoolExhausted { .. } => "PoolExhausted",
         StorageError::TransactionConflict { .. } => "TransactionConflict",

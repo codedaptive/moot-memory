@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Commits that race a recovery or a delete: a foreign commit released during
 //! the recovery and a foreign commit inside a delete both end up served, with
 //! nothing duplicated, resurrected or published twice. The shared-handle write
@@ -5,6 +6,47 @@
 //! tests/integration/racing_write_recovery_tests.rs.
 
 use super::*;
+use crate::exact_key_fixtures::{raw_row, text};
+
+#[test]
+fn clean_store_publish_starts_the_commit_observer() {
+    let storage = inner_storage();
+    open_schema(&storage);
+    let rows = storage.row_store();
+    raw_row(rows.as_ref(), &[("item_id", text("good"))], &[]);
+    let store = VectorStore::open(storage).expect("open");
+    let served_items = || {
+        let hits = store.find_nearest(&Engram::new(0, 0, 0, 0), "m", 10).expect("find_nearest");
+        let mut served: Vec<_> = hits.into_iter().map(|hit| hit.item_id).collect();
+        served.sort_unstable();
+        served
+    };
+    assert_eq!(served_items(), ["good"]);
+
+    store.publish_resident_index().expect("clean publish");
+    raw_row(rows.as_ref(), &[("item_id", text("late"))], &[]);
+    assert_eq!(served_items(), ["good", "late"]);
+}
+
+#[test]
+fn commit_between_first_read_and_publish_reaches_resident_state() {
+    let storage = inner_storage();
+    open_schema(&storage);
+    let rows = storage.row_store();
+    raw_row(rows.as_ref(), &[("item_id", text("good"))], &[]);
+    let store = VectorStore::open(storage).expect("open");
+    let served_items = || {
+        let hits = store.find_nearest(&Engram::new(0, 0, 0, 0), "m", 10).expect("find_nearest");
+        let mut served: Vec<_> = hits.into_iter().map(|hit| hit.item_id).collect();
+        served.sort_unstable();
+        served
+    };
+    assert_eq!(served_items(), ["good"]);
+
+    raw_row(rows.as_ref(), &[("item_id", text("late"))], &[]);
+    store.publish_resident_index().expect("clean publish");
+    assert_eq!(served_items(), ["good", "late"]);
+}
 
 /// A foreign commit that lands after the recovery's snapshot is held, released during the
 /// recovery, and installed: the served rows include the late insert and exclude the late

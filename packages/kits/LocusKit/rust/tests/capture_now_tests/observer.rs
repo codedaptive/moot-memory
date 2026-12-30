@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The source-mutation observer sees the caller's `now` in `observe` and `finish`.
 
 use std::sync::{Arc, Mutex};

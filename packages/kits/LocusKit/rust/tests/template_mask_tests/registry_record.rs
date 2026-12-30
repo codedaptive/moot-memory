@@ -1,3 +1,4 @@
+// codechi:test zit
 //! The registry's record of template bits: the union of every row, kept across upsert, and its refusals.
 
 use std::collections::BTreeMap;

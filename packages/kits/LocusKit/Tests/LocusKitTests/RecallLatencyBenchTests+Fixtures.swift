@@ -53,6 +53,8 @@ final class RecallCountingStorage: Storage, Sendable {
     func open(schema: SchemaDeclaration) async throws { try await inner.open(schema: schema) }
     /// Forward read-only schema registration to the backend.
     func openExisting(schema: SchemaDeclaration) async throws { try await inner.openExisting(schema: schema) }
+    func openExistingForUpgrade(schema: SchemaDeclaration) async throws { try await inner.openExistingForUpgrade(schema: schema) }
+    func databaseHasUserTables() async throws -> Bool { try await inner.databaseHasUserTables() }
     /// Forward physical table lookup to the backend.
     func tableExists(_ name: String) async throws -> Bool { try await inner.tableExists(name) }
     /// Preserve the backend's database-emptiness check.

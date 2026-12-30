@@ -26,21 +26,12 @@ pub(super) fn schema() -> SchemaDeclaration {
 /// The two wrappers under test, each over `base`.
 pub(super) fn wrappers(base: &Arc<dyn Storage>) -> Vec<(&'static str, Arc<dyn Storage>)> {
     vec![
-        ("InboundSyncStorage", Arc::new(InboundSyncStorage::new(base.clone()))),
-        ("SensitivityFilteredStorage", Arc::new(SensitivityFilteredStorage::new(base.clone(), AdjectiveSensitivity::Elevated))),
+        ("InboundSyncStorage", Arc::new(InboundSyncStorage::new(base.clone(), crate::support::fixed_clock::fixed_clock()))),
+        ("SensitivityFilteredStorage", Arc::new(SensitivityFilteredStorage::new(base.clone(), AdjectiveSensitivity::Elevated, crate::support::fixed_clock::fixed_clock()))),
     ]
 }
 
-/// A test double that delegates its implemented methods to `inner`, except for
-/// scripted `encryption_pending`, `has_no_tables` and `audit_table_exists` outcomes.
-/// It records selected calls, including `with_bulk_writes_options` and its
-/// durability option, so a test can see the wrapper reached it.
-/// `pending` supplies `encryption_pending`; the inner InMemory storage has no
-/// file to encrypt, so pending-file scenarios require a scripted answer.
-/// `tables` and `audit` script their respective methods; `None` delegates to `inner`.
-/// It answers `checkpoint_wal` itself with the fixed `CHECKPOINT_ANSWER` and
-/// records the mode, since the InMemory inner answers only the trait default.
-pub(super) struct Recording { inner: Arc<dyn Storage>, calls: Mutex<Vec<String>>, pending: bool, tables: Option<StorageResult<bool>>, pub(super) audit: Option<StorageResult<bool>> }
+pub(super) struct Recording { inner: Arc<dyn Storage>, calls: Mutex<Vec<String>>, pending: bool, tables: Option<StorageResult<bool>>, pub(super) audit: Option<StorageResult<bool>>, pub(super) upgrade_attach: Option<StorageResult<()>>, pub(super) user_tables: Option<StorageResult<bool>> }
 
 impl Recording {
     pub(super) fn calls(&self) -> Vec<String> { self.calls.lock().unwrap().clone() }
@@ -73,6 +64,13 @@ impl Storage for Recording {
         self.note("open_existing".into());
         self.inner.open_existing(schema)
     }
+    fn open_existing_for_upgrade(&self, schema: &SchemaDeclaration) -> StorageResult<()> {
+        self.note(format!("open_existing_for_upgrade {}", schema.kit_id));
+        match &self.upgrade_attach {
+            Some(scripted) => scripted.clone(),
+            None => self.inner.open_existing_for_upgrade(schema),
+        }
+    }
     fn with_bulk_writes(&self, block: &mut dyn FnMut() -> StorageResult<()>) -> StorageResult<()> {
         self.note("with_bulk_writes".into());
         self.inner.with_bulk_writes(block)
@@ -96,6 +94,13 @@ impl Storage for Recording {
             None => self.inner.audit_table_exists(),
         }
     }
+    fn database_has_user_tables(&self) -> StorageResult<bool> {
+        self.note("database_has_user_tables".into());
+        match &self.user_tables {
+            Some(scripted) => scripted.clone(),
+            None => self.inner.database_has_user_tables(),
+        }
+    }
     fn encryption_pending(&self) -> bool { self.pending }
     fn has_no_tables(&self) -> StorageResult<bool> {
         self.note("has_no_tables".into());
@@ -110,10 +115,19 @@ impl Storage for Recording {
     }
 }
 
-/// A recording base whose `encryption_pending` answers `pending` and whose
-/// `has_no_tables` answers `tables` (or forwards to `inner` when `None`).
 pub(super) fn recording(pending: bool, tables: Option<StorageResult<bool>>) -> Arc<Recording> {
     let inner: Arc<dyn Storage> = Arc::new(InMemoryStorage::new(EstateConfiguration::new(Uuid::new_v4(), BackendConfiguration::InMemory)));
     inner.open(&schema()).unwrap();
-    Arc::new(Recording { inner, calls: Mutex::new(Vec::new()), pending, tables, audit: None })
+    Arc::new(Recording { inner, calls: Mutex::new(Vec::new()), pending, tables, audit: None, upgrade_attach: None, user_tables: None })
+}
+
+pub(super) struct NoopMutationObserver;
+
+impl locus_kit::source_mutation::SourceMutationObserver for NoopMutationObserver {
+    fn session(&self) -> Arc<dyn locus_kit::source_mutation::SourceMutationSession> { Arc::new(NoopMutationObserver) }
+}
+
+impl locus_kit::source_mutation::SourceMutationSession for NoopMutationObserver {
+    fn observe(&self, _: Option<&StorageRow>, _: Option<&StorageRow>, _: &Arc<dyn RowStore>, _: i64) -> StorageResult<()> { Ok(()) }
+    fn finish(&self, _: &Arc<dyn RowStore>, _: i64) -> StorageResult<()> { Ok(()) }
 }

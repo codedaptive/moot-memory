@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Shared fact-review accept vectors, also run by the Swift twin
 //! `Tests/LocusKitTests/FactReviewAcceptConformanceTests.swift`.
 

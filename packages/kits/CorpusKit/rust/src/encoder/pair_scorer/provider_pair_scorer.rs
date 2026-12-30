@@ -63,6 +63,10 @@ impl PairScorer for ProviderPairScorer {
         self.inference.compute_placement()
     }
 
+    fn dead_reason(&self) -> Option<String> {
+        self.inference.dead_reason()
+    }
+
     fn score(&self, query: &str, spans: &[&str]) -> Result<Vec<f32>, EncoderError> {
         let mut out = Vec::with_capacity(spans.len());
         for chunk in spans.chunks(self.batch_size) {

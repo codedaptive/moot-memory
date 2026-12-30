@@ -35,8 +35,10 @@ pub use self::id_key::id_key;
 pub use self::id_spellings::id_spellings;
 pub(crate) use self::in_texts::in_texts;
 pub(crate) use self::matching_rows::matching_rows;
-pub(crate) use self::preferred_row::preferred_row;
-pub(crate) use self::storage_id_text::storage_id_text;
+#[doc(hidden)]
+pub use self::preferred_row::preferred_row;
+#[doc(hidden)]
+pub use self::storage_id_text::storage_id_text;
 pub use self::text_id_eq::text_id_eq;
 pub use self::text_id_in::text_id_in;
 pub use self::text_id_spellings::text_id_spellings;

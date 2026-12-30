@@ -1,5 +1,6 @@
+// codechi:test rit
 use locus_kit::inventory_snapshot_decode::{
-    decode_inventory_snapshot, InventorySnapshotDecodeError,
+    decode_drawer_row, decode_inventory_snapshot, decode_node_row, InventorySnapshotDecodeError,
 };
 use persistence_kit::types::{StorageRow, TypedValue};
 use uuid::Uuid;
@@ -35,6 +36,67 @@ fn drawer(id: &str, room: Uuid) -> StorageRow {
         ("adjectiveBitmap", TypedValue::Bitmap(16 << 6)),
         ("subject", TypedValue::Null),
     ])
+}
+
+#[test]
+fn required_date_cells() {
+    for column in ["filedAt", "eventTime"] {
+        for (label, cell, expected) in [
+            ("timestamp", Some(TypedValue::Timestamp(1_700_000_000)), Ok(1_700_000_000)),
+            ("iso", Some(TypedValue::Text("2026-01-02T03:04:05.678Z".to_owned())), Ok(1_767_323_045_678)),
+            ("empty", Some(TypedValue::Text(String::new())), Err("invalid")),
+            ("non_iso", Some(TypedValue::Text("not-a-date".to_owned())), Err("invalid")),
+            ("null", Some(TypedValue::Null), Err("invalid")),
+            ("absent", None, Err("missing")),
+        ] {
+            let mut row = drawer("drawer-1", Uuid::from_u128(3));
+            match cell {
+                Some(value) => { row.values.insert(column.to_owned(), value); }
+                None => { row.values.remove(column); }
+            }
+            let result = decode_drawer_row(&row).map(|value| {
+                if column == "filedAt" { value.filed_at } else { value.event_time }
+            });
+            match expected {
+                Ok(value) => assert_eq!(result, Ok(value), "{column} {label}"),
+                Err("invalid") => assert!(matches!(result, Err(InventorySnapshotDecodeError::InvalidValue { table: "drawers", column: actual, .. }) if actual == column), "{column} {label}: {result:?}"),
+                Err("missing") => assert!(matches!(result, Err(InventorySnapshotDecodeError::MissingColumn { table: "drawers", column: actual }) if actual == column), "{column} {label}: {result:?}"),
+                _ => unreachable!(),
+            }
+        }
+    }
+}
+
+#[test]
+fn optional_date_cells() {
+    for column in ["tombstonedAt", "tombstoned_at"] {
+        for (label, cell, expected) in [
+            ("absent", None, None),
+            ("null", Some(TypedValue::Null), None),
+            ("timestamp", Some(TypedValue::Timestamp(1_700_000_000)), Some(1_700_000_000)),
+            ("iso", Some(TypedValue::Text("2026-01-02T03:04:05.678Z".to_owned())), Some(1_767_323_045_678)),
+            ("empty", Some(TypedValue::Text(String::new())), None),
+            ("non_iso", Some(TypedValue::Text("not-a-date".to_owned())), None),
+        ] {
+            let mut row = if column == "tombstonedAt" {
+                drawer("drawer-1", Uuid::from_u128(3))
+            } else if expected.is_some() {
+                tombstoned_node(Uuid::from_u128(1), None, "Estate", 0)
+            } else {
+                node(Uuid::from_u128(1), None, "Estate", 0)
+            };
+            match cell {
+                Some(value) => { row.values.insert(column.to_owned(), value); }
+                None => { row.values.remove(column); }
+            }
+            let result = if column == "tombstonedAt" {
+                decode_drawer_row(&row).map(|value| value.tombstoned_at)
+            } else {
+                decode_node_row(&row).map(|value| value.tombstoned_at)
+            };
+            assert_eq!(result, Ok(expected), "{column} {label}");
+        }
+    }
 }
 
 #[test]

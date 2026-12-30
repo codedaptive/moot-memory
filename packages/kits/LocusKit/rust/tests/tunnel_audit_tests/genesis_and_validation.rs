@@ -1,3 +1,4 @@
+// codechi:test zit
 //! The genesis event's actor, clock and stamped triple, and empty id and actor refusals.
 
 use locus_kit::drawer::Drawer;

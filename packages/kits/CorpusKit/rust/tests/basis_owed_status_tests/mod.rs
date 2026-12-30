@@ -12,11 +12,8 @@
 //!   2. Read counters on the storage: polling the check reads zero basis
 //!      payload rows and zero index-state rows (and a control `load` does
 //!      read payload rows, so the counter is live).
-//!   3. An estate whose basis rows were written by hand in the layout every
-//!      earlier build wrote (no new column exists; the check needs none) still
-//!      answers correctly, including a multi-part basis.
 //!
-//! Storage: on-disk SQLite, the backend production uses.
+//! Storage: on-disk SQLite, the backend production uses; in memory in `meta_reads.rs`.
 
 use corpus_kit::content_digest;
 use corpus_kit::{
@@ -26,7 +23,7 @@ use corpus_kit::{
 };
 use corpus_kit_providers::RandomIndexingProvider;
 use persistence_kit::{
-    BackendConfiguration, Column, EstateConfiguration, IsolationLevel, OrderClause, RowHandle,
+    BackendConfiguration, EstateConfiguration, IsolationLevel, OrderClause, RowHandle,
     RowStore, SchemaDeclaration, SchemaKitRenameOutcome, SqliteStorage, Storage,
     StorageObserver, StoragePredicate, StorageResult, StorageRow,
     StorageTransaction, TypedValue,
@@ -165,6 +162,9 @@ fn reference_owed(storage: &Arc<dyn Storage>) -> bool {
 
 mod counting_storage;
 use counting_storage::*;
+mod counting_transaction;
+use counting_transaction::*;
 
+mod meta_reads;
 mod owed_answer;
 mod read_counts;

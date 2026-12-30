@@ -18,7 +18,7 @@ struct ContentEngineQueueCountsTests {
         -> (CorpusContentEngine, CorpusDocumentStore, SQLiteStorage, CorpusContentConfiguration)
     {
         let storage = try makeScratchStorage()
-        try await storage.migrate(to: CorpusSchemaProfile.standaloneDeclaration())
+        try await migrateStandaloneProfile(storage)
         let source = CorpusDocumentStore(storage: storage)
         try await source.put("training anchor vocabulary", id: "anchor", now: now)
         let configuration = try CorpusContentConfiguration(mode: .attached, indexUnit: .wholeContent)

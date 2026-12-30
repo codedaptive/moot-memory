@@ -1,3 +1,4 @@
+// codechi:test zit
 // Past 150 lines: the §3-§5 cases of score(), its empty fast paths, the provider without a float lane and the sub-span rescue fixture.
 use super::*;
 

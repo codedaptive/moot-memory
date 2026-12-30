@@ -1,24 +1,3 @@
-// Declared reads gate tests, one subject per child module (declared at the end of this file).
-//! Declared-reads gates for request s197-declared-reads (rulings S-197, S-205, S-220).
-//!
-//! A table is "declared on an instance" when a declaration naming it was registered on
-//! that Storage instance through `open`, `migrate` or `open_existing`. PersistenceKit push 2
-//! refuses a row read or write on a table not declared on the instance. These gates use a
-//! test-only `RefusingStorage` that already enforces that rule, so a CorpusKit path that
-//! reads without declaring fails here before push 2 lands.
-//!
-//!   C2  `CorpusContentEngine::open_readonly` on a fresh storage instance registers the
-//!       attached profile, `VectorStore` and `VectorRepresentationClaims` declarations
-//!       (through `open_existing`) and recalls what the writable engine recalls. A
-//!       read-only open over an estate whose attached-profile ledger is behind is refused
-//!       with `StoreUnavailable`.
-//!   C3  `reindex_required` propagates a failed pending-count read instead of reading it as
-//!       zero and deferring.
-//!   C1  A bulk import through the legacy `Corpus` import queue completes on a SQLite estate.
-//!
-//! Storage: on-disk SQLite in a scratch directory, the backend production uses, except the
-//! C3 manifest and queue, which follow `reindex_latch_tests.rs` and use InMemory.
-
 use std::any::Any;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicUsize, Ordering};

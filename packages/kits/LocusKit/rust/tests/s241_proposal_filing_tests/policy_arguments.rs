@@ -1,3 +1,4 @@
+// codechi:test zut
 //! The decline policy receives the request's tier, renewal identity and full labels.
 //! `POLICY_CALLS` records only this test's policy calls, so it stays here, not in support.rs.
 

@@ -21,6 +21,8 @@
 pub mod basis_blob_frame;
 pub mod basis_store;
 pub mod bm25_index;
+mod bm25_rebuild_duty;
+mod provider_train_duty;
 pub mod bundle_store;
 pub(crate) mod candidate_window;
 pub mod chunk;
@@ -31,6 +33,7 @@ pub mod content_engine;
 pub mod ssc_facts;
 pub mod content_engine_queue;
 mod carried_claim_limit;
+mod carried_claim_window;
 mod content_drain_claim_limit;
 #[cfg(any(feature = "test-seams", feature = "canonical-test-seams"))]
 mod with_content_drain_claim_limit_on_this_thread;
@@ -44,6 +47,16 @@ mod persisted_counts_reference_flags;
 mod counts_upgrade;
 pub use counts_upgrade::{CorpusCountsUpgradeAction, CorpusCountsUpgradeClassification, CorpusCountsUpgradeObservation, CorpusCountsUpgradeReason, CorpusCountsUpgradeReport};
 pub mod document_store;
+mod drain_claim_gate;
+mod drain_claim_site;
+#[cfg(feature = "test-seams")]
+pub use drain_claim_site::DrainClaimSite;
+#[cfg(not(feature = "test-seams"))]
+pub(crate) use drain_claim_site::DrainClaimSite;
+#[cfg(feature = "test-seams")]
+mod with_drain_claim_window_on_this_thread;
+#[cfg(feature = "test-seams")]
+pub use with_drain_claim_window_on_this_thread::with_drain_claim_window_on_this_thread;
 pub mod encoder;
 pub mod engine;
 pub mod error;
@@ -56,13 +69,23 @@ pub mod index_state_operational;
 pub mod index_state_store;
 #[cfg(feature = "standalone-passages")]
 pub mod index_configuration_store;
+#[cfg(feature = "standalone-passages")]
+pub mod passages_store;
 pub mod provider_configuration_store;
 pub mod provider_coverage_store;
 pub mod reindex_latch;
 pub mod removed_source_store;
 pub mod schema_profile;
 mod send_hlc;
+mod sleep_unless_stopped;
+pub(crate) use sleep_unless_stopped::sleep_unless_stopped;
 mod store_unavailable;
+mod below_current_schema;
+#[cfg(test)]
+mod below_current_schema_tests;
+mod open_current_schemas;
+#[doc(hidden)]
+pub mod schema_upgrade_seam;
 pub mod scoped_signal_identity;
 pub mod arctic_span_reader;
 pub use arctic_span_reader::ArcticSpanReader;
@@ -97,6 +120,8 @@ pub use content_engine::{
 pub use content_engine::passage_ranges;
 #[cfg(feature = "standalone-passages")]
 pub use index_configuration_store::CorpusIndexConfigurationStore;
+#[cfg(feature = "standalone-passages")]
+pub use passages_store::CorpusPassagesStore;
 pub use corpus::Corpus;
 pub use corpus::{CorpusRetrainingProgress, CorpusRetrainingReport, RetrainingPhase};
 pub use corpus::CorpusPathReason;
@@ -114,15 +139,20 @@ pub use encoder::{
 };
 pub use index_state_store::{CorpusIndexState, CorpusIndexStateStore};
 pub use schema_profile::{
-    attached_declaration, attached_excluded_tables, standalone_declaration,
-    CorpusContentConfiguration, CorpusIndexUnitPolicy, CorpusOperatingMode,
+    attached_component_declarations, attached_declaration, attached_excluded_tables,
+    standalone_component_declarations, standalone_declaration, CorpusContentConfiguration,
+    CorpusIndexUnitPolicy, CorpusOperatingMode,
 };
 // Sparse retrieval and fusion types.
 pub use engine::{FusedHit, ImpactPosting, LaneTag, SparseHit};
-// Inverted index, BM25 weighting and persistence store types.
+pub use engine::{KeywordIndexResidency, NonResidentReason};
+#[cfg(any(test, feature = "test-seams"))]
+pub use engine::KeywordCorpusCounts;
+#[cfg(any(test, feature = "test-seams"))]
+pub use engine::{BM25RebuildOutcome, inverted_index_store::AsideBuildOutcome};
 pub use engine::{
     quantize_impact, Algorithm, BM25Parameters, BM25Weighting, InvertedIndex, InvertedIndexStore,
-    TermFreqTable, BLOCK_SIZE, QUANT_SCALE,
+    BM25ResidentIndex, KeywordPostingsChange, TermFreqTable, BLOCK_SIZE, QUANT_SCALE,
 };
 // Generalized RRF fusion entry points.
 pub use engine::{fuse, fuse_scored};

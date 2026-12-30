@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Install-guard tests: membership moves and scoped publishes.
 
 use super::*;

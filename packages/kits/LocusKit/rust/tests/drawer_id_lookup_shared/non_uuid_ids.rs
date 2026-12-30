@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Non-UUID ids stay byte-exact.
 
 use locus_kit::id_binding::texts_id_spellings;

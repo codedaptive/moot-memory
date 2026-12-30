@@ -2,21 +2,19 @@
 import CoreAI
 import FactExtractionKit
 import ModelRuntimeKit
+import ModelRuntimeKitProviders
 import Testing
 @testable import FactExtractionKitProviders
 
 @Suite struct ArcticIDFormTests {
-    /// One input array's type, shape and values, read out of its view.
     struct Read: Equatable {
-        let scalar: GraphInput.Scalar
+        let scalar: CoreAIScalar
         let shape: [Int]
         let values: [Double]
     }
 
-    static let ids16 = GraphInput(shape: [1, 128], scalar: .int16)
-    static let plane = GraphInput(shape: [1, 128], scalar: .float16)
-    /// nil expected: refused as `RuntimeFailure.assetMismatch` (SPEC: the factory's own
-    /// asset validation; a tokenizer.json member's Int16 graph).
+    static let ids16 = CoreAIValueDescription(shape: [1, 128], scalar: .int16)
+    static let plane = CoreAIValueDescription(shape: [1, 128], scalar: .float16)
     @Test(arguments: [
         (["input_ids": ids16, "attention_mask": plane], ArcticMemberTokenizer.File.vocabTxt, ArcticIDForm.int16IDs),
         (["input_hi": plane, "input_lo": plane, "attention_mask": plane], .vocabTxt, .float16HiLo),
@@ -24,21 +22,45 @@ import Testing
         (["input_ids": ids16, "attention_mask": plane], .tokenizerJSON, nil),
         (["input_ids": plane, "attention_mask": plane], .vocabTxt, nil),
         (["input_ids": ids16, "attention_mask": ids16], .vocabTxt, nil),
-        (["input_ids": GraphInput(shape: [1, 256], scalar: .int16), "attention_mask": plane], .vocabTxt, nil),
-        (["input_hi": plane, "input_lo": GraphInput(shape: [128], scalar: .float16), "attention_mask": plane], .vocabTxt, nil),
+        (["input_ids": CoreAIValueDescription(shape: [1, 256], scalar: .int16), "attention_mask": plane], .vocabTxt, nil),
+        (["input_hi": plane, "input_lo": CoreAIValueDescription(shape: [128], scalar: .float16), "attention_mask": plane], .vocabTxt, nil),
         (["input_ids": ids16], .vocabTxt, nil),
         (["input_hi": plane, "input_lo": plane], .vocabTxt, nil),
         (["input_ids": ids16, "attention_mask": plane, "token_type_ids": ids16], .vocabTxt, nil),
         (["input_ids": ids16, "input_hi": plane, "input_lo": plane, "attention_mask": plane], .vocabTxt, nil),
-        (["input_ids": GraphInput(shape: [1, 128], scalar: .int32), "attention_mask": GraphInput(shape: [1, 128], scalar: .int32)], .vocabTxt, nil),
-        (["input_ids": GraphInput(shape: [1, 128], scalar: .int32)], .vocabTxt, nil)
-    ] as [([String: GraphInput], ArcticMemberTokenizer.File, ArcticIDForm?)])
-    func member(inputs: [String: GraphInput], tokenizer: ArcticMemberTokenizer.File, expected: ArcticIDForm?) throws {
+        (["input_ids": CoreAIValueDescription(shape: [1, 128], scalar: .int32), "attention_mask": CoreAIValueDescription(shape: [1, 128], scalar: .int32)], .vocabTxt, nil),
+        (["input_ids": CoreAIValueDescription(shape: [1, 128], scalar: .int32)], .vocabTxt, nil),
+        (["input_hi": plane, "input_lo": plane, "attention_mask": CoreAIValueDescription(shape: [1, 128], scalar: .float32)],
+         .vocabTxt, nil)
+    ] as [([String: CoreAIValueDescription], ArcticMemberTokenizer.File, ArcticIDForm?)])
+    func member(inputs: [String: CoreAIValueDescription], tokenizer: ArcticMemberTokenizer.File, expected: ArcticIDForm?) throws {
         guard let expected else {
             #expect(throws: RuntimeFailure.assetMismatch) { try ArcticIDForm.member(inputs, length: 128, tokenizer: tokenizer) }
             return
         }
         #expect(try ArcticIDForm.member(inputs, length: 128, tokenizer: tokenizer) == expected)
+    }
+
+    static let int32 = CoreAIValueDescription(shape: [1, 512], scalar: .int32)
+    static let float32 = CoreAIValueDescription(shape: [1, 512], scalar: .float32)
+    static let half = CoreAIValueDescription(shape: [1, 512], scalar: .float16)
+    @Test(arguments: [
+        (["input_ids": int32, "attention_mask": int32], ArcticIDForm.int32IDs),
+        (["input_ids": float32, "attention_mask": float32], nil),
+        (["input_ids": half, "attention_mask": half], nil),
+        (["input_ids": int32, "attention_mask": half], nil),
+        (["input_ids": CoreAIValueDescription(shape: [1, 256], scalar: .int32),
+          "attention_mask": CoreAIValueDescription(shape: [1, 256], scalar: .int32)], nil),
+        (["input_ids": int32], nil),
+        (["input_ids": int32, "attention_mask": int32, "token_type_ids": int32], nil),
+        (["input_hi": half, "input_lo": half, "attention_mask": half], nil)
+    ] as [([String: CoreAIValueDescription], ArcticIDForm?)])
+    func standalone(inputs: [String: CoreAIValueDescription], expected: ArcticIDForm?) throws {
+        guard let expected else {
+            #expect(throws: RuntimeFailure.assetMismatch) { try ArcticIDForm.standalone(inputs, length: 512) }
+            return
+        }
+        #expect(try ArcticIDForm.standalone(inputs, length: 512) == expected)
     }
 
     static let mask: [Double] = [1, 1, 1, 0, 0, 0, 0, 0]

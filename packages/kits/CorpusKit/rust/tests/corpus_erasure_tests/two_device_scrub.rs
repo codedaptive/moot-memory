@@ -1,3 +1,4 @@
+// codechi:test rit
 // Past 150 lines: the G1-G4 two-device cases of one rule: a held erasure scrubs every chunk of its source stamped before it, and both devices converge on its stamp.
 use super::*;
 

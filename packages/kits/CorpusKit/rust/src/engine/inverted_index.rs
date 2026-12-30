@@ -20,6 +20,7 @@
 
 mod algorithm;
 mod block_max_wand;
+mod bm25_term_scorer;
 mod block_size;
 #[cfg(test)]
 mod cursor_counters;
@@ -38,7 +39,10 @@ mod top_k;
 mod top_k_heap;
 mod wand;
 
-use item_ordinal::{ItemOrdinal, OrdinalPosting};
+use item_ordinal::ItemOrdinal;
+pub(crate) use ordinal_posting::OrdinalPosting;
+pub(crate) use posting_cursor::PostingCursor;
+pub(crate) use bm25_term_scorer::BM25TermScorer;
 use std::collections::HashMap;
 
 pub use algorithm::Algorithm;

@@ -22,7 +22,9 @@ extension BasisStore {
     ///   lack usable first-part metadata or any basis blob. Storage query errors
     ///   propagate, including a physical timestamp decoding error before row delivery.
     public func load(modelID: String, modelVersion: String) async throws -> PersistedBasis? {
-        try await load(modelID: modelID, modelVersion: modelVersion, from: storage.rowStore)
+        try await storage.transaction(isolation: .readCommitted) { txn in
+            try await self.load(modelID: modelID, modelVersion: modelVersion, from: txn.rowStore)
+        }
     }
 
     /// Read all parts through the caller's handle, including its uncommitted writes.
@@ -69,49 +71,6 @@ extension BasisStore {
             trainedAt: trainedAt,
             trainedChunkCount: Int(chunkCount)
         )
-    }
-
-    /// The `trainedChunkCount` of the persisted basis for a provider key, or nil
-    /// when no usable basis is stored. Reads ONLY the first part row's metadata
-    /// columns (a column-projected, `LIMIT 1` query that excludes the `basis`
-    /// blob), so the cost is independent of the basis size.
-    ///
-    /// Answers exactly what `load(...)?.trainedChunkCount` answers for a
-    /// well-formed basis. `trained_chunk_count` is already stored identically on
-    /// every part row, so no schema change or migration is needed: an estate
-    /// saved by any earlier build answers the same way. A first row whose
-    /// `trained_at` or `trained_chunk_count` is missing or malformed yields nil,
-    /// as `load` does. (Unlike `load`, a malformed `basis` column on a later
-    /// part is not detected — reading it would defeat the purpose.)
-    ///
-    /// Use this wherever only the count or the presence of a basis is needed
-    /// (drain status, growth gates, bootstrap checks); `load` is for callers
-    /// that need the blob itself.
-    ///
-    /// - Parameters:
-    ///   - modelID: the provider modelID.
-    ///   - modelVersion: the provider modelVersion.
-    /// - Returns: the trained chunk count, or nil when no usable basis row exists.
-    public func trainedChunkCount(modelID: String, modelVersion: String) async throws -> Int? {
-        // Ascending part_index + LIMIT 1 selects the same "first part row"
-        // `load` takes its metadata from. The projection omits `basis`.
-        let rows = try await storage.rowStore.query(
-            table: "corpus_provider_basis",
-            where: .and([
-                .eq(Column(table: "corpus_provider_basis", name: "model_id"), .text(modelID)),
-                .eq(Column(table: "corpus_provider_basis", name: "model_version"), .text(modelVersion))
-            ]),
-            orderBy: [OrderClause(column: Column(table: "corpus_provider_basis", name: "part_index"), direction: .ascending)],
-            limit: 1,
-            offset: nil,
-            columns: ["model_id", "model_version", "part_index", "trained_at", "trained_chunk_count"]
-        )
-        guard let firstRow = rows.first,
-              Self.decodeDate(firstRow["trained_at"]) != nil,
-              case let .int(chunkCount) = firstRow["trained_chunk_count"] ?? .null else {
-            return nil
-        }
-        return Int(chunkCount)
     }
 
     /// Decode the trained_at column to a Date, tolerant of `.timestamp` (the

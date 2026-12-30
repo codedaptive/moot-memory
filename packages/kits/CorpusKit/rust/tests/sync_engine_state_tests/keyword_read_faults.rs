@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::*;
 
 /// S-251 item 2, keyword read fault: the spy is `WriteLog`'s read arm on the `iix_termfreqs`

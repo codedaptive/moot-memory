@@ -1,3 +1,4 @@
+// codechi:test zit
 use crate::provenance::Sensitivity;
 
 // --- Sensitivity raw values (cookbook §2.5 bits 30-35, scale-gapped) ---

@@ -142,4 +142,45 @@ extension SharedResidentRecoveryTests {
         let durableAfter = try await rig.committedRows()
         #expect(durableAfter[replaced]?["kind"] == nonbinaryKind, "the committed nonbinary must be durable")
     }
+
+    @Test(.timeLimit(.minutes(1)))
+    func cleanStorePublishStartsTheCommitObserver() async throws {
+        let storage = try await openInMemoryVectorStorage()
+        try await insertRawVectorRow(into: storage.rowStore, cells: ["item_id": .text("good")])
+        let store = VectorStore(storage: storage)
+        let probe = Engram(blocks: 0, 0, 0, 0)
+        #expect(try await store.findNearest(probe: probe, modelID: "m", limit: 10).map(\.itemID) == ["good"])
+
+        try await store.publishResidentIndex()
+
+        let receipts = InstallReceipts()
+        await store._setResidentNotificationInstallProbe { receipts.accept($0) }
+        let lateID = UUID()
+        try await insertRawVectorRow(
+            into: storage.rowStore, cells: ["id": .uuid(lateID), "item_id": .text("late")])
+        await receipts.wait(for: lateID)
+
+        let matches = try await store.findNearest(probe: probe, modelID: "m", limit: 10)
+        #expect(matches.map(\.itemID).sorted() == ["good", "late"])
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func commitBetweenFirstReadAndPublishReachesResidentState() async throws {
+        let storage = try await openInMemoryVectorStorage()
+        try await insertRawVectorRow(into: storage.rowStore, cells: ["item_id": .text("good")])
+        let store = VectorStore(storage: storage)
+        let receipts = InstallReceipts()
+        await store._setResidentNotificationInstallProbe { receipts.accept($0) }
+        let probe = Engram(blocks: 0, 0, 0, 0)
+        #expect(try await store.findNearest(probe: probe, modelID: "m", limit: 10).map(\.itemID) == ["good"])
+
+        let lateID = UUID()
+        try await insertRawVectorRow(
+            into: storage.rowStore, cells: ["id": .uuid(lateID), "item_id": .text("late")])
+        try await store.publishResidentIndex()
+        await receipts.wait(for: lateID)
+
+        let matches = try await store.findNearest(probe: probe, modelID: "m", limit: 10)
+        #expect(matches.map(\.itemID).sorted() == ["good", "late"])
+    }
 }

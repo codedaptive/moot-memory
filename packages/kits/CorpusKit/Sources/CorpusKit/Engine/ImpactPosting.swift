@@ -13,12 +13,6 @@ import Foundation
 
 /// One entry in an inverted index posting list (item-id-ordered; impact is used for scoring and block-max accounting, not for list ordering).
 ///
-/// The `impact` field is an INTEGER (i32) — the result of quantising
-/// a float weight via round-half-to-even at QUANT_SCALE=100
-/// (retrieval algorithms reference §2.2). All scoring arithmetic on
-/// the sparse lane uses integers, making it bit-identical across Swift
-/// and Rust.
-///
 /// Postings within a term's list are sorted by item_id ascending
 /// (the WAND pivoting invariant: §2.1, sorted by doc_id ASC). The
 /// index builder is responsible for maintaining this order.
@@ -32,8 +26,6 @@ public struct ImpactPosting: Sendable, Equatable {
     /// Quantised per-term impact for this item. INTEGER.
     /// impact = quantize(float_weight, scale=100, round=half-even).
     /// Scoring: score(item) = Σ_term query_weight[term] * impact.
-    /// Never a raw float at query time — quantisation happens once at
-    /// index build.
     public let impact: Int32
 
     /// Designated initialiser.

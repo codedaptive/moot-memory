@@ -13,6 +13,7 @@ extension VectorStore {
     /// abandoned the previous attempt committed. The fetched generation stamps
     /// the graph; a newer cached selection abandons the install.
     func _rebuildHNSWIndexAttempt(for modelID: String) async throws -> HNSWRebuildOutcome {
+        try await _observeCommittedChangesWithAddresses()
         let epoch = registryFlipEpoch
         // Taken before the table read: any serving row change after it makes
         // the read stale for this model.

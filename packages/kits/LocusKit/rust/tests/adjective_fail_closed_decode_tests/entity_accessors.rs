@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Fail-closed decode through the Drawer, KGFact, Tunnel and Proposal accessors.
 
 use locus_kit::adjectives::{AdjectiveSensitivity, State, Trust};

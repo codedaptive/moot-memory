@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Unit tests of `ResidentVectorArray`: slots and tombstones here, the model
 //! run table in `partitions`.
 

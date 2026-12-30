@@ -90,6 +90,7 @@ impl VectorStore {
         // kind's resident entry (change of kind). Only binary rows
         // enter the resident Hamming array (I-7 absolute: Hamming is
         // integer-only); int8 and container rows are table-only.
+        self.ensure_commit_observer()?;
         {
             let mut state = self.state.lock().map_err(|_| {
                 SynapseKitError::StoreUnavailable("VectorStore: index mutex poisoned".into())

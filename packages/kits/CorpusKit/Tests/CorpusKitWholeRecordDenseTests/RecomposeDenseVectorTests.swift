@@ -42,7 +42,7 @@ struct RecomposeDenseVectorTests {
     {
         let storage = try makeScratchStorage()
         let config = try CorpusContentConfiguration(mode: .standalone, indexUnit: .wholeContent)
-        try await storage.migrate(to: CorpusSchemaProfile.standaloneDeclaration())
+        try await migrateStandaloneProfile(storage)
         let store = CorpusDocumentStore(storage: storage)
         let engine = try await CorpusContentEngine(
             storage: storage, configuration: config, source: store)

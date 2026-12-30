@@ -1,19 +1,16 @@
-import CryptoKit
 import FactExtractionKit
 import Foundation
 import ModelRuntimeKit
+import MootProductIdentity
+import os
+
+private let judgeLog = Logger(subsystem: MootProductIdentity.Logging.subsystem, category: "FactExtractionKitProviders")
 
 /// The judge stage through the model runtime: a judge package is loaded,
 /// charged and unloaded by `ModelRuntimeManager` as every finder member and
 /// the extractor are, so its memory is in the ledger and an idle judge gives
 /// way to the next model.
 ///
-/// - The descriptor (`descriptor(package:)`) lists every package file (the
-///   manifest and every `files_sha256` entry, with the hashes the package
-///   verified), so the manager checks them at load. Its charge is the
-///   package's measured-peak receipt (`ModelPackageReceipt`, pinned in
-///   `files_sha256`) for a model judge; the stub judge (test-only, no model
-///   files) is charged its installed bytes.
 /// - A score is one classification (`RuntimeFactJudge`): the candidate and
 ///   the span travel as JSON in the request text, under the one label
 ///   `trueLabel`, and the backend (`FactJudgeRuntimeBackend`) answers that
@@ -48,43 +45,42 @@ public enum FactJudgeRuntime {
         let spanText: String
     }
 
-    /// The runtime descriptor for `package`.
-    ///
-    /// - Throws: `RuntimeFailure.assetMismatch` when a listed file is missing
-    ///   or the model package has no receipt; `.unsupportedPackage` when the
-    ///   receipt is invalid or its peak is below the package's installed bytes.
+    /// The runtime descriptor for `package`; a charge line (`chargeLogging`) goes to OSLog as a notice.
     public static func descriptor(package: FactJudgePackage) throws -> ModelPackageDescriptor {
-        func asset(_ relative: String, sha256: String) throws -> ModelAsset {
-            let url = package.directory.appendingPathComponent(relative)
-            guard let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? NSNumber else {
-                throw RuntimeFailure.assetMismatch
-            }
-            return ModelAsset(name: "judge/" + relative, path: url.path, sha256: sha256, bytes: size.int64Value)
+        try descriptor(package: package) { line in judgeLog.notice("\(line, privacy: .public)") }
+    }
+
+    /// The runtime descriptor for `package`, passing `log` the one charge line when a model judge's
+    /// measured peak is below its installed bytes; the sink is a parameter so a test can see the line.
+    static func descriptor(package: FactJudgePackage, log: (String) -> Void) throws -> ModelPackageDescriptor {
+        let receiptURL = ModelPackageReceipt.url(in: package.directory)
+        let receiptPin = package.filesSHA256[ModelPackageReceipt.fileName]
+        let receipt = statReceipt(at: receiptURL)
+        let receiptBytes = receipt.present ? try readReceipt(at: receiptURL, pin: receiptPin) : nil
+        // Sorted before the walk so that, with two bad files, the error thrown does not depend on
+        // dictionary order (the Rust twin walks a BTreeMap).
+        var assets = try package.filesSHA256.filter { $0.key != ModelPackageReceipt.fileName }
+            .sorted { $0.key < $1.key }
+            .map { try asset($0.key, sha256: $0.value, in: package.directory) }
+        assets.append(try asset(FactJudgePackage.manifestName, sha256: package.identity, in: package.directory))
+        if receipt.present, let receiptAsset = receiptAsset(at: receiptURL, size: receipt.size, pin: receiptPin,
+                                                            bytes: receiptBytes) {
+            assets.append(receiptAsset)
         }
-        var assets = try package.filesSHA256.sorted { $0.key < $1.key }.map { try asset($0.key, sha256: $0.value) }
-        assets.append(try asset(FactJudgePackage.manifestName, sha256: package.identity))
+        assets.sort { $0.name < $1.name }
         let installed = try assets.reduce(Int64(0)) { total, asset in
             let (sum, overflow) = total.addingReportingOverflow(asset.bytes)
             guard !overflow else { throw RuntimeFailure.unsupportedPackage }
             return sum
         }
-        let peak: Int64
-        if package.runtime == nil {
-            peak = max(installed, 1)
-        } else {
-            guard let pin = package.filesSHA256[ModelPackageReceipt.fileName] else { throw RuntimeFailure.assetMismatch }
-            // One read: the bytes charged are the bytes checked against the pin.
-            guard let data = try? ModelReceiptFile.readBytes(at: ModelPackageReceipt.url(in: package.directory)),
-                  SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined() == pin else {
-                throw RuntimeFailure.assetMismatch
-            }
-            guard let receipt = try? ModelPackageReceipt(data: data) else { throw RuntimeFailure.unsupportedPackage }
-            guard receipt.measuredPeakBytes >= installed else { throw RuntimeFailure.unsupportedPackage }
-            peak = receipt.measuredPeakBytes
-        }
+        let measured = receiptBytes.flatMap { try? ModelPackageReceipt(data: $0) }?.measuredPeakBytes
+        // The stub (no runtime) is charged its installed bytes; a model judge its measured peak when its
+        // receipt parses and the peak is at least installed, else installed, with one log line
+        // (chargeLogging) when the peak is below installed. The line names the package by its folder
+        // (several packages share an architecture); the last path component only, never the full path.
+        let peak = package.runtime == nil ? installed : chargeLogging(measuredPeakBytes: measured, installed: installed,
+                                                                     label: "judge " + package.directory.lastPathComponent, log: log)
         let draft = ModelPackageDescriptor(packageID: "", checkpointRevision: package.identity, assets: assets,
-            // Empty: the manager's asset check requires the tokenizer hash to belong to an asset named for a
-            // tokenizer, and the package's files are named by their package paths; each is hashed as an asset.
             tokenizerHash: "", architecture: package.architecture, precision: package.runtime ?? "none",
             backendABI: backendABI, adapterVersion: package.promptFormat, supportedTaskKinds: ["classification"],
             languages: ["en"], inputLimit: inputLimit, outputLimit: 0, installedBytes: installed, estimatedPeakBytes: peak)
@@ -96,5 +92,53 @@ public enum FactJudgeRuntime {
             installedBytes: draft.installedBytes, estimatedPeakBytes: draft.estimatedPeakBytes)
         try result.validateIdentity()
         return result
+    }
+
+    private static func asset(_ relative: String, sha256: String, in directory: URL) throws -> ModelAsset {
+        let url = directory.appendingPathComponent(relative)
+        guard let entry = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let size = entry[.size] as? NSNumber else {
+            throw RuntimeFailure.assetMismatch
+        }
+        guard entry[.type] as? FileAttributeType == .typeRegular else { throw RuntimeFailure.unsupportedPackage }
+        return ModelAsset(name: "judge/" + relative, path: url.path, sha256: sha256, bytes: size.int64Value)
+    }
+
+    private static func readReceipt(at url: URL, pin: String?) throws -> Data? {
+        let data: Data
+        do { data = try ModelReceiptFile.readBytes(at: url) }
+        catch ModelPackageReceiptError.tampered { throw RuntimeFailure.unsupportedPackage }
+        catch { return nil }
+        if let pin, SelectorTemplatePackage.sha256(data) != pin { throw RuntimeFailure.assetMismatch }
+        return data
+    }
+
+    /// The receipt entry, stat without following a link: absent only when nothing is there
+    /// (not found). Any other stat failure is a present receipt of unknown size, which is still
+    /// read, since only tampering refuses (SPEC § Measured-peak receipts of finder members and judges).
+    private static func statReceipt(at url: URL) -> (present: Bool, size: Int64?) {
+        do {
+            let entry = try FileManager.default.attributesOfItem(atPath: url.path)
+            return (true, (entry[.size] as? NSNumber)?.int64Value)
+        } catch let error as CocoaError
+                    where error.code == .fileReadNoSuchFile || (error.underlying as? POSIXError)?.code == .ENOENT {
+            return (false, nil)
+        } catch {
+            return (true, nil)
+        }
+    }
+
+    /// The receipt's asset in the descriptor. A pinned receipt is listed under its pin at `size`,
+    /// or at 0 bytes when its stat failed (size unknown; the charge is installed when the bytes
+    /// cannot be read). An unpinned receipt is listed only when its bytes were read, hashed from
+    /// those bytes; otherwise there is no receipt asset.
+    static func receiptAsset(at url: URL, size: Int64?, pin: String?, bytes: Data?) -> ModelAsset? {
+        let name = "judge/" + ModelPackageReceipt.fileName
+        if let pin {
+            return ModelAsset(name: name, path: url.path, sha256: pin, bytes: size ?? 0)
+        }
+        guard let bytes else { return nil }
+        return ModelAsset(name: name, path: url.path, sha256: SelectorTemplatePackage.sha256(bytes),
+                          bytes: Int64(bytes.count))
     }
 }

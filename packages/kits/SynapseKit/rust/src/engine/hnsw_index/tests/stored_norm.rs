@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Stored norms: the distance is bit-identical to a recomputed one.
 
 use super::*;

@@ -19,10 +19,17 @@ import PersistenceKit
             (.backendError(underlying: marker), "backendError"),
             (.corruptStoredValue(table: marker, column: marker, storedText: marker), "corruptStoredValue"),
             (.undeclaredColumn(table: marker, column: marker), "undeclaredColumn"),
+            (.notAPersistenceKitStore(location: marker), "notAPersistenceKitStore"),
         ]
         for (error, kind) in vectors {
             #expect(readErrorKind(error) == kind)
             #expect(!readErrorKind(error).contains(marker))
         }
+        let layout = readErrorKind(StorageError.storageLayoutRequiresMigration(storedVersion: 4242, currentVersion: 9191))
+        #expect(layout == "storageLayoutRequiresMigration")
+        #expect(!layout.contains("4242") && !layout.contains("9191"))
+        let frozen = readErrorKind(StorageError.frozenSchemaRequiresMigration(kitID: marker, storedVersion: 4343, declaredVersion: 9292))
+        #expect(frozen == "frozenSchemaRequiresMigration")
+        #expect(!frozen.contains(marker) && !frozen.contains("4343") && !frozen.contains("9292"))
     }
 }

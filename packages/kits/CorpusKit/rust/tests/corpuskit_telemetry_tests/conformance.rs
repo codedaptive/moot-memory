@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::*;
 
 // ---- §4 Conformance gate ----

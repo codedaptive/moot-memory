@@ -66,15 +66,14 @@ impl VectorStore {
         let generations = Self::generation_stamp_from_rows(registry);
         let mut records = Vec::new();
         for row in rows {
-            let (position, generation) = Self::commit_address(&row.values)?;
+            let Ok((position, generation)) = Self::commit_address(&row.values) else { continue };
             if generation == generations.get(&position.model_id).copied().unwrap_or(0) {
                 if let Some(record) = decode_stored_vector_light(row)? { records.push(record); }
             }
         }
         records.sort_by(|a, b| a.0.cmp(&b.0));
-        // Resolve retained changes before replacing their snapshot boundary.
         let dropped_models = Self::recovered_float_models_locked(state, &generations);
-        Self::remember_commit_positions(state, rows)?;
+        Self::remember_commit_positions(state, rows);
         // Only regenerable caches are written here. Keep owed set through
         // every fallible build, including a sidecar failure on the retry.
         if let Some(store) = state.array_store.as_mut() {

@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The upgrade's source-less mark, live. One behaviour's test with the
 //! planted-fact fixtures only it uses, kept in one file under 300 lines.
 

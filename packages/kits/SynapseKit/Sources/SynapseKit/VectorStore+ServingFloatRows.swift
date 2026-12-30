@@ -120,12 +120,16 @@ extension VectorStore {
     /// installs the rebuilt graph with no float index, and the next
     /// findNearestFloat builds the index, finds this graph resident and serves
     /// it without a reload, so a row the graph missed here would never be
-    /// served. `HNSWIndex.insert` supersedes any prior node for the item. With
-    /// no graph resident this is a no-op: the next qualifying query loads the
-    /// persisted topology and reconciles it with the table's serving rows.
-    /// Incremental inserts keep arrival order (SPEC B-13b). The partition is
-    /// marked dirty for `flush()` only while the same graph is still resident:
-    /// a dirty partition with no graph would make flush() delete its rows.
+    /// served. A graph that already holds a live node for the item with the
+    /// same float bits keeps it: no insert, no dirty mark, so applying a row
+    /// again leaves no tombstone behind. Otherwise `HNSWIndex.insert`
+    /// supersedes any prior node for the item. With no graph resident this is
+    /// a no-op: the next qualifying query loads the persisted topology and
+    /// reconciles it with the table's serving rows.
+    /// Incremental inserts keep arrival order (SPEC B-13b). After an insert
+    /// the partition is marked dirty for `flush()` only while the same graph
+    /// is still resident: a dirty partition with no graph would make flush()
+    /// delete its rows.
     private func _applyFloatToGraph(
         _ position: VKLogicalPos, row: (payload: VectorPayload, modelVersion: String, generation: Int64)
     ) async {
@@ -135,6 +139,7 @@ extension VectorStore {
             _invalidateHNSWLane(for: modelID)
         }
         guard let graph = hnswIndices[modelID], let floats = try? row.payload.asFloats() else { return }
+        if await graph.holdsLiveVector(itemID: position.itemID, vector: floats) { return }
         await graph.insert(itemID: position.itemID, modelID: modelID, vector: floats)
         if hnswIndices[modelID] === graph { hnswGraphDirty.insert(modelID) }
     }

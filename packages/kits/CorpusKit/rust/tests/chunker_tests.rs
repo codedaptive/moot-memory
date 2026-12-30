@@ -1,3 +1,4 @@
+// codechi:test rit
 // Tests for the Chunker.
 
 use corpus_kit::{chunk, chunk_with_default_hlc, ChunkerConfiguration, CorpusKitError};

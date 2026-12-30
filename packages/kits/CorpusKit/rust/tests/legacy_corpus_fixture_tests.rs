@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Literal schema comparisons for the corpus lane and standalone BundleStore.
 //!
 //! The v2 chunks and v3 vectors declarations pin the v7-era lane's structural

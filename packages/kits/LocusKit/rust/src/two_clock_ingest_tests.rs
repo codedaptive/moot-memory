@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Two-clock ingest conformance tests for the Rust port.
 //!
 //! Asserts the event_time semantics: round-trip, eager resolution to filed_at,

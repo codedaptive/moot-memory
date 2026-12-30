@@ -1,3 +1,4 @@
+// codechi:test zit
 //! HCF-1: a tombstone at compact index zero does not suppress search.
 
 // ── tombstone at compact index 0 does not suppress search ─────────────

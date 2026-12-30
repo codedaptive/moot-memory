@@ -1,31 +1,3 @@
-//! The partial index behind the release sweep of shared-family vector rows.
-//!
-//! `CorpusIndexStateStore::shared_rows_retained_content_ids` lists the
-//! tombstones whose vector rows were left in a shared family and whose delete
-//! the release sweep still owes: `removed` (bit 0) and `shared rows retained`
-//! (bit 16) both set. The contract adds a partial index over exactly that
-//! predicate, so the sweep reads only the rows it needs instead of walking the
-//! whole checkpoint table.
-//!
-//! The index is declared in `CorpusIndexStateStore::schema_declaration()` and
-//! created by `migrate`. Kit schema version stays 4: a populated estate that is
-//! already at version 4 gets the index on its next open, with no ladder step
-//! and no version bump.
-//!
-//! A version-1 estate has no `operational_bitmap` column. The declared index is
-//! created after the ladder adds it, so the open reaches version 4 without a
-//! column error. T6 (`tests/integration/shared_rows_retained_index_tests.rs`)
-//! pins that such an estate opens, reaches version 4, keeps its rows, and
-//! indexes a row marked after the ladder.
-//!
-//! Mask 65537 is `INDEX_BIT_REMOVED` (1 << 0) | `INDEX_BIT_SHARED_ROWS_RETAINED`
-//! (1 << 16). The index predicate and the sweep's `BitmaskAll` mask must stay
-//! the same value, or the planner stops using the index for the sweep.
-//!
-//! This module holds the constants and helpers both halves of the tests share: the
-//! unit program (`tests/main.rs`, T1) and the integration program
-//! (`tests/integration/main.rs`, T2..T6, which run on real SQLite files).
-// Each program uses only part of this module; the rest would warn as dead code.
 #![allow(dead_code)]
 
 use corpus_kit::{CorpusIndexState, CorpusIndexStateStore};
@@ -101,15 +73,10 @@ pub(crate) fn checkpoint(content_id: &str, operational_bitmap: i64) -> CorpusInd
     }
 }
 
-/// Builds the estate as it stood before the index existed. The declaration is
-/// the real one with its index list emptied, so kit id, version 4, tables and
-/// migration ladder are identical. Then four rows are inserted:
-///   a: bitmap 0            (live, no bits)
-///   b: bitmap 1            (removed only: not owed)
-///   c: bitmap 65537        (removed + retained: owed)
-///   d: bitmap 65537 | 2    (removed + retained + lexically indexed: owed)
 pub(crate) fn populate_pre_index_estate(path: &str) {
     let mut legacy = CorpusIndexStateStore::schema_declaration();
+    legacy.version = 4;
+    legacy.migrations.retain(|hop| hop.to_version <= 4);
     legacy.indices.clear();
     let storage = open_sqlite(path);
     storage.migrate(&legacy).expect("migrate pre-index declaration");
@@ -117,15 +84,6 @@ pub(crate) fn populate_pre_index_estate(path: &str) {
     for (content_id, bitmap) in [("a", 0), ("b", 1), ("c", RETAINED_MASK), ("d", RETAINED_MASK | 2)] {
         store.advance(&checkpoint(content_id, bitmap)).expect("advance pre-index row");
     }
-}
-
-/// Reopens the file with the real declaration, which is what an estate does
-/// on its next open. Returns once the storage is dropped so the file is quiet.
-pub(crate) fn reopen_with_real_declaration(path: &str) {
-    let storage = open_sqlite(path);
-    storage
-        .migrate(&CorpusIndexStateStore::schema_declaration())
-        .expect("migrate real declaration");
 }
 
 /// The `(tbl_name, sql)` of a named index from `sqlite_master`, or `None` when

@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The summary surface (wings, rooms, taxonomy) and text dates through the PersistenceKit codec.
 use super::*;
 

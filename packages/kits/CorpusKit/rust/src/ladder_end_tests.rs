@@ -1,3 +1,4 @@
+// codechi:test rit
 #[test]
 fn every_ladder_ends_at_its_declared_version() {
     let declarations: Vec<(&str, persistence_kit::SchemaDeclaration)> = vec![
@@ -13,12 +14,8 @@ fn every_ladder_ends_at_its_declared_version() {
         ("CorpusSyncEngineStateStore", crate::sync_engine_state_store::CorpusSyncEngineStateStore::schema_declaration()),
         ("RemovedSourceStore", crate::removed_source_store::RemovedSourceStore::schema_declaration()),
         ("inverted index", crate::schema_profile::inverted_index_declaration()),
-        ("standalone", crate::schema_profile::standalone_declaration(false)),
-        ("attached", crate::schema_profile::attached_declaration()),
     ];
-    // The index configuration store and the passage-indexing standalone
-    // profile exist only with standalone passage indexing; the feature's
-    // own test build covers them.
+    // The index configuration store exists only with standalone passage indexing.
     #[cfg(feature = "standalone-passages")]
     let declarations = {
         let mut all = declarations;
@@ -26,7 +23,6 @@ fn every_ladder_ends_at_its_declared_version() {
             "CorpusIndexConfigurationStore",
             crate::index_configuration_store::CorpusIndexConfigurationStore::schema_declaration(),
         ));
-        all.push(("standalone passages", crate::schema_profile::standalone_declaration(true)));
         all
     };
     for (name, declaration) in declarations {

@@ -59,7 +59,7 @@ struct RIStoragePayloadTests {
         _ expected: StoragePayloadFixture.Case, prefix: [Float], on storage: any Storage, capturedAt: Date
     ) async throws -> CorpusContentEngine {
         let config = try CorpusContentConfiguration(mode: .standalone, indexUnit: .wholeContent)
-        try await storage.migrate(to: CorpusSchemaProfile.standaloneDeclaration())
+        try await migrateStandaloneProfile(storage)
         let store = CorpusDocumentStore(storage: storage)
         _ = try await store.put("random indexing storage payload parity", id: id, now: capturedAt)
         let vector = prefix + Array(repeating: 0, count: expected.dimensions - prefix.count)

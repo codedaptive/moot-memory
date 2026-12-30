@@ -25,9 +25,10 @@ impl VectorStore {
 
     /// Fetch the float32 rows for ONE modelID from the `vectors` table, sorted
     /// by VectorRecordKey natural order, so the scan order is deterministic and matches across
-    /// languages. Scoping the fetch to a
-    /// single modelID guarantees a uniform stride (one dimension per model), so
-    /// the resulting FloatBruteForceIndex never mixes dimensions across models.
+    /// languages. Scoping the fetch to one modelID keeps one model's rows in
+    /// one index. A float32 row whose byte count is not `dim × 4` fails
+    /// `decode_payload` and is skipped before it reaches the index; the index
+    /// relies on the writers' one-dimension-per-model contract for the rest.
     ///
     /// `serving_gen` filters to only the rows that belong to the current serving
     /// generation, excluding any in-flight shadow rows. Pass 0 for models that
@@ -81,10 +82,8 @@ impl VectorStore {
                 Some(TypedValue::Text(s)) => s.clone(),
                 _ => continue,
             };
-            let vector_index = match row.get("vector_index") {
-                Some(TypedValue::Int(v)) => *v as u32,
-                _ => continue,
-            };
+            let Some(TypedValue::Int(raw_index)) = row.get("vector_index") else { continue };
+            let Ok(vector_index) = u32::try_from(*raw_index) else { continue };
             let raw_model_id = match row.get("model_id") {
                 Some(TypedValue::Text(s)) => s.clone(),
                 _ => continue,

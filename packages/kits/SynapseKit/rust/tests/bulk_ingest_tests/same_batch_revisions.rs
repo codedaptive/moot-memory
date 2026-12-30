@@ -1,3 +1,4 @@
+// codechi:test rit
 //! A same-batch revision leaves one live slot, memory-only and with a sidecar; a
 //! revision across calls keeps only the final.
 

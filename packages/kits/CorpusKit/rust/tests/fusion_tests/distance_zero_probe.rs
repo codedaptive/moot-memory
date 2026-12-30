@@ -1,3 +1,4 @@
+// codechi:test rit
 // recall with a distance-0 probe: the vector lane's score is Some(0.0), never None.
 use super::*;
 

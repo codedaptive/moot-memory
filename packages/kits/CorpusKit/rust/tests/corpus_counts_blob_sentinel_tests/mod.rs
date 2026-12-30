@@ -18,8 +18,7 @@
 //!         failure is intentional: silence would hide genuine corruption)
 //!
 //! All tests use InMemory storage: the sentinel path requires no migration ladder,
-//! only the row shapes the upgrade produces. File-backed SQLite is exercised by
-//! corpus_counts_migration_convergence_tests/ and corpus_basis_persistence_tests/.
+//! only the row shapes the upgrade produces.
 
 use corpus_kit::corpus_provider_counts_store::{
     CorpusProviderCountsStore, INVALIDATED_COUNTS_SENTINEL, is_invalidated_counts,

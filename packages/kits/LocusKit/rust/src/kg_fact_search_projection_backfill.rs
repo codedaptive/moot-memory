@@ -33,10 +33,12 @@ use persistence_kit::storage::Storage;
 use persistence_kit::types::{Column, StorageRow, TypedValue};
 
 use crate::error::LocusKitError;
-use crate::schema::schema;
+use crate::schema::open_current;
 
 mod kg_fact_search_projection_backfill_report;
 mod run;
+#[cfg(test)]
+mod tests;
 
 pub use kg_fact_search_projection_backfill_report::KGFactSearchProjectionBackfillReport;
 pub use run::run;

@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::*;
 
 /// A reference that arrives between inspect and delete keeps the row: the delete rereads

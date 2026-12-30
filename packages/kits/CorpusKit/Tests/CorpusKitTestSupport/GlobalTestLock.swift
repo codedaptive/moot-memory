@@ -38,7 +38,7 @@
 // (Package.swift appends it only under GROUP=integration), use this lock through
 // CorpusKitTestSupport.
 // Tests that only emit take shared mode; tests that control monitoring or install
-// a sink take exclusive mode. All exclusive-taking tests live in the capture target.
+// a sink take exclusive mode.
 // Shared-only and lock-free float outcome checks live in CorpusKitWholeRecordDenseTests;
 // the capture target's same-named FloatLaneOutcomeTests.swift holds telemetry captures.
 //

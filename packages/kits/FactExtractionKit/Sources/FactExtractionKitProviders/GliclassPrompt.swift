@@ -29,10 +29,10 @@ public enum GliclassPrompt {
         while end > start && specialMask[end - 1] { end -= 1 }
         let overhead = start + ids.count - end
         let capacity = limit - overhead
-        guard capacity > 0 else { throw RuntimeFailure.resourceDenied }
+        guard capacity > 0 else { throw RuntimeFailure.requestLimitExceeded }
         if ids.count <= limit { return [ids] }
         let overlap = min(32, capacity / 4), stride = capacity - overlap
-        guard end - start <= capacity + stride * (maximumWindows - 1) else { throw RuntimeFailure.resourceDenied }
+        guard end - start <= capacity + stride * (maximumWindows - 1) else { throw RuntimeFailure.requestLimitExceeded }
         var windows: [[Int32]] = [], cursor = start
         while cursor < end {
             let stop = min(cursor + capacity, end)

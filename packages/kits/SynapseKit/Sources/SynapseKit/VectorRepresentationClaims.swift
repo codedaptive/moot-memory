@@ -19,10 +19,6 @@
 // This is deliberately a CONSUMER LEDGER, not a payload copy, not a
 // lane-specific ID scheme, and not a model-ID naming convention: claims
 // are explicit rows a lifecycle path must write and release.
-//
-// The ledger lives in its own SchemaDeclaration (kit ID
-// "SynapseKitClaims") so estates adopt it additively via `migrate(to:)`,
-// exactly like the CorpusKit sidecar stores.
 
 import Foundation
 import PersistenceKit
@@ -35,33 +31,13 @@ public actor VectorRepresentationClaims {
     /// that row carried under earlier names of the kit.
     public static let kitID = "SynapseKitClaims"
 
-    /// Kit ids the schema-version row may have carried before `kitID`, oldest
-    /// first (see `VectorStore.formerKitIDs`). `prepareSchemaLedger(storage:)`
-    /// moves such a row to `kitID`; the GeniusLocusKit capsule reads its pair here.
     public static let formerKitIDs: [String] = ["VectorKitClaims"]
 
-    /// Move this ledger's schema-version row from any id in `formerKitIDs`
-    /// to `kitID` before `storage.migrate(to: schemaDeclaration)`.
-    ///
-    /// SECURITY: without the rename a populated estate is treated as version
-    /// 0 under the new id and the ladder replays over its rows, leaving a
-    /// duplicate ledger row under the old id. Same outcomes as
-    /// `VectorStore.prepareSchemaLedger(storage:)`: `.renamed` and `.noRow`
-    /// pass; `.conflict` (rows under both ids) leaves both rows in place,
-    /// logs one warning, and returns normally so the estate stays openable
-    /// and `migrate(to:)` runs under the current id without replaying.
-    ///
-    /// - Parameter storage: The estate storage the ledger will open on.
-    /// - Throws: `SynapseKitError.storeUnavailable` when the rename call
-    ///   itself fails (storage error). A conflicted ledger does not throw.
     public static func prepareSchemaLedger(storage: any Storage) async throws {
         try await SchemaLedgerPreparation.moveFormerRows(
             on: storage, from: formerKitIDs, to: kitID)
     }
 
-    /// Additive ledger schema. Applied via `storage.migrate(to:)` like the
-    /// other sidecar declarations. GeniusLocusKit's composite estate schema
-    /// includes its tables, indices and version.
     public static let schemaDeclaration = SchemaDeclaration(
         kitID: kitID,
         version: 1,

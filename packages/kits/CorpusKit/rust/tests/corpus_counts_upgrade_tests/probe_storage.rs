@@ -37,6 +37,9 @@ impl Storage for ProbeStorage {
     fn current_schema_version(&self) -> StorageResult<i32> {
         self.inner.current_schema_version()
     }
+    fn current_schema_version_for(&self, kit_id: &str) -> StorageResult<i32> {
+        self.inner.current_schema_version_for(kit_id)
+    }
     fn rename_schema_kit(
         &self,
         old_kit_id: &str,

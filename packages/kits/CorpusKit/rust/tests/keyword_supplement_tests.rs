@@ -1,3 +1,4 @@
+// codechi:test rit
 //! A whole-content record's keyword (BM25) document is its verbatim text plus
 //! its ssc_facts supplement (`lexical_index_text`, CORPUSKIT_INTERFACE
 //! § ssc_facts) on every path that writes one: the queue drain, the bulk

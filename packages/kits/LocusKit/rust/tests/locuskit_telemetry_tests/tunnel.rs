@@ -1,3 +1,4 @@
+// codechi:test rit
 //! `add_tunnel` emits `tunnel.add_count`.
 //!
 //! §5 Tunnel emissions

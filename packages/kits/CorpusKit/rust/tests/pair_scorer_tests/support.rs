@@ -21,6 +21,14 @@ impl FakePairInference {
     }
 }
 
+pub(super) struct DeadReasonPairInference(pub(super) Option<String>);
+
+impl PairInference for DeadReasonPairInference {
+    fn backend(&self) -> &str { "fake" }
+    fn logits(&self, _: &str, _: &[&str]) -> Result<Vec<f32>, EncoderError> { Ok(vec![]) }
+    fn dead_reason(&self) -> Option<String> { self.0.clone() }
+}
+
 impl PairInference for FakePairInference {
     fn backend(&self) -> &str {
         "fake"

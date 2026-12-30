@@ -1,3 +1,4 @@
+// codechi:test rit
 //! An interrupted flip rolls back.
 
 use super::*;

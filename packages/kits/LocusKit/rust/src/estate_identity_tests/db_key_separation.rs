@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::support::{
     federating, key_file, open_sqlite, owner, public_b64, signing_error, snapshot_dir,
 };
@@ -6,7 +7,7 @@ use crate::estate::Estate;
 use crate::estate_types::{EstateError, IdentityKeyUnavailableReason};
 use crate::test_scratch::ScratchDir;
 use ed25519_dalek::SigningKey;
-use persistence_kit::{ensure_install_key, install_key_path};
+use persistence_kit::{ensure_install_key, install_key_path, InstallKeyBackup};
 use getrandom::SysRng;
 use rand_core::UnwrapErr;
 use std::sync::Arc;
@@ -24,7 +25,7 @@ fn identity_file_holding_db_key_bytes_is_refused_at_signing() {
     let db = estate_dir.join("estate.sqlite");
     let backup = scratch.path().join("key-backup");
     let identity = scratch.path().join("identity");
-    ensure_install_key(&estate_dir).expect("create db.key");
+    ensure_install_key(&estate_dir, &InstallKeyBackup::Directory(backup.clone())).expect("create db.key");
 
     // Build the keyed estate, then mint its identity into the identity folder.
     let id = {
@@ -96,7 +97,7 @@ fn db_key_holding_identity_bytes_is_refused_at_open() {
     std::fs::create_dir_all(&estate_dir).expect("estate directory");
     let db = estate_dir.join("estate.sqlite");
     let backup = scratch.path().join("key-backup");
-    ensure_install_key(&estate_dir).expect("create db.key");
+    ensure_install_key(&estate_dir, &InstallKeyBackup::Directory(backup.clone())).expect("create db.key");
     {
         let store: Arc<dyn DrawerStore> =
             Arc::new(open_sqlite(&db, &backup).expect("first keyed open"));

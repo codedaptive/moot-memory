@@ -42,35 +42,28 @@ import QueueKit
 
 public extension CorpusContentEngine {
 
-    /// What one drain pass did, for the worker's pacing.
     struct ContentDrainPass: Sendable {
-        /// Jobs claimed from the queue this pass.
         let claimed: Int
-        /// Of those, jobs returned to the pending frontier because the store
-        /// was busy. Neither indexed nor replied; the next pass claims them
-        /// again.
         let deferredBusy: Int
+        let settleSkippedAt: Date?
     }
 
-    /// parallel (≤ activeProcessorCount tasks concurrently) and firing
-    /// `onEncoded` with the affected content IDs. Returns the claimed count less the jobs a busy store left pending.
-    ///
-    /// The pipeline is implemented by `drainIndexBatch(_:)` in
-    /// CorpusContentEngine+DrainIndexBatch.swift (which works on the engine's
-    /// stores). This wrapper and `drainClaimedBatch` own only the queue
-    /// interaction: drain, batch commit, and reply.
     @discardableResult
     func drainContentQueueOnce() async throws -> Int {
-        let pass = try await drainContentPassOnce()
-        return pass.claimed - pass.deferredBusy
+        do {
+            let pass = try await drainContentPassOnce()
+            return pass.claimed - pass.deferredBusy
+        } catch where Self.isStoreBusy(error) {
+            return 0
+        }
     }
 
-    /// One claim-process-reply pass. A busy store anywhere in the pass hands
-    /// every still-claimed job back to the pending frontier (see
-    /// `drainIndexBatch` for the per-job case) and rethrows the busy error so
-    /// the worker backs off; no other error releases anything.
-    internal func drainContentPassOnce() async throws -> ContentDrainPass {
-        guard let queue = ingestQueue else { return ContentDrainPass(claimed: 0, deferredBusy: 0) }
+    internal func drainContentPassOnce(
+        settleGate: (any QueueClaimGate)? = nil
+    ) async throws -> ContentDrainPass {
+        guard let queue = ingestQueue else {
+            return ContentDrainPass(claimed: 0, deferredBusy: 0, settleSkippedAt: nil)
+        }
         let claimed: [(job: Job, sessionID: SessionID)]
         let limit = Self.contentDrainClaimLimitInForce
         do {
@@ -84,9 +77,11 @@ public extension CorpusContentEngine {
             if Self.isStoreBusy(error) { noteIngestDrainBusyFailure() }
             throw error
         }
-        guard !claimed.isEmpty else { return ContentDrainPass(claimed: 0, deferredBusy: 0) }
+        guard !claimed.isEmpty else {
+            return ContentDrainPass(claimed: 0, deferredBusy: 0, settleSkippedAt: nil)
+        }
         do {
-            return try await drainClaimedBatch(queue: queue, claimed: claimed)
+            return try await drainClaimedBatch(queue: queue, claimed: claimed, settleGate: settleGate)
         } catch {
             guard Self.isStoreBusy(error) else { throw error }
             // Preparation and earlier phases may have ticked before a late

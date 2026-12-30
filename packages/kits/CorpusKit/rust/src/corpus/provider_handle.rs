@@ -17,7 +17,5 @@ pub(crate) enum ProviderHandle {
     /// A trainable distributional provider (RI/LSA). Retains the
     /// `TrainableEmbeddingBasis` capability so the corpus can retrain it.
     Trainable(Box<dyn TrainableEmbeddingBasis>),
-    /// A non-trainable provider (deterministic / CandleNL). Carries
-    /// only the embed surface; never retrained.
     Plain(Box<dyn EmbeddingProvider>),
 }

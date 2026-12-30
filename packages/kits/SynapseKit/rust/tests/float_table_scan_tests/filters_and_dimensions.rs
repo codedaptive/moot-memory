@@ -1,3 +1,4 @@
+// codechi:test rit
 //! An accepting filter matches the filtered resident result; only vectors of the
 //! probe's dimension are ranked.
 

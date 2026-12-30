@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::support::make_store;
 use uuid::Uuid;
 

@@ -1,3 +1,4 @@
+// codechi:test zit
 //! SourceType (cookbook §2.5 bits 0-5).
 
 use locus_kit::provenance::SourceType;

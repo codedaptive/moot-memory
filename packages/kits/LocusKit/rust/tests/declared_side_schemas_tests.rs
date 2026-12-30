@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The binding-protocol probe, `FactDerivationBindingStore::has_protocol_schema`,
 //! reads the backend catalog for `fact_derivation_bindings` when the per-kit
 //! ledger is 0, and returns a failed lookup rather than reading it as "no
@@ -43,6 +44,8 @@ impl Storage for FailingCatalog {
     fn observer(&self) -> Arc<dyn StorageObserver> { self.inner.observer() }
     fn open(&self, schema: &SchemaDeclaration) -> StorageResult<()> { self.inner.open(schema) }
     fn open_existing(&self, schema: &SchemaDeclaration) -> StorageResult<()> { self.inner.open_existing(schema) }
+    fn open_existing_for_upgrade(&self, schema: &SchemaDeclaration) -> StorageResult<()> { self.inner.open_existing_for_upgrade(schema) }
+    fn database_has_user_tables(&self) -> StorageResult<bool> { self.inner.database_has_user_tables() }
     fn table_exists(&self, _name: &str) -> StorageResult<bool> {
         Err(StorageError::BackendError { underlying: "catalog unreachable".into() })
     }

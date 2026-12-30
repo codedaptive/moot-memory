@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Staleness precedes replay, and the exact live replay wins.
 
 use std::collections::BTreeMap;

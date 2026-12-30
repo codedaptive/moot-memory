@@ -12,8 +12,10 @@
 //
 // 1. Load on the requested unit (`neural-engine` by default). An engine load
 //    error Core AI marks transient (`Code=54 "Program load failed — no ANE
-//    resources (transient; retry)"` is the measured one) is retried: three
-//    tries over about two seconds.
+//    resources (transient; retry)"` is the measured one) is retried on the
+//    engine by ModelRuntimeKit's same-rung retry after each
+//    `EngineLoadPolicy.backoff` delay: three tries over about two seconds,
+//    with no other rung tried between them.
 // 2. When the requested unit refuses, load on the next unit of neural-engine,
 //    gpu, cpu (`ComputePlacement.Unit.fallbackOrder`) and record why
 //    (`ComputePlacement.fallback`). The seam's placement goes into the
@@ -34,25 +36,6 @@
 //    mootx01 never does) an engine refusal ends the load instead, it and a
 //    refused re-attempt are noted process-wide, and every GPU rung after one
 //    is refused the same way.
-// 6. Every Core AI call has a bound (`CoreAICallBounds`; `CoreAICallGate`
-//    waits it out): each unit attempt of a load and of a re-attempt, the
-//    lookup of a shape's entrypoint, and each prediction. The caller gets
-//    `EncoderError.deadlineExceeded` at the bound; the call itself, which
-//    cannot be cancelled, is left running off the actor and the cooperative
-//    pool, holding its thread, its inputs and its device memory. A load
-//    overrun ends the load at once (no retry, no later unit: the stuck load
-//    still holds the device) and ends re-attempts for that model. A
-//    prediction or lookup overrun, or an error a prediction throws (a
-//    `CancellationError` from Core AI included, reported as
-//    `EncoderError.inferenceFailed` like any runtime error), marks the model
-//    dead: every later call fails at once with `EncoderError.modelDead`, and
-//    a re-attempt never revives it (one that meets it dead loads no more).
-//    Any other error a lookup throws (a
-//    `CancellationError` from Core AI included) is
-//    `EncoderError.inferenceFailed` and marks nothing. Only the caller's own
-//    cancellation passes through as `CancellationError`
-//    (`EngineLoadPolicy.passesThrough`). A new load (a new seam) is a new,
-//    live model.
 //
 // The SDK this builds against (macOS 27.0) publishes only
 // `SpecializationOptions(preferredComputeUnitKind:)`; there is no public

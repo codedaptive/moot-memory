@@ -1,3 +1,4 @@
+// codechi:test rit
 // Past 150 lines: the two stored-erasure validation cases; the first walks every corrupt key and stamp spelling through each public read and seam write.
 use super::*;
 

@@ -1,3 +1,4 @@
+// codechi:test zit
 //! The persistence round-trip through a real on-disk `.vec` sidecar.
 
 use super::*;

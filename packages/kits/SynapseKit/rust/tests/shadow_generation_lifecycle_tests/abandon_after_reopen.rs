@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Abandon after reopen ends the building shadow; writes land at serving.
 
 use super::*;

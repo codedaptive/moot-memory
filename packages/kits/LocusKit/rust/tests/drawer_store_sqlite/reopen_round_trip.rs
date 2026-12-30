@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Drawers, manifest, meta and tunnels survive a reopen from disk.
 
 use locus_kit::drawer_store::DrawerStore;

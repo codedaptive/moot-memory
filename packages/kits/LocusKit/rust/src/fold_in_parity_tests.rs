@@ -16,6 +16,7 @@ use crate::{adjectives::State, drawer::Drawer,
     tunnel::Tunnel, tunnel_operational::TunnelKind};
 
 mod test_support;
+mod vault_mark_storage_forwarding;
 
 mod fold_in_atomicity;
 mod coverage;

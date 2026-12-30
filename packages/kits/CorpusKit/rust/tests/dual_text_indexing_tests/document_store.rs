@@ -1,3 +1,4 @@
+// codechi:test zit
 use super::*;
 
 // ─── CorpusDocumentStore standalone mode tests ────────────────────────────────
@@ -5,9 +6,7 @@ use super::*;
 #[test]
 fn document_store_round_trip_without_dense_text() {
     let storage = in_memory_storage();
-    storage
-        .migrate(&corpus_kit::standalone_declaration(false))
-        .unwrap();
+    crate::common::schema_store::migrate_standalone_profile(storage.as_ref(), false);
     let store = CorpusDocumentStore::new(Arc::clone(&storage));
 
     let rec = store.put("hello world", "doc1", NOW).unwrap();
@@ -23,9 +22,7 @@ fn document_store_round_trip_without_dense_text() {
 #[test]
 fn document_store_round_trip_with_dense_text() {
     let storage = in_memory_storage();
-    storage
-        .migrate(&corpus_kit::standalone_declaration(false))
-        .unwrap();
+    crate::common::schema_store::migrate_standalone_profile(storage.as_ref(), false);
     let store = CorpusDocumentStore::new(Arc::clone(&storage));
 
     let rec = store
@@ -46,9 +43,7 @@ fn document_store_idempotent_when_both_texts_match() {
     // Both lexical text AND dense text must match for the call to be a no-op.
     // If either changes, the revision must bump.
     let storage = in_memory_storage();
-    storage
-        .migrate(&corpus_kit::standalone_declaration(false))
-        .unwrap();
+    crate::common::schema_store::migrate_standalone_profile(storage.as_ref(), false);
     let store = CorpusDocumentStore::new(Arc::clone(&storage));
 
     let first = store
@@ -66,9 +61,7 @@ fn document_store_idempotent_when_both_texts_match() {
 #[test]
 fn document_store_revision_bumps_when_dense_text_changes() {
     let storage = in_memory_storage();
-    storage
-        .migrate(&corpus_kit::standalone_declaration(false))
-        .unwrap();
+    crate::common::schema_store::migrate_standalone_profile(storage.as_ref(), false);
     let store = CorpusDocumentStore::new(Arc::clone(&storage));
 
     let first = store
@@ -87,9 +80,7 @@ fn document_store_revision_bumps_when_dense_text_changes() {
 #[test]
 fn document_store_records_for_batch_read_includes_dense_text() {
     let storage = in_memory_storage();
-    storage
-        .migrate(&corpus_kit::standalone_declaration(false))
-        .unwrap();
+    crate::common::schema_store::migrate_standalone_profile(storage.as_ref(), false);
     let store = CorpusDocumentStore::new(Arc::clone(&storage));
 
     store.put_with_dense_text("alpha lexical", Some("alpha dense"), "doc-a", NOW).unwrap();

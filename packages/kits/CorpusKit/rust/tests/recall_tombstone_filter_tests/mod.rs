@@ -9,14 +9,6 @@
 //! shared-rows bit (bit 16) marks the rows the release sweep still owes
 //! (ruling point 3); the filter keeps tombstones out of every lane (ruling
 //! point 2).
-//!
-//! Fixture: a standalone engine with two float-capable signals. The default
-//! `Deterministic` provider has no float lane (`embed_float` is not overridden,
-//! so the dense lane reports opt-out), so the float assertions need a provider
-//! that emits float rows. `FixtureProvider` is deterministic and wraps the
-//! same `CandleNL` configuration `two_signal_engine` in `content_engine_tests/embedded_query.rs`
-//! uses. A foreign consumer claims both lanes (vector_index 0 and 1) of both
-//! signals, after the engine has claimed its own representations.
 
 use corpus_kit::{
     CorpusContentConfiguration, CorpusContentEngine, CorpusContentSource, CorpusDocumentStore,
@@ -97,9 +89,7 @@ fn open_engine() -> (CorpusContentEngine, Arc<dyn Storage>) {
         Uuid::new_v4(),
         BackendConfiguration::InMemory,
     )));
-    storage
-        .migrate(&corpus_kit::standalone_declaration(false))
-        .expect("migrate standalone profile");
+    crate::common::schema_store::migrate_standalone_profile(storage.as_ref(), false);
     let config = CorpusContentConfiguration::new(
         CorpusOperatingMode::Standalone,
         CorpusIndexUnitPolicy::WholeContent,
@@ -112,10 +102,10 @@ fn open_engine() -> (CorpusContentEngine, Arc<dyn Storage>) {
         config,
         source,
         vec![
-            EmbeddingModelConfig::CandleNL {
+            EmbeddingModelConfig::Pretrained {
                 provider: Box::new(FixtureProvider { model: SIGNAL_A }),
             },
-            EmbeddingModelConfig::CandleNL {
+            EmbeddingModelConfig::Pretrained {
                 provider: Box::new(FixtureProvider { model: SIGNAL_B }),
             },
         ],

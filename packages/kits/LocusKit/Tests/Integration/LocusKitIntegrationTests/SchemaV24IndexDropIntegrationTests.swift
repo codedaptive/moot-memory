@@ -1,5 +1,5 @@
-// Joins LocusKit's real migration ladder with PersistenceKit's SQLite/PostgreSQL
-// backends and their native catalogs. No timing or planner-cost assertions.
+import LocusKitSchemaMigrations
+import PersistenceKitSchemaMigrations
 import Foundation
 import LocusKit
 import PersistenceKit
@@ -30,7 +30,9 @@ struct SchemaV24IndexDropIntegrationTests {
             let beforeNames = try sqliteCatalog(url)
             requireBefore(beforeNames)
             try await withStorage(try sqlite(url)) { storage in
-                try await storage.open(schema: LocusKitSchema.schema)
+                let report = try await upgradeLocusKitSchema(storage: storage, admission: mintSchemaUpgradeAdmission(),
+                    resolveForeignKey: LocusKitSchemaUpgradeLadderTests.Resolver())
+                #expect(report.hopsApplied == [24, 25])
                 #expect(try await storage.currentSchemaVersion(for: "LocusKit") == 25)
                 let afterRows = try await snapshot(storage)
                 try requirePopulated(afterRows)
@@ -39,7 +41,6 @@ struct SchemaV24IndexDropIntegrationTests {
             }
             outcome = .success(())
         } catch { outcome = .failure(error) }
-        // Clean exactly this test's directory even when a dependency throws.
         try FileManager.default.removeItem(at: directory)
         try outcome.get()
     }
@@ -59,7 +60,9 @@ struct SchemaV24IndexDropIntegrationTests {
         let beforeNames = Set(try await PostgreSQLTestDatabase.strings(Self.postgresCatalog, in: url))
         requireBefore(beforeNames)
         try await withStorage(postgres(url)) { storage in
-            try await storage.open(schema: LocusKitSchema.schema)
+            let report = try await upgradeLocusKitSchema(storage: storage, admission: mintSchemaUpgradeAdmission(),
+                resolveForeignKey: LocusKitSchemaUpgradeLadderTests.Resolver())
+            #expect(report.hopsApplied == [24, 25])
             #expect(try await storage.currentSchemaVersion(for: "LocusKit") == 25)
             let afterRows = try await snapshot(storage)
             try requirePopulated(afterRows)
@@ -69,14 +72,13 @@ struct SchemaV24IndexDropIntegrationTests {
         }
     }
 
-    @Test("Locus ladder + live PostgreSQL: fresh estate replays through25 with absent legacy indices", .freshPostgreSQLDatabase)
-    func livePostgreSQLFreshEstateReplaysLadder25WithAbsentLegacyIndices() async throws {
+    @Test("Locus ladder + live PostgreSQL: fresh estate creates v25 with absent legacy indices", .freshPostgreSQLDatabase)
+    func livePostgreSQLFreshEstateCreates25WithAbsentLegacyIndices() async throws {
         let url = try #require(PostgreSQLTestDatabase.url)
         let initialNames = try await PostgreSQLTestDatabase.strings(Self.postgresCatalog, in: url)
         #expect(initialNames.isEmpty)
         try await withStorage(postgres(url)) { storage in
-            // The index-drop hop must succeed despite none of those indices ever existing.
-            try await storage.open(schema: LocusKitSchema.schema)
+            try await LocusKitSchema.openCurrent(storage)
             #expect(try await storage.currentSchemaVersion(for: "LocusKit") == 25)
             let names = Set(try await PostgreSQLTestDatabase.strings(Self.postgresCatalog, in: url))
             requireAfter(names)

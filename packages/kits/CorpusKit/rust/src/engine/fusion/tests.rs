@@ -1,3 +1,4 @@
+// codechi:test rit
 // tests.rs: unit tests of Reciprocal Rank Fusion.
 
 use super::*;

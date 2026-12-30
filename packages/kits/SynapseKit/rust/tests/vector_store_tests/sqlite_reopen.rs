@@ -1,3 +1,4 @@
+// codechi:test rit
 //! SQLite: a fresh-schema round trip, find_nearest after a reopen.
 
 use super::*;

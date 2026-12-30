@@ -1,3 +1,4 @@
+// codechi:test zit
 //! `all_kg_facts_including_retired` on the SQLite backend.
 
 use locus_kit::drawer_store::DrawerStore;

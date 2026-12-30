@@ -1,3 +1,4 @@
+// codechi:test zit
 //! `SqliteDrawerStore` forwards the tunnel reads to its core, never to the fail-loud trait default.
 
 use locus_kit::drawer_store::DrawerStore;

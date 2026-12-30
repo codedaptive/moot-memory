@@ -1,32 +1,8 @@
-//! `VectorStore`: binary row counts and records, and index selection.
+//! `VectorStore`: binary records, and index selection.
 
 use super::*;
 
 impl VectorStore {
-    /// Count serving-generation binary rows in the `vectors` table.
-    ///
-    /// Constrains to `kind = Binary AND <gen_pred>` where `gen_pred` is the
-    /// serving-generation predicate built by `serving_gen_predicate_core`.
-    ///
-    /// Used by `ensure_index_built_locked` to detect a stale sidecar.
-    /// Both this count and the rows from `fetch_all_binary_records` must use
-    /// the SAME predicate so the sidecar-freshness comparison is consistent.
-    pub(super) fn binary_row_count(&self, gen_pred: &StoragePredicate) -> Result<usize, SynapseKitError> {
-        let pred = StoragePredicate::all(vec![
-            StoragePredicate::Eq(
-                Column::new("vectors", "kind"),
-                TypedValue::Int(VectorKind::Binary.raw()),
-            ),
-            gen_pred.clone(),
-        ]);
-        let rows = self
-            .storage
-            .row_store()
-            .query("vectors", Some(&pred), &[], None, None)
-            .map_err(|e| SynapseKitError::StoreUnavailable(e.to_string()))?;
-        Ok(rows.len())
-    }
-
     /// Fetch serving-generation binary rows from the `vectors` table once,
     /// sorted by VectorRecordKey natural order.
     ///

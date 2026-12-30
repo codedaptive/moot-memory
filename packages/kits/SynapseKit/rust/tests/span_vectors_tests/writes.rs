@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Span rows: round trip in index order, the strict snapshot, replace never appends.
 
 use super::*;

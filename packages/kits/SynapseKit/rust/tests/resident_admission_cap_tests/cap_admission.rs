@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Over the cap the index is not resident and the refusal is counted; under it the
 //! index is resident; Unbounded admits what a tiny budget refuses.
 

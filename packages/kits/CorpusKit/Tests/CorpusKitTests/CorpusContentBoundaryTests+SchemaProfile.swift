@@ -9,8 +9,22 @@ import CorpusKitTestSupport
 
 extension CorpusContentBoundaryTests {
     // MARK: Schema profiles
+#if CORPUSKIT_STANDALONE_PASSAGES
+    @Test(arguments: [(CorpusSchemaProfile.attachedDeclaration, 17),
+                      (CorpusSchemaProfile.standaloneDeclaration(), 21)])
+#else
+    @Test(arguments: [(CorpusSchemaProfile.attachedDeclaration, 17),
+                      (CorpusSchemaProfile.standaloneDeclaration(), 20)])
+#endif
+    func profilesAreVersionOnly(_ profile: SchemaDeclaration, _ version: Int) {
+        #expect(profile.version == version)
+        #expect(profile.tables.isEmpty)
+        #expect(profile.indices.isEmpty)
+        #expect(profile.migrations.isEmpty)
+    }
+
     @Test func attachedProfileContainsNoCanonicalContentTable() {
-        let names = Set(CorpusSchemaProfile.attachedDeclaration.tables.map(\.name))
+        let names = Set(CorpusSchemaProfile.attachedComponentDeclarations.flatMap(\.tables).map(\.name))
         #expect(names.isDisjoint(with: CorpusSchemaProfile.attachedExcludedTables))
         // corpus_bitmap_generation is the global basis-generation singleton
         // added in CorpusIndexStateStore v2 (bitmap adoption).
@@ -32,26 +46,22 @@ extension CorpusContentBoundaryTests {
                           "corpus_provider_coverage",
                           "corpus_provider_configuration",
                           "iix_termfreqs", "iix_doclens",
-                          "corpus_provider_basis", "corpus_provider_counts",
+                          "corpus_provider_basis", "corpus_provider_basis_meta", "corpus_provider_counts",
                           "corpus_provider_count_references",
                           "corpus_provider_vocab",
                           "corpus_provider_term_dictionary",
                           "corpus_provider_term_payload"])
         // No column named "text" anywhere in the attached profile — there
         // is no place a verbatim copy could land.
-        for table in CorpusSchemaProfile.attachedDeclaration.tables {
+        for table in CorpusSchemaProfile.attachedComponentDeclarations.flatMap(\.tables) {
             #expect(!table.columns.contains { $0.name == "text" },
                     "attached table \(table.name) must not carry a text column")
         }
     }
 
     @Test func standaloneProfileGatesPassagesOnConfiguration() {
-#if CORPUSKIT_STANDALONE_PASSAGES
-        let without = Set(CorpusSchemaProfile.standaloneDeclaration(passageIndexing: false)
-            .tables.map(\.name))
-#else
-        let without = Set(CorpusSchemaProfile.standaloneDeclaration().tables.map(\.name))
-#endif
+        let without = Set(CorpusSchemaProfile.standaloneComponentDeclarations.flatMap(\.tables).map(\.name))
+        #expect(without.contains("corpus_sync_engine_state"))
         #expect(without.contains("corpus_documents"))
         #expect(without.contains("corpus_index_state"))
         #expect(!without.contains("corpus_passages"))
@@ -61,15 +71,11 @@ extension CorpusContentBoundaryTests {
 
 #if CORPUSKIT_STANDALONE_PASSAGES
         #expect(without.contains("corpus_index_configuration"))
-        let with = Set(CorpusSchemaProfile.standaloneDeclaration(passageIndexing: true)
-            .tables.map(\.name))
-        #expect(with.contains("corpus_passages"))
-
-        // The passage table is range-only: no text column.
-        #expect(!CorpusSchemaProfile.passagesTable.columns.contains { $0.name == "text" })
-        #expect(CorpusSchemaProfile.passagesTable.columns.contains {
-            $0.name == "policy_fingerprint"
-        })
+        let passages = CorpusPassagesStore.schemaDeclaration
+        #expect(passages.tables.map(\.name) == ["corpus_passages"])
+        let table = passages.tables[0]
+        #expect(!table.columns.contains { $0.name == "text" })
+        #expect(table.columns.contains { $0.name == "policy_fingerprint" })
 #else
         // The default dependency profile used by GLK/MOOTx01 has neither the
         // policy authority nor passage ranges compiled into its schema.
@@ -79,7 +85,7 @@ extension CorpusContentBoundaryTests {
 
     @Test func attachedProfileOpensWithoutCanonicalContentTables() async throws {
         let storage = try makeScratchStorage()
-        try await storage.migrate(to: CorpusSchemaProfile.attachedDeclaration)
+        try await migrateAttachedProfile(storage)
 
         // The derived lanes exist…
         #expect(try await storage.rowStore.count(table: "corpus_index_state", where: nil) == 0)

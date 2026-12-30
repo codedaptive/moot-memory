@@ -1,3 +1,4 @@
+// codechi:test zit
 // ProviderSpanEncoder::with_threads: chunks run on several threads, vectors come back in input order.
 use std::sync::Mutex;
 

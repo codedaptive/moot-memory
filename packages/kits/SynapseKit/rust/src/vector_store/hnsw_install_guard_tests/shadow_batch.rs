@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Install-guard test: gate 5, a shadow batch keeps the serving graph resident.
 
 use super::*;

@@ -41,6 +41,7 @@ impl VectorStore {
                 #[cfg(any(test, feature = "test-support"))]
                 commit_worker_tick_probe: None,
                 commit_positions: std::collections::HashMap::new(),
+                commit_inventory_taken: false,
                 array_store,
                 brute_force_index: BruteForceIndex::new(),
                 mih_index: MIHIndex::new(mih_band_count),
@@ -120,17 +121,10 @@ impl VectorStore {
         Self::new(storage, None)
     }
 
-    /// Open the storage's schema and return a directly constructed store (no
-    /// sidecar).
-    ///
-    /// Test-only (tests and the `test-support` feature). The production
-    /// counterpart is `open_shared`, which returns the storage's one store.
     #[cfg(any(test, feature = "test-support"))]
     pub fn open(storage: Arc<dyn Storage>) -> Result<Self, SynapseKitError> {
         let schema = Self::schema_declaration();
-        storage
-            .open(&schema)
-            .map_err(|e| SynapseKitError::StoreUnavailable(e.to_string()))?;
+        storage.open(&schema).map_err(SynapseKitError::SchemaStoreFailed)?;
         Ok(VectorStore::new(storage, None))
     }
 

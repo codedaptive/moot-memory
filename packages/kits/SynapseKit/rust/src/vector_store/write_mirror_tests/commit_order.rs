@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Write-mirror tests: interleaved writes mirror in commit order.
 
 use super::*;

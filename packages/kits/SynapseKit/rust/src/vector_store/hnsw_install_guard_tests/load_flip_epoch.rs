@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Install-guard test: gate 13, the query-path load under the flip epoch.
 
 use super::*;

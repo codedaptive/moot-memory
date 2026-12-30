@@ -1,6 +1,3 @@
-// wait_for_drain_lease.rs: the test-build `CorpusContentEngine` reads of the drain
-// worker's lease trace, and the wait on it.
-
 use super::*;
 
 #[cfg(test)]
@@ -10,15 +7,15 @@ impl CorpusContentEngine {
             .expect("mounted queue").lease_trace)
     }
 
-    pub(super) fn drain_lease_snapshot(&self) -> DrainLeaseTraceSnapshot {
+    pub(super) fn drain_lease_snapshot(&self) -> ContentDrainLeaseObservation {
         *self.drain_lease_trace().snapshot.lock().expect("lease trace")
     }
 
     pub(super) fn wait_for_drain_lease(
         &self,
-        predicate: impl Fn(&DrainLeaseTraceSnapshot) -> bool,
+        predicate: impl Fn(&ContentDrainLeaseObservation) -> bool,
         timeout: Duration,
-    ) -> DrainLeaseTraceSnapshot {
+    ) -> ContentDrainLeaseObservation {
         let trace = self.drain_lease_trace();
         let deadline = std::time::Instant::now() + timeout;
         let mut snapshot = trace.snapshot.lock().expect("lease trace");

@@ -1,3 +1,4 @@
+// codechi:test zit
 //! A deleted vector is not returned after a rebuild; destroying all vectors leaves no
 //! graph.
 

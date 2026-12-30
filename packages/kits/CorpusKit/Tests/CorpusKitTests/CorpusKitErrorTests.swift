@@ -48,6 +48,11 @@ struct CorpusKitErrorTests {
         }
     }
 
+    @Test func migrationRequiredNamesBothVersionsAndTheUpgrade() {
+        #expect(CorpusKitError.migrationRequired(stored: 3, required: 5).description
+            == "CorpusKit store is at schema version 3, below the required 5; run mootx01 upgrade")
+    }
+
     @Test func sharedVectorCoverage() throws {
         let rows = try loadErrorTextVectors()
         #expect(Set(rows.map(\.caseName)) == Set([

@@ -5,14 +5,7 @@
 import os
 import SubstrateTypes
 
-/// The estate's audit clock: one `HLCGenerator` behind a lock, shared by the
-/// estate's `DrawerStore`, the inbound seam and the upgrade backfills
-/// (`EstateClock.shared(estateText:)`), so every audit stamp of the estate,
-/// and the seam's `erasure_ledger` `erased_hlc`, comes from one sequence
-/// (SPEC I-28: one generator per HLC-ordered sequence).
-///
-/// The lock is a leaf: nothing is called out of it while it is held.
-final class EstateClock: Sendable {
+package final class EstateClock: Sendable {
     private let generator: OSAllocatedUnfairLock<HLCGenerator>
 
     init(generator: HLCGenerator) {

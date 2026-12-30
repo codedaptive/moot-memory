@@ -254,8 +254,11 @@ impl CorpusContentEngine {
                     }
                 })
                 .collect();
+            let mut changes = Vec::with_capacity(slice.len());
+            inverted_index.begin_writes();
             let slice_written = self.storage
                 .transaction(persistence_kit::IsolationLevel::Serializable, &mut |txn| {
+                    changes.clear();
                     let row_store = txn.row_store();
                     let to_storage = |what: &str, error: String| {
                         persistence_kit::StorageError::BackendError {
@@ -263,7 +266,7 @@ impl CorpusContentEngine {
                         }
                     };
                     for (record, tokens, _, _) in slice {
-                        inverted_index.index_into(&record.id, tokens, row_store.as_ref())?;
+                        changes.push(inverted_index.index_into(&record.id, tokens, row_store.as_ref())?);
                     }
                     if !rows.is_empty() {
                         vector_store
@@ -281,10 +284,8 @@ impl CorpusContentEngine {
                     Ok(())
                 })
                 .map_err(|error| CorpusKitError::StoreUnavailable(format!("{error:?}")));
-            // After the commit or the rollback: a query that loaded while the
-            // transaction was open must not keep what it read then.
-            inverted_index.invalidate();
-            slice_written?;
+            slice_written.inspect_err(|_| inverted_index.abandon_writes())?;
+            inverted_index.commit_writes(&changes);
         }
         self.batch_write_nanos
             .fetch_add(write_started.elapsed().as_nanos() as u64, Ordering::Relaxed);

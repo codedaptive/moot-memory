@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Confidence (cookbook §2.5 bits 24-29).
 
 use locus_kit::provenance::Confidence;

@@ -1,3 +1,4 @@
+// codechi:test zit
 use super::support::{drawer_with, open_store, test_node_names};
 
 // --- rebuild_room tightens after bit-clearing ---

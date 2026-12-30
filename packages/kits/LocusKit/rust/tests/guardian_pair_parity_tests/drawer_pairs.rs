@@ -1,3 +1,4 @@
+// codechi:test zut
 //! State raws pinned to the literal set for the three DrawerStore pairs.
 //! These checks read State and the test literal, not DrawerStore's own set.
 

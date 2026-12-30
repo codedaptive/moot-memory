@@ -5,7 +5,7 @@ use super::*;
 pub(super) const NOW: i64 = 1_700_000_000;
 
 // open_store returns InMemoryDrawerStore — the public newtype.  Tests
-// that need to share storage across two opens use DrawerStoreCore::new
+// that need to share storage across two opens use DrawerStoreCore::open_over
 // directly (it is pub(crate) and therefore reachable here).
 pub(super) fn open_store() -> InMemoryDrawerStore {
     InMemoryDrawerStore::new(NOW, None).unwrap()
@@ -320,4 +320,6 @@ impl Storage for SetSubjectAuditFailingStorage {
         self.inner
             .transaction(isolation, &mut |txn| block(&FailingTxnView { inner: txn }))
     }
+    fn open_existing_for_upgrade(&self, schema: &persistence_kit::schema::SchemaDeclaration) -> persistence_kit::error::StorageResult<()> { self.inner.open_existing_for_upgrade(schema) }
+    fn database_has_user_tables(&self) -> persistence_kit::error::StorageResult<bool> { self.inner.database_has_user_tables() }
 }

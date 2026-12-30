@@ -30,7 +30,7 @@ struct InboundEraseGuardTests {
             .appendingPathComponent("locuskit-inbound-erase-\(UUID().uuidString).sqlite")
         let raw = TestStorage.sqlite(url)
         return Fixture(url: url, raw: raw, store: try await DrawerStore(storage: raw, now: TestInstant.now),
-                       seam: InboundSyncStorage(wrapping: raw))
+                       seam: InboundSyncStorage(wrapping: raw, now: TestInstant.clock))
     }
 
     private static let id = "c3c3c3c3-c3c3-4c3c-8c3c-c3c3c3c3c3c3"

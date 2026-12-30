@@ -60,6 +60,13 @@ impl Fixture {
         Self { scratch, store, storage, source_id: source.id, fact_id, arrival_id: Uuid::new_v4().to_string(), raised }
     }
 
+    pub fn regrade_row(&self) -> BTreeMap<String, TypedValue> {
+        let mut row = self.row("drawers", &self.source_id);
+        row.retain(|key, _| !key.starts_with("g_"));
+        row.insert("adjectiveBitmap".into(), TypedValue::Bitmap(self.raised));
+        row
+    }
+
     pub fn row(&self, table: &str, id: &str) -> BTreeMap<String, TypedValue> {
         read_row(self.storage.as_ref(), table, id)
     }
@@ -69,7 +76,7 @@ impl Fixture {
             .into_iter().map(|row| row.values).collect()
     }
 
-    pub fn run(&self, case: &str) -> StorageResult<()> {
+    pub fn run(&self, case: &str) -> Result<(), locus_kit::error::LocusKitError> {
         if case == "accepted_backfill" {
             return backfill_accepted(self.storage.as_ref(), NOW).map(|_| ());
         }
@@ -83,8 +90,9 @@ impl Fixture {
             "arrival" => { sent.insert("id".into(), TypedValue::Text(self.arrival_id.clone())); }
             _ => panic!("unknown case {case}"),
         }
-        InboundSyncStorage::new(self.storage.clone()).row_store()
+        InboundSyncStorage::new(self.storage.clone(), Arc::new(|| NOW)).row_store()
             .upsert_sync(table, sent, &["id".into()]).map(|_| ())
+            .map_err(locus_kit::error::LocusKitError::Storage)
     }
 }
 

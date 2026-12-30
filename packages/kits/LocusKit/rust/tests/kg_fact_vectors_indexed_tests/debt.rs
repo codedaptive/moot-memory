@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Pins 4 to 7: the debt batch and count, retired holders (withdrawal admits a
 //! prior bitmap carrying the bit), and activation putting active facts back in debt.
 

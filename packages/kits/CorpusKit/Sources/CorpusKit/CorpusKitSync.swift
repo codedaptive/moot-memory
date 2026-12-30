@@ -52,16 +52,11 @@ public enum CorpusKitSync {
         )
     }
 
-    /// Initialize a matching backend through its normal public enable, using the
-    /// guarded inbound storage. `kind` matching `engine` is a caller precondition;
-    /// a no-sync engine must not be registered as Federation. Intent is durable
-    /// before enable, success finalizes it, and disabling never forgets it.
-    /// Finalization failure attempts public disable and preserves both failures.
     public static func enable(
         engine: any SyncEngine, kind: CorpusSyncEngineKind,
         manifest: SyncManifest, storage: any Storage
     ) async throws {
-        let state = CorpusSyncEngineStateStore(storage: storage)
+        let state = try await CorpusSyncEngineStateStore.openForStorage(storage: storage)
         try await state.begin(kind)
         try CorpusSyncEngineBindings.set(kind, storage: storage, initialized: false, enabling: true)
         do {

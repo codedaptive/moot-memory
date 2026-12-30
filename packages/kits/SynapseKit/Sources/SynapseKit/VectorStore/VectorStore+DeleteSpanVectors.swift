@@ -13,6 +13,7 @@ extension VectorStore {
     public func deleteSpanVectors(itemID: String, modelID: String) async throws {
         try shadowAdmission?.enterOrdinary()
         defer { shadowAdmission?.leaveOrdinary() }
+        try await _recordCommitAddressesIfObserving()
         _ = try await storage.rowStore.delete(
             table: "vectors",
             where: .and([

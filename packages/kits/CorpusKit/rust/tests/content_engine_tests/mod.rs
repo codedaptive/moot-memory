@@ -48,9 +48,7 @@ fn make_standalone(
     let passages = matches!(index_unit, CorpusIndexUnitPolicy::TokenWindows { .. });
     #[cfg(not(feature = "standalone-passages"))]
     let passages = false;
-    storage
-        .migrate(&corpus_kit::standalone_declaration(passages))
-        .expect("migrate standalone profile");
+    crate::common::schema_store::migrate_standalone_profile(storage.as_ref(), passages);
     let store = Arc::new(CorpusDocumentStore::new(Arc::clone(&storage)));
     let engine = CorpusContentEngine::open(
         Arc::clone(&storage),
@@ -214,9 +212,7 @@ fn open_attached_engine(
         CorpusIndexUnitPolicy::WholeContent,
     )
     .unwrap();
-    storage
-        .migrate(&corpus_kit::attached_declaration())
-        .expect("migrate attached");
+    crate::common::schema_store::migrate_attached_profile(storage.as_ref());
     CorpusContentEngine::open(Arc::clone(storage), config, source, models).expect("open engine")
 }
 

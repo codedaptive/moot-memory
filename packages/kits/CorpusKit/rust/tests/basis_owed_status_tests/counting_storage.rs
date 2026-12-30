@@ -4,22 +4,28 @@ use super::*;
 
 // ── Counting storage ────────────────────────────────────────────────────────
 
-/// Counts what the check reads: basis rows returned WITH their `basis` payload
-/// column, and every `corpus_index_state` row returned.
 #[derive(Default)]
 pub(crate) struct ReadCounters {
+    pub(crate) basis_reads: AtomicUsize,
+    pub(crate) basis_meta_reads: AtomicUsize,
     pub(crate) basis_payload_rows: AtomicUsize,
     pub(crate) index_state_rows: AtomicUsize,
 }
 
 impl ReadCounters {
     pub(crate) fn reset(&self) {
+        self.basis_reads.store(0, Ordering::SeqCst);
+        self.basis_meta_reads.store(0, Ordering::SeqCst);
         self.basis_payload_rows.store(0, Ordering::SeqCst);
         self.index_state_rows.store(0, Ordering::SeqCst);
     }
     pub(crate) fn observe(&self, table: &str, rows: &[StorageRow]) {
         match table {
+            "corpus_provider_basis_meta" => {
+                self.basis_meta_reads.fetch_add(1, Ordering::SeqCst);
+            }
             "corpus_provider_basis" => {
+                self.basis_reads.fetch_add(1, Ordering::SeqCst);
                 let n = rows.iter().filter(|r| r.get("basis").is_some()).count();
                 self.basis_payload_rows.fetch_add(n, Ordering::SeqCst);
             }
@@ -89,7 +95,9 @@ impl RowStore for CountingRowStore {
         Ok(rows)
     }
     fn count(&self, table: &str, predicate: Option<&StoragePredicate>) -> StorageResult<usize> {
-        self.inner.count(table, predicate)
+        let count = self.inner.count(table, predicate)?;
+        self.counters.observe(table, &[]);
+        Ok(count)
     }
 }
 
@@ -144,7 +152,9 @@ impl Storage for CountingStorage {
         isolation: IsolationLevel,
         block: &mut dyn FnMut(&dyn StorageTransaction) -> StorageResult<()>,
     ) -> StorageResult<()> {
-        self.inner.transaction(isolation, block)
+        self.inner.transaction(isolation, &mut |tx| {
+            block(&CountingTransaction { inner: tx, counters: Arc::clone(&self.counters) })
+        })
     }
 }
 

@@ -1,3 +1,4 @@
+// codechi:test rit
 //! find_nearest after a reopen with a sidecar; the default sidecar path.
 
 use super::*;

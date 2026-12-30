@@ -79,7 +79,6 @@ fn make_fixture(storage: Arc<dyn Storage>, writer: Writer, released: bool) -> Fi
             assert_eq!(storage.row_store().delete("corpus_provider_coverage", &missing).expect("remove one coverage row"), 1);
         }
         if writer == Writer::Reconcile {
-            // Force a real reconcile even when a previous configuration token matches.
             let mut providers = models(true);
             providers.push(EmbeddingModelConfig::Deterministic);
             engine = open(providers);
@@ -137,7 +136,8 @@ fn exercise(writer: Writer, fixture: &Fixture) {
         }
         Writer::Reconcile => {
             fixture.engine.reconcile_configured_providers(NOW).expect("reconcile with missing provider coverage");
-            assert_eq!(fixture.engine.covered_count(MODEL).expect("reconciled coverage"), Some(2));
+            assert!(fixture.engine.backfill_provider_coverage(NOW, 500).unwrap() > 0);
+            assert_eq!(fixture.engine.covered_count(MODEL).expect("backfilled after reconcile"), Some(2));
         }
         Writer::Recompose => assert!(fixture.engine.recompose_dense_vector("seed-a").expect("recompose real record")),
     }

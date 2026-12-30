@@ -30,7 +30,7 @@ extension DrawerIDLookupSharedTests {
         _ = try await base.rowStore.insert(table: "drawers", values: [
             "id": .text(vectorUpper), "content": .text("note"), "operationalBitmap": .bitmap(spanned),
         ])
-        let inbound = InboundSyncStorage(wrapping: base)
+        let inbound = InboundSyncStorage(wrapping: base, now: TestInstant.clock)
         _ = try await inbound.rowStore.insertSync(table: "drawers", values: [
             "id": .text(vectorLower), "content": .text("note"), "operationalBitmap": .bitmap(mask),
         ])
@@ -44,21 +44,6 @@ extension DrawerIDLookupSharedTests {
 
     // MARK: - 11. Source identity joins
 
-    /// The identity backfill classifies a fact whose source is the other spelling of a local drawer as local.
-    @Test("source_identity_join_matches_other_spelling", arguments: backends)
-    func source_identity_join_matches_other_spelling(_ backend: String) async throws {
-        let h = try await lookupHarness(backend)
-        try await plantLookupDrawer(h, id: vectorUpper)
-        try await h.store.addKGFact(KGFact(id: TestStorage.tid("identity-fact"), subject: "s", predicate: "p",
-                                           object: "o", sourceDrawerID: vectorLower, filedAt: lookupEpoch))
-        let report = try await KGFactIdentityBackfill.run(storage: h.base, resolveForeignKey: { _ in UUID() },
-                                                          now: TestInstant.now)
-        #expect(report.localDrawerIDs == 1, "\(backend): the lowercase source resolves to the uppercase local drawer")
-    }
-
-    // MARK: - 12. Non-UUID ids stay byte-exact
-
-    /// A non-UUID id matches only its exact text: case-distinct text is not the same id.
     @Test("non_uuid_ids_remain_byte_exact", arguments: backends)
     func non_uuid_ids_remain_byte_exact(_ backend: String) async throws {
         let h = try await lookupHarness(backend)

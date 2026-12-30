@@ -12,9 +12,10 @@ public actor GliclassRuntimeBackend: ModelRuntimeBackend {
         self.encoder = encoder; self.shape = shape; self.textFeatures = textFeatures; self.scorer = scorer
     }
     public func classify(_ request: ClassificationRequest) async throws -> RuntimeClassification {
-        guard !request.labels.isEmpty, request.labels.count <= shape.labelCapacity, request.limit > 0,
-              request.labels.count <= request.limit else { throw RuntimeFailure.resourceDenied }
-        guard request.text.utf8.count <= Self.maximumTextBytes else { throw RuntimeFailure.resourceDenied }
+        guard !request.labels.isEmpty else { throw RuntimeFailure.resourceDenied }
+        guard request.labels.count <= shape.labelCapacity, request.limit > 0,
+              request.labels.count <= request.limit else { throw RuntimeFailure.requestLimitExceeded }
+        guard request.text.utf8.count <= Self.maximumTextBytes else { throw RuntimeFailure.requestLimitExceeded }
         let markers = encoder.tokens.reservedMarkers
         guard GliclassPrompt.reservedMarker(in: request.text, among: markers) == nil,
               request.labels.allSatisfy({ GliclassPrompt.reservedMarker(in: $0.text, among: markers) == nil }) else {

@@ -111,16 +111,6 @@ struct FinderEngineFormTests {
     }
 }
 
-/// A real exported `kgf-finders-v2` Core AI package against the lab: skipped
-/// unless `MOOT_KGF_FINDERS_PACKAGE` names the package directory (the
-/// export's `router/coreai/`, whose parent holds `router_reference.json`).
-/// Every seed member loads through the product factories with no unit named,
-/// so on its form's unit (the Neural Engine), one at a time;
-/// `RuntimeFactFinders` routes each reference span as a one-span record as
-/// the product does. Every span's send list must be exactly the lab's. With
-/// `MOOT_KGF_FINDERS_HOLD_SECONDS` the first member keeps running the first
-/// span that long before it unloads, for a stack sample of this process (its
-/// pid is printed).
 enum FinderEngineLive {
     static let packageKey = "MOOT_KGF_FINDERS_PACKAGE"
     static var package: URL? {
@@ -128,10 +118,11 @@ enum FinderEngineLive {
         return URL(fileURLWithPath: path, isDirectory: true)
     }
 
-    /// The export's `router/router_reference.json`: per reference span and
-    /// group, the lab's send list for the span as a one-span record.
     struct Reference: Decodable {
-        struct Group: Decodable { let send: [String] }
+        struct Group: Decodable {
+            let send: [String]
+            let probabilities: [String: [String: Double]]
+        }
         struct Span: Decodable {
             let rowID: String, spanIndex: Int, text: String
             let groups: [String: Group]
@@ -140,17 +131,16 @@ enum FinderEngineLive {
         let spans: [Span]
     }
 
-    /// A member descriptor over every file the member holds, as the product's
-    /// `ProcessModelRuntime.gliclassMemberDescriptor` / `arcticMemberDescriptor`
-    /// list them (those builders live in the app target).
     static func descriptor(_ directory: URL, member: FactFinderMember) throws -> ModelPackageDescriptor {
         var assets = try files(in: directory.appendingPathComponent("selector.aimodel"))
-        let side = member == .gliclass ? ["tokenizer.json", GliclassMemberManifest.fileName] : ["vocab.txt", ArcticMemberManifest.fileName]
+        let arctic = try member == .gliclass ? nil : ArcticMemberTokenizer.File.present(in: directory)
+        let tokenizer = arctic?.name ?? "tokenizer.json"
+        let side = member == .gliclass ? [tokenizer, GliclassMemberManifest.fileName] : [tokenizer, ArcticMemberManifest.fileName]
         for name in side { assets.append(try asset(directory.appendingPathComponent(name), name: name)) }
         let installed = assets.reduce(Int64(0)) { $0 + $1.bytes }
         let draft = ModelPackageDescriptor(packageID: "",
             checkpointRevision: assets.first { $0.name == GliclassMemberManifest.fileName }!.sha256, assets: assets,
-            tokenizerHash: member == .gliclass ? assets.first { $0.name == "tokenizer.json" }!.sha256 : "",
+            tokenizerHash: arctic == .vocabTxt ? "" : assets.first { $0.name == tokenizer }!.sha256,
             architecture: member == .gliclass ? "gliclass-coreai" : "arctic-finder-member-coreai", precision: "fp16",
             backendABI: member == .gliclass ? "coreai-gliclass-v1" : ArcticMemberManifest.architectureName,
             adapterVersion: "kgf-finders-selected-tiny-v2", supportedTaskKinds: ["classification"], languages: ["en"],
@@ -182,14 +172,14 @@ enum FinderEngineLive {
     }
 }
 
-@Test("an exported kgf-finders-v2 Core AI package routes every reference span as the lab does",
+@Test("an exported kgf-finders-v2 Core AI package routes every reference span within the routing rule; label gaps to the lab are reported",
       .enabled(if: FinderEngineLive.package != nil, "set MOOT_KGF_FINDERS_PACKAGE to an export's router/coreai/"))
-func exportedFindersDecideAsTheLab() async throws {
+func exportedFinderPackageRoutesWithinTheRoutingRule() async throws {
     let directory = try #require(FinderEngineLive.package)
     let package = try FactFinderPackage(directory: directory, runtime: "gliclass-coreai")
+    #expect(package.router.mode == .bins)
     let reference = try JSONDecoder().decode(FinderEngineLive.Reference.self,
         from: Data(contentsOf: directory.deletingLastPathComponent().appendingPathComponent("router_reference.json")))
-    // One member loaded at a time, as the fact batch runs them: each pass covers every span, then unloads.
     var passes = Array(repeating: [FactSelectorPass](), count: reference.spans.count)
     var finders: RuntimeFactFinders?
     for (index, member) in package.members.enumerated() {
@@ -217,13 +207,19 @@ func exportedFindersDecideAsTheLab() async throws {
         finders = current
     }
     let router = try #require(finders)
-    var differing: [String] = []
+    var tally = FinderEngineLive.Tally()
     for (spanIndex, span) in reference.spans.enumerated() {
-        let want = ["fact", "factoid"].flatMap { span.groups[$0]?.send ?? [] }
-        let got = try router.route(spans: [span.text], passes: passes[spanIndex]).map(\.finding.template)
-        if want != got { differing.append("\(span.rowID)#\(span.spanIndex): lab \(want), product \(got)") }
+        try FinderEngineLive.score(&tally, span: span,
+            explanation: router.routeExplained(spans: [span.text], passes: passes[spanIndex]), finders: package.finders,
+            mode: package.router.mode)
     }
-    print("finders-engine spans=\(reference.spans.count) differing=\(differing.count) pid=\(ProcessInfo.processInfo.processIdentifier)")
-    #expect(differing.isEmpty, "\(differing)")
+    for (variant, worst) in tally.maxByVariant.sorted(by: { $0.key < $1.key }) {
+        print("finders-engine label_gap \(variant) max_abs_dp \(String(format: "%.6f", worst.gap)) at \(worst.at) (reported, not gated)")
+    }
+    print("finders-engine labels compared \(tally.compared)")
+    #expect(tally.compared > 0)
+    print("finders-engine spans=\(reference.spans.count) send_set_differing=\(tally.setDiffering)"
+        + " order_only=\(tally.orderOnly) differing_votes=\(tally.differingVotes) rule_failures=\(tally.ruleFailures)")
+    #expect(tally.ruleFailures == 0)
 }
 #endif

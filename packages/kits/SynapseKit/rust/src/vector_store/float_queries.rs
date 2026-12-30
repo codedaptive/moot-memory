@@ -67,6 +67,7 @@ impl VectorStore {
             return Ok(Vec::new());
         }
         if self.storage.configuration().residency_hint == ResidencyHint::RamResident {
+            self.ensure_commit_observer()?;
             let mut state = self.state.lock()
                 .map_err(|e| SynapseKitError::StoreUnavailable(e.to_string()))?;
             let built = self.ensure_float_index_built_locked(&mut state, model_id)?;

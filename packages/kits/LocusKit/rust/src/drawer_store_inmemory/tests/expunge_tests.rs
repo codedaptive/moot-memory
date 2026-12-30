@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The gated expunge (`expunge_gated`): bit 26, the bits it keeps, and its S-3 and absent-row refusals.
 use super::*;
 

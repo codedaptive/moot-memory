@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::*;
 use super::test_support::{assert_intact, assert_refused, expunged_row, fixture, key, Mark, ID, NOW};
 use crate::drawer_store::DrawerStore;

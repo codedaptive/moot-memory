@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The accepted-fact demotion goes through the write gate.
 //!
 //! The demotion goes through the write gate (LOCUSKIT_SPEC § FACT_SOURCE_REGRADE, Scope, Accepted facts)
@@ -80,7 +81,7 @@ fn an_arriving_accepted_facts_demotion_is_admitted_by_the_gate_and_writes_the_ev
     sent.insert("id".into(), TypedValue::Text(arriving.into()));
     let sent_bits = bits(&sent, "adjectiveBitmap");
     f.estate.mutate_at(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Elevated), None, MUTATE_NOW).unwrap();
-    InboundSyncStorage::new(f.storage.clone()).row_store().insert_sync("kg_facts", sent).unwrap();
+    InboundSyncStorage::new(f.storage.clone(), crate::support::fixed_clock::fixed_clock()).row_store().insert_sync("kg_facts", sent).unwrap();
     let source = row(&f.storage, "drawers", &f.source.id);
     let stored = row(&f.storage, "kg_facts", arriving);
     let demotion = demotion_events(&f, arriving);

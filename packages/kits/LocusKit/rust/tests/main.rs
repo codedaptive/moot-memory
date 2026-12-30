@@ -50,10 +50,11 @@ mod linked_sqlite_engine_tests;
 mod locuskit_telemetry_tests;
 mod lp0_vectors;
 mod manifest_rows_tests;
-mod merkle_rollup_tests;
 mod model_store_block_handle_tests;
 mod occupied_lineage_ids_tests;
 mod operational_bitmap_conformance;
+mod open_current_refusal;
+mod open_current_support;
 mod outline_proof_tests;
 mod p11_fact_query_tests;
 mod postgres_live_tests;
@@ -67,7 +68,7 @@ mod recall_tie_order;
 mod room_read_tie_break;
 mod s241_legacy_regression_tests;
 mod s241_proposal_filing_tests;
-mod schema_upgrade_tests;
+mod open_current_pre_release;
 mod scratch_dir_tests;
 mod sensitivity_ceiling_conformance;
 mod sensitivity_inheritance_tests;
@@ -75,6 +76,7 @@ mod sensitivity_outbound_tests;
 mod sensitivity_tier_cleanup_tests;
 mod source_mutation_batch_tests;
 mod state_liveness_sweep_tests;
+#[cfg(feature = "test-seams")]
 mod storage_error_typed_tests;
 mod store_impls_define_trait_defaults;
 mod storage_wrapper_forwarding;
@@ -87,6 +89,7 @@ mod tunnel_access_tests;
 mod tunnel_audit_tests;
 mod tunnel_lifecycle_undeclared_raw;
 mod tunnel_read_order;
+mod tunnel_state_counts_tests;
 mod twenty_row_estate_fixture;
 mod wing_scoped_recall;
 
@@ -95,5 +98,6 @@ mod serial;
 mod scratch;
 mod store_impls_define_trait_defaults_support;
 mod support {
+    pub mod fixed_clock;
     pub mod swift_spelled_tree;
 }

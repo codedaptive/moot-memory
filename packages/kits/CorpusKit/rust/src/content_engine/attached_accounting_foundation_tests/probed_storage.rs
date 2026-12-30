@@ -51,6 +51,9 @@ impl Storage for ProbedStorage {
     fn current_schema_version(&self) -> StorageResult<i32> {
         self.inner.current_schema_version()
     }
+    fn current_schema_version_for(&self, kit_id: &str) -> StorageResult<i32> {
+        self.inner.current_schema_version_for(kit_id)
+    }
 
     fn schema_ledger_version_for(&self, kit_id: &str) -> StorageResult<SchemaLedgerVersion> {
         match self.probe.ledger_answer() {

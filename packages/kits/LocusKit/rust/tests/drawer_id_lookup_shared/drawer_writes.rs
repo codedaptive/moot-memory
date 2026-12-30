@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Drawer writes keep the stored spelling, and reads prefer the exact copy.
 
 use persistence_kit::types::TypedValue;

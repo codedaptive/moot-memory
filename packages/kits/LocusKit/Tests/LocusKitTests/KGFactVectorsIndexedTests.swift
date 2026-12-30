@@ -173,7 +173,7 @@ struct KGFactVectorsIndexedTests {
         // paths the engine uses.
         for path in ["upsertSync", "insertSync"] {
             let (storeB, storageB, urlB) = try await store()
-            let filtered = SensitivityFilteredStorage(wrapping: storageB)
+            let filtered = SensitivityFilteredStorage(wrapping: storageB, now: TestInstant.clock)
             if path == "upsertSync" {
                 _ = try await filtered.rowStore.upsertSync(
                     table: "kg_facts", values: synced, conflictColumns: ["id"])
@@ -210,7 +210,7 @@ struct KGFactVectorsIndexedTests {
         try await storeB.setFactVectorsIndexed(factID: "retired", indexed: true)
         #expect(try await storeB.retiredFactVectorHolders(limit: 10).isEmpty)
 
-        let filtered = SensitivityFilteredStorage(wrapping: storageB)
+        let filtered = SensitivityFilteredStorage(wrapping: storageB, now: TestInstant.clock)
         _ = try await filtered.rowStore.upsertSync(
             table: "kg_facts", values: synced, conflictColumns: ["id"])
 

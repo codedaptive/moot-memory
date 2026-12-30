@@ -14,33 +14,17 @@ import SubstrateTypes
 import PersistenceKit
 
 extension DrawerStore {
-    /// Attach LocusKit's side declarations to this storage instance:
-    /// `LocusKitFactDerivations` (`fact_derivation_bindings`),
-    /// `LocusKitCanonicalFactValues` (`kg_fact_canonical_values`) and
-    /// `GLKRecallRatings` (`recall_ratings`, declared in this kit).
-    ///
-    /// A kit opens its declaration on a storage instance before its first
-    /// read or write there (settled S-205 item 5), and PersistenceKit refuses
-    /// row operations on a table not declared on that instance. GLK applies
-    /// these three with `open` at provision and migration; nothing else
-    /// declares them when an estate is reopened on a fresh instance. For each
-    /// one: a ledger version equal to the declaration's attaches it with
-    /// `openExisting(schema:)` (validation and registration only: no DDL, no
-    /// write). A version of 0 means it was never applied (a bare LocusKit
-    /// estate, or a composite estate whose own open declares the tables), and
-    /// any other version is a migration's duty; both are left alone, because
-    /// a read path never creates a table and a `recall_ratings` read never
-    /// writes. Per PersistenceKit's contract for `currentSchemaVersion(for:)`,
-    /// an absent ledger reads 0 (not applied) and any other failure of the
-    /// version call is thrown, never read as 0; that error, and one
-    /// `openExisting(schema:)` throws, is rethrown.
-    static func attachSideDeclarations(storage: any Storage) async throws {
-        for declaration in [FactDerivationBindingStore.schemaDeclaration,
-                            FactCanonicalValueStore.schemaDeclaration,
-                            RecallRating.schema] {
+    static func attachSideDeclarations(storage: any Storage, fresh: Bool) async throws {
+        for (declaration, createIfAbsent) in [
+            (FactDerivationBindingStore.schemaDeclaration, false),
+            (FactCanonicalValueStore.schemaDeclaration, false),
+            (RecallRating.schema, fresh),
+        ] {
             let applied = try await storage.currentSchemaVersion(for: declaration.kitID)
             if applied == declaration.version {
                 try await storage.openExisting(schema: declaration)
+            } else if applied == 0 && createIfAbsent {
+                try await storage.open(schema: declaration)
             }
         }
     }

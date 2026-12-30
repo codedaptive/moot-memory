@@ -1,3 +1,4 @@
+// codechi:test zit
 //! A failed finish rolls both verbs back; the audited verbs forward through every store.
 
 use std::sync::Arc;

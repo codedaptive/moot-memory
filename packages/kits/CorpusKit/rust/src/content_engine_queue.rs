@@ -78,7 +78,6 @@ mod content_queue_state;
 mod drain_await_error;
 mod join_unless_current;
 mod next_busy_backoff;
-mod sleep_unless_stopped;
 pub use content_drain_busy_backoff_initial::CONTENT_DRAIN_BUSY_BACKOFF_INITIAL;
 pub use content_drain_busy_backoff_max::CONTENT_DRAIN_BUSY_BACKOFF_MAX;
 pub use content_drain_claim_limit::CONTENT_DRAIN_CLAIM_LIMIT;
@@ -89,7 +88,6 @@ pub(crate) use content_queue_state::ContentQueueState;
 pub(crate) use drain_await_error::drain_await_error;
 pub(crate) use join_unless_current::join_unless_current;
 pub(crate) use next_busy_backoff::next_busy_backoff;
-pub(crate) use sleep_unless_stopped::sleep_unless_stopped;
 
 // Module-private items, one per file in `content_engine_queue/`.
 mod content_pass_end;
@@ -101,17 +99,18 @@ use content_queue_store_id::content_queue_store_id;
 use drain_now::drain_now;
 use run_content_drain_loop::run_content_drain_loop;
 
-// The drain worker's lease trace, read by the module's tests (test builds only).
-#[cfg(test)]
+#[cfg(any(test, feature = "test-seams"))]
 mod drain_lease_trace;
-#[cfg(test)]
+#[cfg(any(test, feature = "test-seams"))]
 mod drain_lease_trace_snapshot;
+#[cfg(feature = "test-seams")]
+mod set_drain_lease_observer;
 #[cfg(test)]
 mod wait_for_drain_lease;
-#[cfg(test)]
-use drain_lease_trace::DrainLeaseTrace;
-#[cfg(test)]
-use drain_lease_trace_snapshot::DrainLeaseTraceSnapshot;
+#[cfg(any(test, feature = "test-seams"))]
+pub(crate) use drain_lease_trace::DrainLeaseTrace;
+#[cfg(any(test, feature = "test-seams"))]
+pub use drain_lease_trace_snapshot::DrainLeaseTraceSnapshot as ContentDrainLeaseObservation;
 
 // `impl CorpusContentEngine` methods, one method or method pair per file, and `impl Drop`.
 mod await_ingest_drain;
@@ -122,6 +121,7 @@ mod drain_content_queue_once;
 #[cfg(test)]
 mod drain_content_with_queue;
 mod drop_ingest_queue;
+mod encode_lease_dir;
 mod enqueue_change;
 mod enqueue_change_batch;
 mod ingest_queue_depth;

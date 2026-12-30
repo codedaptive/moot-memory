@@ -1,8 +1,8 @@
 //! Every forward, write form, as-of read, participant, ordinary call and extension reader the tests sweep.
 
 use super::*;
+use persistence_kit::GroupKey;
 
-/// Calls each of the 15 RowStore methods once on `rows`, against the caller's table.
 pub(super) fn every_forward(rows: &Arc<dyn RowStore>) -> Vec<(&'static str, StorageResult<()>)> {
     let t = CALLER_TABLE;
     let all = StoragePredicate::IsTrue;
@@ -17,6 +17,7 @@ pub(super) fn every_forward(rows: &Arc<dyn RowStore>) -> Vec<(&'static str, Stor
         ("query", rows.query(t, None, &[], None, None).map(drop)),
         ("query_projected", rows.query_projected(t, &["name"], None, &[], None, None).map(drop)),
         ("count", rows.count(t, None).map(drop)),
+        ("count_grouped", rows.count_grouped(t, &GroupKey::Column("name".to_string()), None).map(drop)),
         (
             "query_projected_skip_corrupt",
             rows.query_projected_skip_corrupt(t, &["name"], None, &[], None, None).map(drop),

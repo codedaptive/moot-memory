@@ -1,74 +1,58 @@
-// InvertedIndexStore+Open.swift
-//
-// Opening the store and loading the durable term frequencies and lengths.
-
-import Foundation
-import MootProductIdentity
-import OSLog
 import PersistenceKit
 
-private let logger = Logger(subsystem: MootProductIdentity.Logging.subsystem, category: "CorpusKit.InvertedIndexStore")
-
 extension InvertedIndexStore {
-
-    // MARK: - Open (load persisted state)
-
-    /// Validate the schema is accessible. When `residencyHint == .ramResident`
-    /// (the default), term frequencies and document lengths load into RAM at
-    /// open. When `residencyHint == .diskBacked`, only table accessibility is
-    /// confirmed; data stays on disk and loads on demand inside `buildIndex`.
     public func open() async throws {
-        if storage.configuration.residencyHint == .ramResident {
-            // ramResident path: load term frequencies and document lengths into heap at open.
-            ramTermFreqs = try await loadTermFreqsTransient()
-            ramDocLengths = try await loadDocLengthsTransient()
-            let docCount = self.ramDocLengths?.count ?? 0
-            let termCount = self.ramTermFreqs?.count ?? 0
-            logger.info("InvertedIndexStore opened (ramResident): \(docCount) docs, \(termCount) terms")
-        } else {
-            // verify tables are readable. Data stays on disk.
-            let docRows = try await storage.rowStore.query(
-                table: "iix_doclens", where: nil, orderBy: [], limit: 1, offset: nil)
-            let termRows = try await storage.rowStore.query(
-                table: "iix_termfreqs", where: nil, orderBy: [], limit: 1, offset: nil)
-            logger.info("InvertedIndexStore opened (diskBacked): tables accessible (docs=\(!docRows.isEmpty), terms=\(!termRows.isEmpty))")
+        for table in ["iix_doclens", "iix_termfreqs"] {
+            _ = try await storage.rowStore.query(table: table, where: nil, orderBy: [], limit: 1, offset: nil)
         }
     }
 
-    /// Load term frequencies from storage for `open()` or `buildIndex`.
-    /// `open()` retains the result as the RAM mirror; `buildIndex` uses it transiently.
-    func loadTermFreqsTransient() async throws -> BM25Weighting.TermFreqTable {
+    nonisolated func loadTermFreqsTransient(
+        from rows: (any RowStore)? = nil, afterPage: @Sendable () async throws -> Void = {}
+    ) async throws -> BM25Weighting.TermFreqTable {
         var tf: BM25Weighting.TermFreqTable = [:]
-        let rows = try await storage.rowStore.query(
-            table: "iix_termfreqs",
-            where: nil
-        )
-        for row in rows {
-            guard
-                case .text(let term) = row["term"],
-                case .text(let itemID) = row["item_id"],
-                case .int(let freq) = row["freq"]
-            else { continue }
+        try await Self.walkPages(rows ?? storage.rowStore, table: "iix_termfreqs", afterPage: afterPage) { row in
+            guard case .text(let term) = row["term"],
+                  case .text(let itemID) = row["item_id"],
+                  case .int(let freq) = row["freq"] else { return }
             tf[term, default: [:]][itemID] = Int(freq)
         }
         return tf
     }
 
-    /// Load document lengths from storage for `open()` or `buildIndex`.
-    /// `open()` retains the result as the RAM mirror; `buildIndex` uses it transiently.
-    func loadDocLengthsTransient() async throws -> [String: Int] {
-        var dl: [String: Int] = [:]
-        let rows = try await storage.rowStore.query(
-            table: "iix_doclens",
-            where: nil
-        )
-        for row in rows {
-            guard
-                case .text(let itemID) = row["item_id"],
-                case .int(let length) = row["length"]
-            else { continue }
-            dl[itemID] = Int(length)
+    nonisolated func loadDocLengthsTransient(
+        from rows: (any RowStore)? = nil, afterPage: @Sendable () async throws -> Void = {}
+    ) async throws -> [String: Int] {
+        var lengths = [String: Int]()
+        try await Self.walkPages(rows ?? storage.rowStore, table: "iix_doclens", afterPage: afterPage) { row in
+            guard case .text(let itemID) = row["item_id"],
+                  case .int(let length) = row["length"] else { return }
+            lengths[itemID] = Int(length)
         }
-        return dl
+        return lengths
+    }
+
+    private static func walkPages(
+        _ rows: any RowStore, table: String, afterPage: @Sendable () async throws -> Void,
+        consume: (StorageRow) -> Void
+    ) async throws {
+        let pageSize = 50_000
+        let term = Column(table: table, name: "term")
+        let item = Column(table: table, name: "item_id")
+        let composite = table == "iix_termfreqs"
+        let order = (composite ? [term, item] : [item]).map { OrderClause(column: $0) }
+        var predicate: StoragePredicate?
+        while true {
+            let page = try await rows.query(
+                table: table, where: predicate, orderBy: order, limit: pageSize, offset: nil)
+            try await afterPage()
+            page.forEach(consume)
+            guard page.count == pageSize, let last = page.last, let id = last["item_id"] else { return }
+            if composite, let key = last["term"] {
+                predicate = .or([.gt(term, key), .and([.eq(term, key), .gt(item, id)])])
+            } else {
+                predicate = .gt(item, id)
+            }
+        }
     }
 }

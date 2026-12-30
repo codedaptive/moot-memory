@@ -1,3 +1,4 @@
+// codechi:test zit
 use locus_kit::encoder_model_store::{EncoderModelRow, Pooling};
 
 fn row(active: bool) -> EncoderModelRow {

@@ -6,6 +6,7 @@
 // backend's aggregate counts alone. The spy backend counts
 // every call that would list or decode job rows; the probe must make none.
 
+import CorpusKitTestSupport
 import Foundation
 import PersistenceKit
 import PersistenceKitInMemory
@@ -81,11 +82,7 @@ struct IngestQueueDepthReadsNoRowsTests {
     func depthUsesCountsOnly() async throws {
         let storage = InMemoryStorage(
             configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-#if CORPUSKIT_STANDALONE_PASSAGES
-        try await storage.migrate(to: CorpusSchemaProfile.standaloneDeclaration(passageIndexing: false))
-#else
-        try await storage.migrate(to: CorpusSchemaProfile.standaloneDeclaration())
-#endif
+        try await migrateStandaloneProfile(storage)
         let engine = try await CorpusContentEngine(
             storage: storage,
             configuration: try CorpusContentConfiguration(mode: .standalone, indexUnit: .wholeContent),

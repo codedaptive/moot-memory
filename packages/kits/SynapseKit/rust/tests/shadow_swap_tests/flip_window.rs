@@ -1,3 +1,4 @@
+// codechi:test zit
 //! The publish flip window: a load installs nothing while it is open; a panic closes it.
 
 use super::*;

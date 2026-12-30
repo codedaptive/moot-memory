@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Fail-closed decode on the `State`, `Trust` and `AdjectiveSensitivity` enums.
 
 use locus_kit::adjectives::{AdjectiveSensitivity, State, Trust};

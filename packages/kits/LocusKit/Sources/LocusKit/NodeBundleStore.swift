@@ -27,11 +27,9 @@ public actor NodeBundleStore {
 
     let storage: any Storage
 
-    /// Construct against a Storage and open the LocusKit schema. The
-    /// open is idempotent, so sharing one Storage with a DrawerStore is safe.
     public init(storage: any Storage) async throws {
         self.storage = storage
-        try await storage.open(schema: LocusKitSchema.schema)
+        try await LocusKitSchema.openCurrent(storage)
     }
 
     // MARK: - Count-vector wire encoding

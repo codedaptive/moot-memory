@@ -1,3 +1,4 @@
+// codechi:test rit
 // reindex_stale_vector_cleanup_tests.rs
 //
 // `Corpus::reindex` must prune stale vector rows for

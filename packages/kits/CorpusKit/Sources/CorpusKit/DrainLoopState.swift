@@ -10,12 +10,8 @@ import QueueKit
 /// every pass and holds no reference in between; the state travels through
 /// the pass call instead of living on the actor.
 struct DrainLoopState: Sendable {
-    /// Publish the deferred resident index once a burst drains to empty, not
-    /// per pass: while jobs keep arriving the loop spin-drains (no sleep, no
-    /// publish) so the index is rebuilt ONCE per burst — O(N) bulk import. A
-    /// single steady-state capture drains in one pass, then the next empty pass
-    /// publishes it, so near-realtime searchability is preserved.
     var pendingPublish = false
+    var settleOwedAt: Date? = nil
     /// Single-drainer lease bookkeeping: the instant of our last confirmed
     /// hold. The heartbeat is refreshed at most every `heartbeatInterval` while
     /// holding (not on every 15 ms pass) to avoid needless lease-file writes;

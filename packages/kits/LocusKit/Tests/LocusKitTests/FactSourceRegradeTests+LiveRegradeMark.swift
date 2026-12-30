@@ -61,7 +61,7 @@ extension FactSourceRegradeTests {
         // A peer's re-delivery of the held row, contested, at the same access.
         var upsert = planted
         upsert["adjectiveBitmap"] = .bitmap((accepted & ~FactSourceRegrade.stateField) | Int64(RowState.contested.rawValue))
-        _ = try await SensitivityFilteredStorage(wrapping: f.storage, ceiling: .secret).rowStore.upsertSync(
+        _ = try await SensitivityFilteredStorage(wrapping: f.storage, ceiling: .secret, now: TestInstant.clock).rowStore.upsertSync(
             table: "kg_facts", values: upsert, conflictColumns: ["id"])
         let demoted = try await row(f.storage, "kg_facts", Self.acceptedID)
         let demotedOperational = bits(demoted, "operationalBitmap")

@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Capture-into-wing conformance tests for the Rust port.
 //!
 //! Asserts that:

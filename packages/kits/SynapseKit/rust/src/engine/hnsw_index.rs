@@ -80,6 +80,7 @@ mod hnsw_m;
 mod hnsw_m0;
 mod hnsw_max_persisted_layer;
 mod hnsw_ml;
+mod holds_live_vector;
 mod insert;
 mod layer_cap;
 mod level_assignment;

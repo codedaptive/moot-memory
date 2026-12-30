@@ -8,11 +8,9 @@ import QueueKit
 
 public extension CorpusContentEngine {
 
-    /// Process one claimed batch: index every job, commit the batch-boundary
-    /// checkpoints, reply terminal statuses, then return the jobs deferred
-    /// for a busy store to the pending frontier.
     internal func drainClaimedBatch(
-        queue: QueueKit, claimed: [(job: Job, sessionID: SessionID)]
+        queue: QueueKit, claimed: [(job: Job, sessionID: SessionID)],
+        settleGate: (any QueueClaimGate)?
     ) async throws -> ContentDrainPass {
         let jobs = claimed.map { $0.0 }
 
@@ -66,12 +64,13 @@ public extension CorpusContentEngine {
             await callback(result.encodedIDs, claimed[0].1.rawValue, drainClock())
         }
         noteIngestDrainProgress(phaseProgress)
-        // Post-ingest young-basis settle: fires only when nothing further is
-        // pending (this batch is committed above; it may still be in-flight
-        // until the reply below, which keeps the settle's retrain and
-        // re-embed pass inside drain-completion accounting — same rationale
-        // as the onEncoded ordering). See settleYoungBasisIfGrown.
-        try await settleYoungBasisIfGrown(now: result.batchNow, requireIdleInFlight: false)
+        let settleSkippedAt: Date?
+        if await DrainClaimGate.refuses(settleGate) {
+            settleSkippedAt = result.batchNow
+        } else {
+            try await settleYoungBasisIfGrown(now: result.batchNow, requireIdleInFlight: false)
+            settleSkippedAt = nil
+        }
         noteIngestDrainProgress(phaseProgress)
         do {
             try await replyCommittedContentJobs(queue: queue, completions: result.completions)
@@ -90,7 +89,8 @@ public extension CorpusContentEngine {
         if !result.deferredBusy.isEmpty {
             try await queue.releaseJobs(result.deferredBusy)
         }
-        return ContentDrainPass(claimed: jobs.count, deferredBusy: result.deferredBusy.count)
+        return ContentDrainPass(
+            claimed: jobs.count, deferredBusy: result.deferredBusy.count, settleSkippedAt: settleSkippedAt)
     }
 
     /// PersistenceKit's batch default commits each job in its own transaction and

@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The atomic conflict proposal: endpoints through chests, revalidation and replay, a stale hunt pair, a malformed endpoint.
 //! It stays over 150 lines: one symbol's tests (`atomic_file_conflict_proposal`), under 300 (small-files rule 4).
 use super::*;

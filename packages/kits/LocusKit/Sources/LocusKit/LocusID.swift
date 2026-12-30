@@ -54,10 +54,7 @@ public enum LocusID {
         RowKeyDerivation.uuid(fromText: text)?.uuidString ?? text
     }
 
-    /// The text an ordinary stored id compares as: TEXT bytes verbatim, or
-    /// uppercase UUID text for InMemory's native UUID values. This converts a
-    /// read value only; it neither rewrites the row nor constructs a UUID bind.
-    static func storageText(_ value: TypedValue?) -> String? {
+    package static func storageText(_ value: TypedValue?) -> String? {
         switch value {
         case .text(let text)?: return text
         case .uuid(let uuid)?: return uuid.uuidString
@@ -65,11 +62,7 @@ public enum LocusID {
         }
     }
 
-    /// Select one physical row by exact caller bytes, then uppercase UUID,
-    /// then lowercase UUID. Spelling priority is independent of backend row order.
-    /// Native UUID values use `storageText`, matching storage's comparison;
-    /// TEXT values retain their stored bytes.
-    static func preferredRow(_ candidates: [StorageRow], column: String = "id", id: String) -> StorageRow? {
+    package static func preferredRow(_ candidates: [StorageRow], column: String = "id", id: String) -> StorageRow? {
         for spelling in spellings(id) {
             if let row = candidates.first(where: { row in
                 guard let stored = storageText(row[column]) else { return false }

@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The upgrade repair raises laxer facts and re-derives recorded floors, once.
 //!
 //! The filed-access floor (LOCUSKIT_SPEC § FACT_SOURCE_REGRADE, Floor and Upgrade)
@@ -64,7 +65,7 @@ fn a_later_upgrade_never_re_derives_a_floor_this_build_recorded() {
     sent.insert("id".into(), TypedValue::Text(SECRET.into()));
     sent.insert("adjectiveBitmap".into(), TypedValue::Bitmap(with(source & !63, Some(48), None, None)));
     sent.insert("operationalBitmap".into(), TypedValue::Bitmap(0));
-    InboundSyncStorage::new(f.storage.clone()).row_store().insert_sync("kg_facts", sent).unwrap();
+    InboundSyncStorage::new(f.storage.clone(), crate::support::fixed_clock::fixed_clock()).row_store().insert_sync("kg_facts", sent).unwrap();
     backfill_lax(f.storage.as_ref(), 1_800_000_000_000).unwrap();
     f.estate.mutate_at(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Secret), None, MUTATE_NOW).unwrap();
     backfill_lax(f.storage.as_ref(), 1_800_000_000_000).unwrap();

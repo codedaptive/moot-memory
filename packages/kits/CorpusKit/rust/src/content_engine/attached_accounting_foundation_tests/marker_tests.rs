@@ -1,3 +1,4 @@
+// codechi:test rit
 // marker_tests.rs: the ingest-accounting marker reader.
 
 use crate::corpus_provider_counts_store::CorpusProviderCountsStore;

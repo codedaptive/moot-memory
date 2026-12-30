@@ -21,7 +21,7 @@ struct HybridRecallTests {
             try await storage.migrate(to: InvertedIndexStore.schemaDeclaration)
             let vectors = try VectorStore.shared(for: storage)
             let bundles = BundleStore(storage: storage)
-            let index = InvertedIndexStore(storage: storage)
+            let index = try await InvertedIndexStore.openForStorage(storage: storage)
             try await index.open()
             let now = Date(timeIntervalSinceReferenceDate: 1_000_000)
             let id = try #require(UUID(uuidString: "ABCDEF01-1234-5678-9ABC-DEF012345678"))

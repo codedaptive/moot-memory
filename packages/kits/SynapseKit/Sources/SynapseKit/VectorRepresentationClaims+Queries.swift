@@ -30,7 +30,9 @@ extension VectorRepresentationClaims {
         }.sorted()
     }
 
-    /// Every representation key `consumer` currently claims, sorted.
+    /// Every representation key `consumer` currently claims, sorted. A row
+    /// whose `vector_index` is missing, not an integer, or outside
+    /// 0...4294967295 names no representation key and is skipped.
     public func claims(consumer: String) async throws -> [VectorRepresentationKey] {
         try shadowAdmission?.enterOrdinary()
         defer { shadowAdmission?.leaveOrdinary() }
@@ -41,7 +43,8 @@ extension VectorRepresentationClaims {
         return rows.compactMap { row -> VectorRepresentationKey? in
             guard case let .text(modelID)? = row["model_id"],
                   case let .text(modelVersion)? = row["model_version"],
-                  case let .int(vectorIndex)? = row["vector_index"] else { return nil }
+                  case let .int(vectorIndex)? = row["vector_index"],
+                  vectorIndex >= 0, vectorIndex <= Int64(UInt32.max) else { return nil }
             return VectorRepresentationKey(
                 modelID: modelID, modelVersion: modelVersion, vectorIndex: Int(vectorIndex))
         }.sorted()

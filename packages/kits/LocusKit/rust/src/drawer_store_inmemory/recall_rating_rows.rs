@@ -1,17 +1,4 @@
-//! Recall-rating ledger table, row encoding and decoding.
 use super::*;
-
-/// Make sure the `recall_ratings` ledger exists before it is written.
-/// Populated estates receive the table from the 1.8 → 1.9 estate-format
-/// capsule; a fresh estate is stamped at the current format without running
-/// that capsule, so the store declares the same table on the first write.
-/// `migrate` is a no-op once the table exists. Only `upsert_recall_ratings`
-/// calls this: a read never creates the table (see `recall_ratings`).
-pub(super) fn ensure_recall_ratings_table(storage: &dyn Storage) -> Result<(), LocusKitError> {
-    storage
-        .migrate(&crate::recall_rating::recall_ratings_schema())
-        .map_err(LocusKitError::Storage)
-}
 
 pub(super) fn recall_rating_values(
     rating: &crate::recall_rating::RecallRating,

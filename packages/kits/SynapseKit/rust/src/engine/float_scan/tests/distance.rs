@@ -1,3 +1,4 @@
+// codechi:test zit
 //! `distance_from_bytes` against the vector formulas and the resident kernel.
 
 use super::*;

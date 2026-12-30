@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Liveness: `living_successor_in_lineage` admits Cluster A only, on both stores.
 
 use locus_kit::drawer::Drawer;

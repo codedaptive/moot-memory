@@ -99,8 +99,7 @@ extension ContentEngineAccountingFoundationTests {
     }
 
     @Test func unsupported_ledger_version_propagates_instead_of_needing_bootstrap() async throws {
-        let storage = try await Self.migratedStorage(CorpusIngestAccountingSchema.schemaDeclaration)
-        try await storage.migrate(to: SchemaDeclaration(
+        let storage = try await Self.migratedStorage(SchemaDeclaration(
             kitID: Self.accountingKit,
             version: 2,
             tables: CorpusIngestAccountingSchema.schemaDeclaration.tables,

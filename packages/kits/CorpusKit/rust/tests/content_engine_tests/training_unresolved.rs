@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::*;
 
 /// SPEC B-22 guard 6 and B-14's skipped-ID sentinel; twin

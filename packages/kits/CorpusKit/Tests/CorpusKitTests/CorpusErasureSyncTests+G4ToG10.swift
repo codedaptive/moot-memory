@@ -260,7 +260,7 @@ extension CorpusErasureSyncTests {
     /// names it and the attached profile declares no such table.
     @Test func g10AttachedProfileExcludesErasures() {
         #expect(CorpusSchemaProfile.attachedExcludedTables.contains("corpus_erasures"))
-        let attached = Set(CorpusSchemaProfile.attachedDeclaration.tables.map(\.name))
+        let attached = Set(CorpusSchemaProfile.attachedComponentDeclarations.flatMap(\.tables).map(\.name))
         #expect(!attached.contains("corpus_erasures"))
         #expect(attached.isDisjoint(with: CorpusSchemaProfile.attachedExcludedTables))
     }

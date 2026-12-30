@@ -18,7 +18,10 @@ import PackageDescription
 let package = Package(
     name: "SynapseKit",
     platforms: [.macOS("27.0"), .iOS("27.0")],
-    products: [.library(name: "SynapseKit", targets: ["SynapseKit"])],
+    products: [
+        .library(name: "SynapseKit", targets: ["SynapseKit"]),
+        .library(name: "SynapseKitSchemaMigrations", targets: ["SynapseKitSchemaMigrations"]),
+    ],
     dependencies: [
         .package(name: "MootProductIdentity", path: "../../libs/MootProductIdentity"),
         .package(name: "EngramLib", path: "../../libs/EngramLib"),
@@ -34,6 +37,25 @@ let package = Package(
         .package(path: "../../libs/SubstrateKernel"),
     ],
     targets: [
+        .target(
+            name: "SynapseKitSchemaMigrations",
+            dependencies: [
+                "SynapseKit",
+                .product(name: "PersistenceKit", package: "PersistenceKit"),
+                .product(name: "PersistenceKitSchemaMigrations", package: "PersistenceKit"),
+            ]
+        ),
+        .testTarget(
+            name: "SynapseKitSchemaMigrationsIntegrationTests",
+            dependencies: [
+                "SynapseKitSchemaMigrations",
+                "SynapseKit",
+                .product(name: "PersistenceKit", package: "PersistenceKit"),
+                .product(name: "PersistenceKitSchemaMigrations", package: "PersistenceKit"),
+                .product(name: "PersistenceKitSQLite", package: "PersistenceKit"),
+            ],
+            path: "Tests/Integration/SynapseKitSchemaMigrationsIntegrationTests"
+        ),
         .target(
             name: "SynapseKit",
             dependencies: [
@@ -66,6 +88,8 @@ let package = Package(
         .testTarget(
             name: "SynapseKitIntegrationTests",
             dependencies: [
+                "SynapseKitSchemaMigrations",
+                .product(name: "PersistenceKitSchemaMigrations", package: "PersistenceKit"),
                 "SynapseKit",
                 .product(name: "PersistenceKitInMemory", package: "PersistenceKit"),
                 // The on-disk estates of SharedResidentRecoveryIntegrationTests

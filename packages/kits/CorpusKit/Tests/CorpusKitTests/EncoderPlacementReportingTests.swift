@@ -8,6 +8,27 @@ import CorpusKitTestSupport
 
 @Suite("Encoder placement reporting", .scratchDirectory)
 struct EncoderPlacementReportingTests {
+    @Test("provider dead reasons follow their inference", arguments: [String?.none, "m: dead since X"])
+    func providerDeadReason(reason: String?) {
+        let inference = DeadReasonInference(deadReason: reason)
+        let encoder = ProviderSpanEncoder(spec: Self.spec, inference: inference)
+        let scorer = ProviderPairScorer(profile: .minilmL6, inference: inference)
+        #expect(encoder.deadReason == reason)
+        #expect(scorer.deadReason == reason)
+    }
+
+    @Test("accounting wrappers forward their base's dead reason", arguments: [String?.none, "m: dead since X"])
+    func runtimeAccountedDeadReason(reason: String?) {
+        let inference = DeadReasonInference(deadReason: reason)
+        let lease = RuntimeModelAllocationLease(id: "dead", release: { _ in })
+        let encoder = RuntimeAccountedSpanEncoder(
+            ProviderSpanEncoder(spec: Self.spec, inference: inference), allocation: lease)
+        let scorer = RuntimeAccountedPairScorer(
+            ProviderPairScorer(profile: .minilmL6, inference: inference), allocation: lease)
+        #expect(encoder.deadReason == reason)
+        #expect(scorer.deadReason == reason)
+    }
+
     @Test("the span encoder and its accounting wrapper report the seam's placement and forward the re-attempt")
     func spanEncoderReportsTheSeam() async throws {
         let seam = PlacedInference(.fallback(.gpu, reason: "busy"))

@@ -113,9 +113,8 @@ extension InvertedIndexStoreTests {
 
         let tok = DeterministicTokenizer()
 
-        // First session: index two documents.
         do {
-            let store = InvertedIndexStore(storage: storage)
+            let store = try await InvertedIndexStore.openForStorage(storage: storage)
             try await store.open()
             try await store.index(
                 itemID: "persistent-1",
@@ -127,8 +126,7 @@ extension InvertedIndexStoreTests {
             )
         }
 
-        // Second session: open a new store on the same storage — state must survive.
-        let store2 = InvertedIndexStore(storage: storage)
+        let store2 = try await InvertedIndexStore.openForStorage(storage: storage)
         try await store2.open()
 
         let count = try await store2.documentCount()

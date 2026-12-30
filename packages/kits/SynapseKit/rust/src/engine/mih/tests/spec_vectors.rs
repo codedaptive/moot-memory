@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The canonical spec vectors (§1.10).
 
 use super::*;

@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Drain write timestamps: batch-scoped coverage/claims, per-job checkpoints,
 //! and record-scoped vector filing. Exercise the public SQLite queue/drain path.
 

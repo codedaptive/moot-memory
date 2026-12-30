@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Submission stamps are one storage-instance sequence, independent of opener or mount.
 //! Live test-owned leases keep workers off both streams; observations claim real public jobs.
 use corpus_kit::{Corpus, CorpusContentEngine, EmbeddingModelConfig, ContentIndexJob, CorpusContentChange};

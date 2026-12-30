@@ -61,7 +61,7 @@ extension R122ReaderAgreementTests {
         // receiver, as it would on a fresh one.
         let receiverStorage = TestStorage.sqlite(TestStorage.tempURL())
         _ = try await DrawerStore(storage: receiverStorage, now: filedAt)
-        let seam = SensitivityFilteredStorage(wrapping: receiverStorage)
+        let seam = SensitivityFilteredStorage(wrapping: receiverStorage, now: TestInstant.clock)
         for path in ["insertSync", "upsertSync"] {
             for incoming in [sentBits & ~flag, sentBits | flag] {
                 let sentID = "\(id)-\(path)-\(incoming & flag != 0 ? "set" : "clear")"

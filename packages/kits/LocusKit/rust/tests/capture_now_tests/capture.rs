@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Single captures (drawer, tunnel, chest) stamp with the caller's `now`.
 
 use locus_kit::frames::TunnelCaptureFrame;

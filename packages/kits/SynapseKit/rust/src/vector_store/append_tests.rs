@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The write-behind binary path appends to the resident array without
 //! cloning it, whatever the array's size.
 //!
@@ -18,7 +19,7 @@ fn engram(i: u64) -> Engram {
 /// A sidecar-backed SQLite store inside its own scratch directory. The caller
 /// binds the returned `TempDir` for the whole test: dropping it, on return or
 /// on panic, removes the database, its -wal / -shm files and the sidecar.
-fn open_store() -> (tempfile::TempDir, VectorStore) {
+pub(super) fn open_store() -> (tempfile::TempDir, VectorStore) {
     let scratch = tempfile::Builder::new().prefix("synapsekit-test-").tempdir().expect("create scratch dir");
     let db = scratch.path().join(format!("vk_append_{}.db", Uuid::new_v4()));
     let vec = scratch.path().join(format!("vk_append_{}.vec", Uuid::new_v4()));

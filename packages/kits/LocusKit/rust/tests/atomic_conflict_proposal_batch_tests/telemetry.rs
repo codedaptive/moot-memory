@@ -1,3 +1,4 @@
+// codechi:test rit
 //! g9: a batch's tunnel-add telemetry; the test holds the global lock.
 
 use std::sync::{Arc, Mutex};

@@ -1,3 +1,4 @@
+// codechi:test zit
 use crate::adjectives::AdjectiveSensitivity;
 
 // --- AdjectiveSensitivity raw values (bits 6–11, cookbook §2.3 scale-gapped) ---

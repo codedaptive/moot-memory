@@ -15,11 +15,14 @@
 mod deterministic_uuid;
 mod estate_merkle_roots;
 mod estate_node_store_ref;
+mod estate_recompute_until;
 mod estate_rollup_batch;
 mod estate_rollup_levels;
 mod estate_snapshot;
+mod recompute_outcome;
 #[cfg(test)]
 mod tests;
 
 pub use persistence_kit::snapshot_registry::{SnapshotAttestation, SnapshotId, SnapshotRecord};
+pub use self::recompute_outcome::RecomputeOutcome;
 pub(crate) use self::deterministic_uuid::deterministic_uuid;

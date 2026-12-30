@@ -1,3 +1,4 @@
+// codechi:test zit
 use crate::scratch::ScratchDir;
 use locus_kit::adjectives::AdjectiveSensitivity;
 use locus_kit::drawer::Drawer;

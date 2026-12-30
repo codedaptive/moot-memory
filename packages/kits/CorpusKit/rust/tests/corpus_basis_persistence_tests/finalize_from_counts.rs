@@ -1,3 +1,4 @@
+// codechi:test rit
 // Past 150 lines: the T1-T4 and T9 finalize_from_counts digest gates over one shared 8-document corpus, with the reasoning each expected outcome rests on.
 use super::*;
 

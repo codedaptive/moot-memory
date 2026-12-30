@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Reclaim resumes after a crash and keeps a shadow begun during it.
 
 use super::*;

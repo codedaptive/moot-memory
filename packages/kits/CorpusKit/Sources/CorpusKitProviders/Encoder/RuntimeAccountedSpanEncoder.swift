@@ -17,6 +17,7 @@ struct RuntimeAccountedSpanEncoder: SpanEncoder {
     }
 
     var spec: EncoderModelSpec { base.spec }
+    var deadReason: String? { base.deadReason }
     func encodeQuery(_ text: String) async throws -> [Float] { try await base.encodeQuery(text) }
     func encodeSpans(_ spans: [String]) async throws -> [[Float]] { try await base.encodeSpans(spans) }
     func computePlacement() async -> ComputePlacement? { await base.computePlacement() }

@@ -156,4 +156,27 @@ struct ModelDirectoryResolverTests {
             #expect(result == (row.passes ? dir : nil), "assets: \(row.assets)")
         }
     }
+
+    @Test func arcticSpanSlotTakesEitherCompleteForm() throws {
+        let vocab = try #require(Bundle.module.url(
+            forResource: "vocab", withExtension: "txt", subdirectory: "minilm-l6-v2-w60"))
+        let table: [(assets: [String], passes: Bool)] = [
+            (["ArcticEmbedS-embed.aimodel", "ArcticEmbedS-encode.aimodel"], true),
+            (["ArcticEmbedS.aimodel"], true),
+            (["ArcticEmbedS-embed.aimodel"], false),
+            ([], false),
+        ]
+        for row in table {
+            let dir = try emptyDataDirectory()
+            defer { try? FileManager.default.removeItem(at: dir) }
+            try FileManager.default.copyItem(at: vocab, to: dir.appendingPathComponent("vocab.txt"))
+            for asset in row.assets {
+                try FileManager.default.createDirectory(
+                    at: dir.appendingPathComponent(asset, isDirectory: true), withIntermediateDirectories: true)
+            }
+            let result = ModelDirectoryResolver.verified(
+                directory: dir, modelID: EncoderModelSeed.modelID, source: "test")
+            #expect(result == (row.passes ? dir : nil), "assets: \(row.assets)")
+        }
+    }
 }

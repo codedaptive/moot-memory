@@ -15,7 +15,7 @@ extension FactSourceRegradeTests {
         sent["adjectiveBitmap"] = .bitmap(with(source & ~63, sensitivity: 48))
         // The peer claims no floor on any field; the arrival rule's fields stand.
         sent["operationalBitmap"] = .bitmap(FactSourceRegrade.recordingFloor(0, access: FactSourceRegrade.laxestAccess))
-        _ = try await SensitivityFilteredStorage(wrapping: f.storage, ceiling: .secret).rowStore.insertSync(table: "kg_facts", values: sent)
+        _ = try await SensitivityFilteredStorage(wrapping: f.storage, ceiling: .secret, now: TestInstant.clock).rowStore.insertSync(table: "kg_facts", values: sent)
         var fact = try await row(f.storage, "kg_facts", Self.secretID)
         #expect((bits(fact, "adjectiveBitmap") >> 6) & 63 == 48, "filed secret")
         #expect(KGFact.accessFloor(operational: bits(fact, "operationalBitmap")) == with(0, sensitivity: 48, exportability: 0, trust: 0),
@@ -29,7 +29,7 @@ extension FactSourceRegradeTests {
         // A held row's floor is never rewritten by a peer's upsert.
         var again = try await record(f.storage, "kg_facts", Self.secretID)
         again["operationalBitmap"] = .bitmap(0)
-        _ = try await SensitivityFilteredStorage(wrapping: f.storage, ceiling: .secret).rowStore.upsertSync(table: "kg_facts",
+        _ = try await SensitivityFilteredStorage(wrapping: f.storage, ceiling: .secret, now: TestInstant.clock).rowStore.upsertSync(table: "kg_facts",
             values: again, conflictColumns: ["id"])
         #expect(bits(try await row(f.storage, "kg_facts", Self.secretID), "operationalBitmap") & KGFact.accessFloorMask
                 == bits(fact, "operationalBitmap") & KGFact.accessFloorMask)
@@ -39,7 +39,7 @@ extension FactSourceRegradeTests {
     func anArrivalTakesTheSendersFloorThroughTheRule() async throws {
         let f = try await fixture()
         let source = bits(try await row(f.storage, "drawers", f.source.id), "adjectiveBitmap")
-        let seam = SensitivityFilteredStorage(wrapping: f.storage, ceiling: .secret)
+        let seam = SensitivityFilteredStorage(wrapping: f.storage, ceiling: .secret, now: TestInstant.clock)
         // Sent at the held source's access, with the sender's floor on
         // sensitivity (elevated) and trust (raw 5): the sensitivity is taken
         // and the row filed at it; the trust is not (the arrival rule files
@@ -107,7 +107,7 @@ extension FactSourceRegradeTests {
         var sent = try await record(f.storage, "kg_facts", Self.active)
         sent["id"] = .text(Self.secretID)
         sent["adjectiveBitmap"] = .bitmap(with(source & ~63, sensitivity: 48, exportability: 32))
-        let seam = SensitivityFilteredStorage(wrapping: f.storage, ceiling: .secret)
+        let seam = SensitivityFilteredStorage(wrapping: f.storage, ceiling: .secret, now: TestInstant.clock)
         await #expect(throws: StorageError.self) {
             _ = try await seam.rowStore.insertSync(table: "kg_facts", values: sent)
         }

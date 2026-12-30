@@ -1,3 +1,4 @@
+// codechi:test zit
 use super::*;
 use super::test_support::fixture;
 #[test]fn saved_date_prefixed_proof_is_visible_without_relaxing_provenance(){

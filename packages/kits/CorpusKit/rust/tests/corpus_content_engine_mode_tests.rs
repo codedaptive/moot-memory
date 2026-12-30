@@ -1,3 +1,4 @@
+// codechi:test rit
 use std::sync::Arc;
 
 use corpus_kit::{
@@ -41,7 +42,7 @@ fn attached_engine() -> CorpusContentEngine {
         CorpusIndexUnitPolicy::WholeContent,
     )
     .unwrap();
-    storage.migrate(&corpus_kit::attached_declaration()).unwrap();
+    crate::common::schema_store::migrate_attached_profile(storage.as_ref());
     CorpusContentEngine::open(
         storage,
         config,

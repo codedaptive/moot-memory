@@ -1,3 +1,4 @@
+// codechi:test zut
 //! Insert and search, tombstone and compact, clear, and dimension mismatches.
 
 use super::*;

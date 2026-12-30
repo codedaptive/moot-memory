@@ -30,11 +30,7 @@ extension CrashRecoveryReclaimTests {
     @Test("a busy claim invalidates progress made earlier in the same wait")
     func busyClaimInvalidatesEarlierProgress() async throws {
         let estate = InMemoryStorage(configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-#if CORPUSKIT_STANDALONE_PASSAGES
-        try await estate.migrate(to: CorpusSchemaProfile.standaloneDeclaration(passageIndexing: false))
-#else
-        try await estate.migrate(to: CorpusSchemaProfile.standaloneDeclaration())
-#endif
+        try await migrateStandaloneProfile(estate)
         let source = CorpusDocumentStore(storage: estate)
         let now = Date(timeIntervalSinceReferenceDate: 1_500_000)
         let record = try await source.put("busy claim fixture text", id: "busy-claim", now: now)

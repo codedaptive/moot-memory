@@ -1,3 +1,4 @@
+// codechi:test rit
 //! drain_worker_ownership_tests.rs — the drain worker never owns its engine.
 //!
 //! Releasing the last host `Arc` of a mounted `CorpusContentEngine` (or a
@@ -57,9 +58,7 @@ fn scratch_sqlite() -> (Arc<dyn Storage>, TempDir) {
 }
 
 fn engine_over(storage: Arc<dyn Storage>) -> Arc<CorpusContentEngine> {
-    storage
-        .migrate(&corpus_kit::standalone_declaration(false))
-        .expect("content schema");
+    crate::common::schema_store::migrate_standalone_profile(storage.as_ref(), false);
     let source = Arc::new(CorpusDocumentStore::new(Arc::clone(&storage)));
     Arc::new(
         CorpusContentEngine::open(

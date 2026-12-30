@@ -41,7 +41,9 @@ import SubstrateLib
 ///             the 12–23 region: the capture seam keeps it through `captureMask`
 /// bit  31     everAccepted — the drawer was accepted at some point; sticky, so
 ///             erase stays refused after it leaves accepted (S-3)
-/// bits 32–63  FREE (32 bits headroom)
+/// bit  32     subjectNotSubject — the subject batch could not decode the row;
+///             subject debt for no producer until a content write clears it (B-21a)
+/// bits 33–63  FREE (bit 63 never)
 /// ```
 ///
 /// Fields are 6 bits wide per I-15. Raw values `CaptureChannel.actuator`

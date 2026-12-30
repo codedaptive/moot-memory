@@ -4,11 +4,6 @@
 // (`ModelComputeLadder`, `ModelPlacements`, `ModelEngineRefusal`); this kit
 // keeps only each model's preferred unit, as its configuration spells it.
 //
-// Preferred units: the Tiny extractor (NuExtract) and the Bonsai judge start
-// at the GPU; finder members start at the Neural Engine; the standalone Arctic
-// selector at the GPU. `fact_extraction.extractor_unit` moves the Tiny's
-// preferred unit to the engine.
-//
 // The spelling is the encoders' (CorpusKit `ComputePlacement.Unit`), so a
 // status reader sees one vocabulary.
 

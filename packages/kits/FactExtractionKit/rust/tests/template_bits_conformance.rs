@@ -1,3 +1,4 @@
+// codechi:test zit
 //! ADR-037 conformance: the shared `Tests/Conformance/template_bits_v1.json`
 //! vector pins the taxonomy-v2 template-to-bit table, load-time bit validation
 //! and the check against an estate's recorded bits. Mirror of Swift

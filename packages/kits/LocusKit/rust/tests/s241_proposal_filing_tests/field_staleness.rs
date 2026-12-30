@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Covered field changes make the proposal stale; excluded ones still file.
 
 use persistence_kit::types::TypedValue;

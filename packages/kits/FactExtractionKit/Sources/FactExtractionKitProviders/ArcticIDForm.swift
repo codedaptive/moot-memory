@@ -1,5 +1,6 @@
 import FactExtractionKit
 import ModelRuntimeKit
+import ModelRuntimeKitProviders
 
 #if os(macOS) && canImport(CoreAI)
 import CoreAI
@@ -18,24 +19,18 @@ enum ArcticIDForm: Equatable, Sendable {
     /// `TokenIDSplit.hiLo`) and Float16 `attention_mask`.
     case float16HiLo
 
-    /// The member form whose input set `inputs` (name → input) is exactly,
-    /// every input [1, `length`] of that form's type, for a member whose
-    /// tokenizer file is `tokenizer`.
-    ///
-    /// - Throws: `RuntimeFailure.assetMismatch` for any other set, shape or
-    ///   type: inputs that are neither Int16 `input_ids` with Float16
-    ///   `attention_mask` nor Float16 `input_hi`, `input_lo` and
-    ///   `attention_mask`, each [1, L]; and for the Int16 set in a
-    ///   `tokenizer.json` member. The factory's own asset validation is
-    ///   typed `assetMismatch`, and the manager passes it through unchanged.
-    static func member(_ inputs: [String: GraphInput], length: Int,
+    static func standalone(_ inputs: [String: CoreAIValueDescription], length: Int) throws -> ArcticIDForm {
+        let int32 = CoreAIValueDescription(shape: [1, length], scalar: .int32)
+        guard inputs == ["input_ids": int32, "attention_mask": int32] else { throw RuntimeFailure.assetMismatch }
+        return .int32IDs
+    }
+
+    static func member(_ inputs: [String: CoreAIValueDescription], length: Int,
                        tokenizer: ArcticMemberTokenizer.File) throws -> ArcticIDForm {
-        let mask = GraphInput(shape: [1, length], scalar: .float16)
+        let mask = CoreAIValueDescription(shape: [1, length], scalar: .float16)
         switch Set(inputs.keys) {
         case ["input_ids", "attention_mask"]
-            where inputs["input_ids"] == GraphInput(shape: [1, length], scalar: .int16) && inputs["attention_mask"] == mask:
-            // The pinned XLM-R tokenizer.json ids reach 250,001, past Int16's 32,767;
-            // only the hi/lo planes (up to 524,287) carry them.
+            where inputs["input_ids"] == CoreAIValueDescription(shape: [1, length], scalar: .int16) && inputs["attention_mask"] == mask:
             guard tokenizer == .vocabTxt else { throw RuntimeFailure.assetMismatch }
             return .int16IDs
         case ["input_hi", "input_lo", "attention_mask"] where inputs.values.allSatisfy { $0 == mask }:

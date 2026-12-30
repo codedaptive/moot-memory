@@ -1,3 +1,4 @@
+// codechi:test rit
 // Corpus::destroy_recall_index: the teardown is ownership-scoped and spares other lanes' rows.
 use crate::serial::shared_lock;
 

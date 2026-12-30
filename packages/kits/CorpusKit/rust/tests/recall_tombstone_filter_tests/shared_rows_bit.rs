@@ -1,3 +1,4 @@
+// codechi:test zit
 use super::*;
 
 // T6: removal under a foreign claim sets the shared-rows bit on the tombstone.

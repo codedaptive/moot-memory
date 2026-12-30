@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Confirmation (cookbook §2.5 bits 18-23).
 
 use locus_kit::provenance::Confirmation;

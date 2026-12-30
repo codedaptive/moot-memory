@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Unit tests of the metric enums.
 
 use super::*;

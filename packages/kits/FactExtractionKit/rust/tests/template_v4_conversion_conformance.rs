@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Contract 2.0.0 C1b conformance: the shared
 //! `Tests/Conformance/template_v4_conversion_v1.json` vector pins how
 //! `mootx01 upgrade` converts a stored payload whose fields are v3 names into

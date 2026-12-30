@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The reindex-completion audit marker.
 use super::*;
 
@@ -6,7 +7,7 @@ use super::*;
 #[test]
 fn reindex_marker_seals_event_on_estate_row() {
     let storage = Arc::new(InMemoryStorage::with_estate(Uuid::new_v4()));
-    let store = DrawerStoreCore::new(storage, NOW, None).unwrap();
+    let store = DrawerStoreCore::open_over(storage, NOW, None, false).unwrap();
 
     store
         .append_reindex_complete_marker(512, "reindex-9", NOW + 5_000)
@@ -26,7 +27,7 @@ fn reindex_marker_seals_event_on_estate_row() {
 #[test]
 fn reindex_marker_empty_session_refused() {
     let storage = Arc::new(InMemoryStorage::with_estate(Uuid::new_v4()));
-    let store = DrawerStoreCore::new(storage, NOW, None).unwrap();
+    let store = DrawerStoreCore::open_over(storage, NOW, None, false).unwrap();
     assert!(store
         .append_reindex_complete_marker(1, "", NOW + 100)
         .is_err());

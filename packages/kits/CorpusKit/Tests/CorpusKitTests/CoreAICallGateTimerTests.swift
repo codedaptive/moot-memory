@@ -44,20 +44,6 @@ private final class StalledExecutor: TaskExecutor, @unchecked Sendable {
     var jobCount: Int { lock.withLock { jobs.count } }
 }
 
-/// Stands in for the timer executor: runs each job inline in `enqueue`, on the
-/// enqueuing thread, with no Dispatch queue or thread, and counts the jobs.
-private final class InlineTimerExecutor: TaskExecutor, @unchecked Sendable {
-    private let lock = NSLock()
-    private var jobs = 0
-
-    func enqueue(_ job: consuming ExecutorJob) {
-        lock.withLock { jobs += 1 }
-        UnownedJob(job).runSynchronously(on: asUnownedTaskExecutor())
-    }
-
-    var jobCount: Int { lock.withLock { jobs } }
-}
-
 private final class TimerObservations: @unchecked Sendable {
     private let lock = NSLock()
     private var durations: [Duration] = []
@@ -74,13 +60,12 @@ private func checkTimer(
     expectedDuration: Duration,
     expectedError: EncoderError,
     expectedDeadReason: String? = nil,
-    expectedReattemptsEnded: Bool = false,
     invoke: @escaping @Sendable (CoreAICallGate, TimerObservations) async throws -> Int
 ) async {
     let executor = StalledExecutor()
-    let timerExecutor = InlineTimerExecutor()
+    let timerExecutor = CoreAICallGateTests.InlineTimerExecutor()
     let observations = TimerObservations()
-    let bounds = CoreAICallBounds(load: .seconds(180), lookup: .seconds(45), run: .seconds(30)) {
+    let bounds = CoreAICallBounds(run: .seconds(30)) {
         observations.record($0)
     }
     let gate = CoreAICallGate(modelID: "model-timer", bounds: bounds)
@@ -113,7 +98,6 @@ private func checkTimer(
     #expect(observations.recordedDurations == [expectedDuration])
     #expect(timerExecutor.jobCount >= 1, "the timer for \(step) did not run on the bound timer executor")
     #expect(gate.deadReason == expectedDeadReason)
-    #expect(gate.reattemptsEnded == expectedReattemptsEnded)
     if let expectedDeadReason {
         await #expect(throws: EncoderError.modelDead(expectedDeadReason)) {
             _ = try await gate.run("next") { observations.call(); return 1 }
@@ -138,43 +122,6 @@ private struct CoreAICallGateTimerTests {
             expectedDeadReason: "model-timer: dead since prediction did not return within 30.0 seconds"
         ) { gate, observations in
             try await gate.run("prediction") { observations.call(); return 1 }
-        }
-    }
-
-    @Test("reattempt load deadline survives a stalled gate executor")
-    func reattemptLoadTimerDoesNotUseGateExecutor() async {
-        await checkTimer(
-            step: "load",
-            expectedDuration: .seconds(180),
-            expectedError: .deadlineExceeded("model-timer: load did not return within 180.0 seconds"),
-            expectedReattemptsEnded: true
-        ) { gate, observations in
-            try await gate.reattemptLoad("load") { observations.call(); return 1 }
-        }
-    }
-
-    @Test("first load deadline survives a stalled gate executor")
-    func firstLoadTimerDoesNotUseGateExecutor() async {
-        await checkTimer(
-            step: "load",
-            expectedDuration: .seconds(180),
-            expectedError: .deadlineExceeded("asset-timer: load did not return within 180.0 seconds")
-        ) { _, observations in
-            try await CoreAICallGate.load(asset: "asset-timer", bound: .seconds(180), sleep: {
-                observations.record($0)
-            }) { observations.call(); return 1 }
-        }
-    }
-
-    @Test("lookup deadline survives a stalled gate executor")
-    func lookupTimerDoesNotUseGateExecutor() async {
-        await checkTimer(
-            step: "entrypoint",
-            expectedDuration: .seconds(45),
-            expectedError: .deadlineExceeded("model-timer: entrypoint did not return within 45.0 seconds"),
-            expectedDeadReason: "model-timer: dead since entrypoint did not return within 45.0 seconds"
-        ) { gate, observations in
-            try await gate.lookup("entrypoint") { observations.call(); return 1 }
         }
     }
 }

@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The audited insert: commit, second parent, duplicate and case-equivalent ids.
 
 use locus_kit::error::LocusKitError;

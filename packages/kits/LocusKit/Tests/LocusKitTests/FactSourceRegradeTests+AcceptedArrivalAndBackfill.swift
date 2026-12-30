@@ -25,7 +25,7 @@ extension FactSourceRegradeTests {
         let sentInBlock = inBlock
         try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.elevated), now: filedAt)
         for (path, id, sent) in [("insertSync", tightened, sentTight), ("transaction", tightenedInBlock, sentInBlock)] {
-            let seam = SensitivityFilteredStorage(wrapping: f.storage)
+            let seam = SensitivityFilteredStorage(wrapping: f.storage, now: TestInstant.clock)
             if path == "insertSync" {
                 _ = try await seam.rowStore.insertSync(table: "kg_facts", values: sent)
             } else {
@@ -45,7 +45,7 @@ extension FactSourceRegradeTests {
         // is filed as sent, never widened.
         try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.normal), now: filedAt)
         try await f.estate.mutate(rowID: f.source.id, kind: .correctTrust(.observed), now: filedAt)
-        _ = try await SensitivityFilteredStorage(wrapping: f.storage).rowStore.upsertSync(table: "kg_facts",
+        _ = try await SensitivityFilteredStorage(wrapping: f.storage, now: TestInstant.clock).rowStore.upsertSync(table: "kg_facts",
             values: sentLax, conflictColumns: ["id"])
         #expect(bits(try await row(f.storage, "kg_facts", relaxed), "adjectiveBitmap") == sentBits)
         #expect(try await events(f.estate, relaxed).isEmpty)

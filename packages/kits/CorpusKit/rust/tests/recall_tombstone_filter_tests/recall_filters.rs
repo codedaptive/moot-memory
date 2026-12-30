@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::*;
 
 // T1: recall omits the tombstoned id whose rows a foreign claim retained.

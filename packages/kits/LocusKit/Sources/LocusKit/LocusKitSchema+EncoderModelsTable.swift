@@ -43,12 +43,7 @@ extension LocusKitSchema {
         primaryKey: ["model_id"]
     )
 
-    /// The `encoder_models` DDL the v10 → v19 hop issues (sqlite and
-    /// postgresql identical). Column for column the same shape as
-    /// `encoderModelsTable`; kept as text so the migration is a plain
-    /// CREATE TABLE IF NOT EXISTS, idempotent against the declared-table
-    /// pass that runs before the ladder.
-    static let encoderModelsDDL = """
+    package static let encoderModelsDDL = """
         CREATE TABLE IF NOT EXISTS "encoder_models" (
             "model_id"        TEXT NOT NULL,
             "model_version"   TEXT NOT NULL,

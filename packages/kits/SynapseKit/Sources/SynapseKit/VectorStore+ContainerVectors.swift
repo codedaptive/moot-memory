@@ -63,6 +63,9 @@ extension VectorStore {
             guard case .delete(let nodeID, let spanModelID, let spanGeneration, let revision) = write else { return nil }
             return (nodeID, Self.containerModelID(spanModelID: spanModelID, spanGeneration: spanGeneration, revision: revision))
         }
+        // The batch's deletes take no delete credit: record row addresses before
+        // the transaction. An upsert's notification carries its own values.
+        if !deletes.isEmpty { try await _recordCommitAddressesIfObserving() }
         // As `deleteVector`: publish an in-flight deferred burst first so the
         // resident index holds every appended vector before anything is tombstoned.
         if !deletes.isEmpty { try await _publishDeferredIfDirty() }

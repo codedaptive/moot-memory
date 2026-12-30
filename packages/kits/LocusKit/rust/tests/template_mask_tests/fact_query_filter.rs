@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The fact query's template mask and review-state filters, and how each binds the page cursor.
 //! `Seeded` and its builders serve only these tests, so they stay here, not in support.rs.
 

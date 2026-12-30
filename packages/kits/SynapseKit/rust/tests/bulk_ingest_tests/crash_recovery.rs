@@ -1,3 +1,4 @@
+// codechi:test zit
 //! A crash before the flush recovers from the table.
 
 use super::*;

@@ -1,3 +1,4 @@
+// codechi:test zit
 use crate::common::error_text_vectors::load_error_text_vectors;
 use corpus_kit::{CorpusKitError, RetrainingSkipReason};
 use std::collections::BTreeSet;
@@ -36,6 +37,14 @@ fn description_matches_shared_vectors() {
         };
         assert_eq!(format!("{}", error), row["text"].as_str().unwrap(), "{row}");
     }
+}
+
+#[test]
+fn migration_required_displays_both_versions_and_the_upgrade_command() {
+    assert_eq!(
+        CorpusKitError::MigrationRequired { stored: 3, required: 5 }.to_string(),
+        "CorpusKit store is at schema version 3, below the required 5; run mootx01 upgrade"
+    );
 }
 
 #[test]

@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Gated writes read their row inside the write transaction: vault-class mark, accept, withdrawal and room-move races;
 //! and `Drawer::adjective_sensitivity_read_up` reading off-tier raws up (not a race).
 use super::*;

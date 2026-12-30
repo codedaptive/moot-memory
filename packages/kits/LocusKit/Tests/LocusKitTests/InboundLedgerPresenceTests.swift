@@ -46,8 +46,8 @@ struct InboundLedgerPresenceTests {
 
     func wrapper(_ base: ProbeStorage, _ entry: Entry) -> any Storage {
         switch entry {
-        case .seamDirect, .seamTransaction: return InboundSyncStorage(wrapping: base)
-        case .ceilingDirect, .ceilingTransaction: return SensitivityFilteredStorage(wrapping: base)
+        case .seamDirect, .seamTransaction: return InboundSyncStorage(wrapping: base, now: TestInstant.clock)
+        case .ceilingDirect, .ceilingTransaction: return SensitivityFilteredStorage(wrapping: base, now: TestInstant.clock)
         }
     }
 

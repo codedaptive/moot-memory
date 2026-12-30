@@ -11,14 +11,10 @@ extension RoomTopicStore {
         let model = try Self.modelID(roomID: roomID)
         let generation = try await serving(model)
         guard let (payload, digest) = try await load(model, generation) else { return nil }
-        let live = Dictionary(uniqueKeysWithValues: currentDocuments.map { ($0.id, $0) })
-        guard live.count == payload.members.count,
-              payload.members.allSatisfy({ member in
-                  guard let row = live[member.id] else { return false }
-                  return row.chestID == member.chestID && row.revision == member.revision &&
-                      row.digest == member.digest && row.rawState >= 0 && row.rawState <= 3 &&
-                      (row.rawSensitivity == 0 || row.rawSensitivity == 16)
-              }) else { return nil }
+        guard !topicBasisNeedsRebuild(payload.members, live: currentDocuments.map {
+            .init(id: $0.id, chestID: $0.chestID, revision: $0.revision, digest: $0.digest,
+                  state: $0.rawState, tier: $0.rawSensitivity)
+        }) else { return nil }
         let terms = defaultKeywordTokens(query)
         let frequencies = Dictionary(terms.map { ($0, 1) }, uniquingKeysWith: +)
         let q = payload.vocabulary.map { Float(frequencies[$0] ?? 0) }

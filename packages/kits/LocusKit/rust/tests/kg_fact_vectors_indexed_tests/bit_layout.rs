@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Pins 1 to 3: the bit's position and decode, and an insert, set and clear touching bit 14 only.
 
 use locus_kit::kg_fact::KGFact;

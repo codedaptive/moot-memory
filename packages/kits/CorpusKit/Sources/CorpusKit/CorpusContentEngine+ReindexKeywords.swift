@@ -58,19 +58,21 @@ extension CorpusContentEngine {
                 documents.append((id: record.id, tokens: CorpusDefaultTokenizer().keywordTokens(record.lexicalIndexText)))
             }
             let slice = documents
-            // After commit or rollback, discard any index built while the transaction was open.
+            await batchIndex.beginWrites()
             do {
-                try await storage.transaction(isolation: .serializable) { txn in
+                let committed = try await storage.transaction(isolation: .serializable) { txn in
+                    var changes = [KeywordPostingsChange]()
                     for document in slice {
-                        try await batchIndex.index(
-                            itemID: document.id, tokens: document.tokens, into: txn.rowStore)
+                        changes.append(try await batchIndex.index(
+                            itemID: document.id, tokens: document.tokens, into: txn.rowStore))
                     }
+                    return changes
                 }
+                await batchIndex.commitWrites(committed)
             } catch {
-                await batchIndex.invalidate()
+                await batchIndex.abandonWrites()
                 throw error
             }
-            await batchIndex.invalidate()
             reindexed += slice.count
         }
         return KeywordReindexReport(reindexed: reindexed, missing: missing)

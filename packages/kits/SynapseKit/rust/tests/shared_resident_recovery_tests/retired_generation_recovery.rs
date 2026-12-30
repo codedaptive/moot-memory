@@ -1,7 +1,9 @@
+// codechi:test rit
 //! Recovery after a generation retires: the delete notifications of a retired
 //! generation keep the serving lanes.
 
 use super::*;
+use crate::exact_key_fixtures::{raw_row, text};
 
 /// A delete notification for a row of a generation that no longer serves leaves the serving
 /// model's resident lanes in place (twin of Swift `retiredGenerationDeleteKeepsServingLanes`).
@@ -60,4 +62,36 @@ fn retired_generation_delete_keeps_serving_lanes() {
     assert_eq!(store.last_served_graph_generation(MODEL), Some(1), "the generation-1 graph must serve");
     assert!(store.hnsw_index_resident(MODEL), "the graph must stay resident after the query");
     assert_eq!(store.hnsw_build_count_for(MODEL), builds, "the kept graph must not be rebuilt");
+}
+
+#[test]
+fn delete_after_first_observer_start_keeps_serving_lanes() {
+    const DELETED_MODEL: &str = "deleted-model";
+    let probe = [1.0_f32, 0.0, 0.0, 0.0];
+    let storage = inner_storage();
+    open_schema(&storage);
+    let rows = storage.row_store();
+    raw_row(rows.as_ref(), &[
+        ("item_id", text("served")),
+        ("model_id", text(MODEL)),
+        ("kind", TypedValue::Int(VectorKind::Float32.raw())),
+        ("dim", TypedValue::Int(4)),
+        ("payload", TypedValue::Blob(VectorPayload::from_f32(&probe).bytes)),
+    ], &[]);
+    raw_row(rows.as_ref(), &[("item_id", text("deleted")), ("model_id", text(DELETED_MODEL))], &[]);
+    let store = VectorStore::open(storage.clone()).expect("open store");
+
+    stage_in_transaction(&storage, &store, &[input("staged-model", "staged", 0)], true);
+    store.find_nearest_float(&probe, MODEL, 3, FloatMetric::Cosine).expect("serving query");
+    assert!(store.float_index_resident(MODEL), "setup: the float index is resident");
+
+    store.delete_vector("deleted", DELETED_MODEL).expect("delete the other model's row");
+    let items: Vec<String> = rows_in(&storage, VECTORS, VECTOR_ORDER).iter().map(|row| text_of(row, "item_id")).collect();
+    assert_eq!(items, ["served", "staged"], "setup: only the other model's row is deleted");
+    store.publish_resident_index().expect("apply the delete notification");
+
+    assert!(store.float_index_resident(MODEL), "another model's delete must keep the float index");
+    let hits = store.find_nearest_float(&probe, MODEL, 3, FloatMetric::Cosine).expect("serving query");
+    let served: Vec<&str> = hits.iter().map(|hit| hit.item_id.as_str()).collect();
+    assert_eq!(served, ["served"], "the kept lane serves the model's row");
 }

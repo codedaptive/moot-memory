@@ -30,7 +30,7 @@ public actor CoreAINuExtractFactExtractor: FactExtractor, NativeFactPromptGenera
         assetURL: URL,
         tokenizerURL: URL,
         modelVersion: String,
-        prefillTokens: Int,
+        prefillTokens: Int?,
         engine: CoreAINuExtractEngineKind = .tiny,
         maximumInputCharacters: Int = 12_000,
         maximumFactsPerSource: Int = 16,
@@ -52,7 +52,7 @@ public actor CoreAINuExtractFactExtractor: FactExtractor, NativeFactPromptGenera
         assetURL: URL,
         tokenizerURL: URL,
         modelVersion: String,
-        prefillTokens: Int,
+        prefillTokens: Int?,
         engine: CoreAINuExtractEngineKind = .tiny,
         maximumInputCharacters: Int = 12_000,
         maximumFactsPerSource: Int = 16,
@@ -79,7 +79,7 @@ public actor CoreAINuExtractFactExtractor: FactExtractor, NativeFactPromptGenera
     /// - Throws: `FactExtractionError.unavailable` (with `unusable` when only
     ///   the bounds fail); `invalidRequest` for an invalid configuration.
     private static func configuration(
-        assetURL: URL, tokenizerURL: URL, modelVersion: String, prefillTokens: Int,
+        assetURL: URL, tokenizerURL: URL, modelVersion: String, prefillTokens: Int?,
         engine: CoreAINuExtractEngineKind, maximumInputCharacters: Int, maximumFactsPerSource: Int,
         maximumNewTokens: Int, preferredUnit: FactComputeUnit, boundsUsable: Bool, unusable: String
     ) throws -> CoreAINuExtractWorkerConfiguration {

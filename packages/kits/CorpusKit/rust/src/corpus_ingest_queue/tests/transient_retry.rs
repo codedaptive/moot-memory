@@ -1,3 +1,4 @@
+// codechi:test zit
 // transient_retry.rs: a transient ingest failure is retried in place and still lands.
 
 use super::*;

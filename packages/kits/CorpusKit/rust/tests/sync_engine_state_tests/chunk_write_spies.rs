@@ -155,10 +155,8 @@ pub(crate) fn seed_held_chunk(storage: &Arc<dyn Storage>) -> Seeded {
     Seeded { key: keys[0], row: rows.remove(0) }
 }
 
-/// Write the lifecycle table's row for Federation on the raw storage with an unreadable state.
 pub(crate) fn corrupt_lifecycle_row(storage: &Arc<dyn Storage>) {
-    CorpusSyncEngineStateStore::new(Arc::clone(storage))
-        .state(CorpusSyncEngineKind::Federation)
+    CorpusSyncEngineStateStore::open_for_storage(storage)
         .expect("declare the lifecycle table");
     storage
         .row_store()

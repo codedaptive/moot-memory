@@ -1,3 +1,4 @@
+// codechi:test zit
 //! g1 and g5: a stale request anywhere in the batch answers its index and files nothing.
 
 use std::sync::atomic::{AtomicUsize, Ordering};

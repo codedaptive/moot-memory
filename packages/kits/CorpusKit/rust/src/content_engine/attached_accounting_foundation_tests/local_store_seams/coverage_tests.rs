@@ -1,3 +1,4 @@
+// codechi:test zit
 // coverage_tests.rs: coverage store seams.
 
 use crate::error::CorpusKitResult;

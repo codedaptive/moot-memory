@@ -10,7 +10,7 @@ extension FactSourceRegradeTests {
     func peerExportabilityOnlyChangeRegradesAtTheSeam() async throws {
         for path in ["upsertSync", "transaction"] {
             let f = try await fixture()
-            let seam = InboundSyncStorage(wrapping: f.storage)
+            let seam = InboundSyncStorage(wrapping: f.storage, now: TestInstant.clock)
             func deliver(exportability: Int64) async throws {
                 var record = try await record(f.storage, "drawers", f.source.id)
                 // Exportability is bits 12-17; public is raw 32 (cookbook §2.3).
@@ -66,7 +66,7 @@ extension FactSourceRegradeTests {
             adjective = (adjective & ~(63 << 18)) | (Int64(Trust.derived.rawValue) << 18)
             record["adjectiveBitmap"] = .bitmap(adjective)
             let sent = record
-            let seam = SensitivityFilteredStorage(wrapping: f.storage)
+            let seam = SensitivityFilteredStorage(wrapping: f.storage, now: TestInstant.clock)
             func deliver() async throws {
                 if path == "upsertSync" {
                     _ = try await seam.rowStore.upsertSync(table: "drawers", values: sent, conflictColumns: ["id"])

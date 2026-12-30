@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The stored `kg_fact_canonical_values.canonical_payload` format, pinned by the
 //! shared vector `../Tests/Conformance/canonical_payload_v1.json`. Both ports
 //! encode every case to the vector's exact bytes, decode them, and agree on the

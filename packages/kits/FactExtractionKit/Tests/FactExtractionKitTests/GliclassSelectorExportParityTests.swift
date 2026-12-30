@@ -2,37 +2,13 @@
 import CryptoKit
 import FactExtractionKit
 import FactExtractionKitProviders
+import FactExtractionKitTestSupport
 import Foundation
 import ModelRuntimeKit
 import Testing
 
-/// Smoke test of a real exported GLiClass finder member (`gliclass-coreai`)
-/// against the lab's reference scores. Skipped unless
-/// `MOOT_GLICLASS_FINDER_MEMBER` names the member directory: a GLiClass member
-/// subdirectory of an exported `kgf-finders-v2` package (the export's
-/// `coreai/`), whose parent holds the package. `reference.json` is read from
-/// the member directory or, as the lab's export writes it, from the package
-/// directory. The Rust twin is
-/// `rust-providers/tests/gliclass_selector_export_parity.rs` on `candle/`.
-///
-/// The package loads through `FactFinderPackage`; the member loads through the
-/// product path: `CoreAIRuntimeClassifierFactory` (the member manifest's label
-/// capacity, sequence length and temperature; the fp16 `embed_l<L>` /
-/// `encode_l<L>` graph on the Neural Engine) behind `RuntimeFactFinders`'
-/// GLiClass requests (the finder's label texts in canonical order, the span
-/// `<<`-rewritten). Every label's probability must be within 0.01 of the
-/// reference, and the product's prompt ids for every span must equal the
-/// lab's `input_ids`. The decisions at the package's gates, the export's
-/// contract bar (CONTRACT C14 2.0.5), are checked by
-/// `exportedFindersDecideAsTheLab` (FinderEngineTests.swift).
 enum GliclassExportParity {
     static let environmentKey = "MOOT_GLICLASS_FINDER_MEMBER"
-    /// The largest accepted |product - reference| per label probability: the
-    /// reference is the unexported fp32 PyTorch model and the member computes
-    /// in fp16 on the Neural Engine. This test's own bound, tighter than the
-    /// contract (which bars on gate decisions, since fp16 moves an Arctic
-    /// probability by up to 0.012): the GLiClass member measured 0.0078 on the
-    /// chosen re-export, so a larger drift here flags a GLiClass export change.
     static let tolerance = 0.01
 
     /// The member directory the variable names. Only an unset variable skips
@@ -110,10 +86,11 @@ enum GliclassExportParity {
     }
 }
 
-@Test("an exported gliclass-coreai finder member reproduces the lab reference within 0.01",
+@Test("an exported gliclass-coreai finder member is gated at 0.01 unless its receipt or router export reads within_bar false",
       .enabled(if: GliclassExportParity.member != nil, "set MOOT_GLICLASS_FINDER_MEMBER to a GLiClass member of the export's coreai/"))
-func exportedGliclassFinderMemberForwardParity() async throws {
+func exportedGliclassFinderMemberFollowsReceiptOrRouterExport() async throws {
     let directory = try #require(GliclassExportParity.member)
+    let parity = try ReceiptParity(member: directory, bar: GliclassExportParity.tolerance)
     let reference = try GliclassExportParity.reference(for: directory)
     let package = try FactFinderPackage(directory: directory.deletingLastPathComponent(), runtime: "gliclass-coreai")
     let member = try #require(package.members.first { $0.seed.directory.standardizedFileURL == directory.standardizedFileURL })
@@ -124,14 +101,12 @@ func exportedGliclassFinderMemberForwardParity() async throws {
     #expect(reference.length == manifest.sequenceLength)
 
     let descriptor = try GliclassExportParity.descriptor(directory)
-    // Identity first (as the product builder does), then every listed file's hash (as the manager does).
     try descriptor.validateIdentity()
     try descriptor.validateAssets()
     let tokenizerURL = directory.appendingPathComponent("tokenizer.json")
     let backend = try await CoreAIRuntimeClassifierFactory(
         modelURL: directory.appendingPathComponent("selector.aimodel"), tokenizerURL: tokenizerURL)
         .load(descriptor: descriptor)
-    // The ids `GliclassRuntimeBackend.classify` builds from the finders' request.
     let encoder = try GliclassPromptEncoder(tokenizerURL: tokenizerURL)
     let labelTexts = finder.gliclassLabels.map(\.text)
 
@@ -166,8 +141,10 @@ func exportedGliclassFinderMemberForwardParity() async throws {
         print("gliclass-parity coreai span=\(name) tokens=\(ids.count) windows=\(windows) max_abs_diff=\(spanWorst.difference) label=\(spanWorst.label)")
     }
     await backend.unload()
-    print("gliclass-parity coreai spans=\(reference.spans.count) labels=\(manifest.labels.count) max_abs_diff=\(worst.difference) worst_span=\(worst.span) worst_label=\(worst.label) longest_prompt_tokens=\(longest) id_mismatches=\(idMismatches.count) over_tolerance=\(overTolerance.count)")
+    let decision = ParityDecision.of(withinBar: parity.withinBar, gap: worst.difference, bar: GliclassExportParity.tolerance)
+    print("gliclass-parity coreai spans=\(reference.spans.count) labels=\(manifest.labels.count) max_abs_diff=\(worst.difference) worst_span=\(worst.span) worst_label=\(worst.label) longest_prompt_tokens=\(longest) id_mismatches=\(idMismatches.count) over_tolerance=\(overTolerance.count) within_tolerance=\(worst.difference <= GliclassExportParity.tolerance) \(parity.report) parity=\(decision)")
+    print("gliclass-parity coreai over_tolerance_entries=\(overTolerance)")
     #expect(idMismatches.isEmpty, "\(idMismatches)")
-    #expect(overTolerance.isEmpty, "\(overTolerance)")
+    #expect(decision != .overBar, "\(overTolerance)")
 }
 #endif

@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Case 2: a UUID fact id passes through `deterministic_row_key` unchanged.
 
 use locus_kit::drawer_store::DrawerStore;

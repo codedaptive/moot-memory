@@ -1,3 +1,4 @@
+// codechi:test rit
 //! vectors_for_item_ids: every present id across the statement bound, index and
 //! model select the rows, order-free, empty input.
 

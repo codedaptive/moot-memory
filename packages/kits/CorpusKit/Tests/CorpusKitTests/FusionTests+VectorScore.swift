@@ -69,7 +69,7 @@ extension FusionTests {
 
         let vectorStore = try VectorStore.shared(for: vectorStorage)
         let bundleStore = BundleStore(storage: bundleStorage)
-        let invertedIndex = InvertedIndexStore(storage: bundleStorage)
+        let invertedIndex = try await InvertedIndexStore.openForStorage(storage: bundleStorage)
         try await invertedIndex.open()
 
         let now = Date(timeIntervalSinceReferenceDate: 2_000_000)

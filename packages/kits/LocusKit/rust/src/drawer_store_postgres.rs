@@ -12,7 +12,7 @@
 //! ## Backend-identity rule
 //!
 //! `PostgresDrawerStore` constructs a `PostgresStorage` and hands it directly to
-//! `DrawerStoreCore::new`. It does NOT wrap `InMemoryDrawerStore` or
+//! `DrawerStoreCore::open_over`. It does NOT wrap `InMemoryDrawerStore` or
 //! `SqliteDrawerStore` — those newtypes allocate their own backends internally and
 //! wrapping them would be semantically wrong (wrong estate type inside a
 //! different backend). Backend identity is visible at the construction site:
@@ -124,11 +124,11 @@ impl PostgresDrawerStore {
         );
         let storage = PostgresStorage::new(config)
             .map_err(LocusKitError::Storage)?;
-        // DrawerStoreCore::new is pub(crate) — accessible here because
+        // DrawerStoreCore::open_over is pub(crate) — accessible here because
         // drawer_store_postgres is in the same LocusKit crate. External crates
         // must use PostgresDrawerStore::from_connection_string so the backend
         // is always named at the construction site.
-        let core = DrawerStoreCore::new(Arc::new(storage), now, hlc)?;
+        let core = DrawerStoreCore::open_over(Arc::new(storage), now, hlc, false)?;
         Ok(PostgresDrawerStore(core))
     }
 }
@@ -915,6 +915,10 @@ impl DrawerStore for PostgresDrawerStore {
 
     fn count_tunnel_rows(&self) -> Result<usize, LocusKitError> {
         self.0.count_tunnel_rows()
+    }
+
+    fn count_tunnel_states(&self) -> Result<crate::status_counts::TunnelStateCounts, LocusKitError> {
+        self.0.count_tunnel_states()
     }
 
     fn count_kg_fact_rows(&self) -> Result<usize, LocusKitError> {

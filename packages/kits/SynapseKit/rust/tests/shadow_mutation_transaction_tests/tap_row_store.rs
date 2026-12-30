@@ -1,6 +1,7 @@
 //! `impl RowStore for TapRows`: every row call logged, its hooks fired, then forwarded.
 
 use super::*;
+use persistence_kit::{GroupKey, RowGroupCount};
 
 impl RowStore for TapRows {
     fn insert(&self, table: &str, values: Row) -> StorageResult<RowHandle> {
@@ -58,6 +59,15 @@ impl RowStore for TapRows {
 
     fn count(&self, table: &str, predicate: Option<&StoragePredicate>) -> StorageResult<usize> {
         self.around(Op::Count, table, || self.inner.count(table, predicate))
+    }
+
+    fn count_grouped(
+        &self,
+        table: &str,
+        group_by: &GroupKey,
+        predicate: Option<&StoragePredicate>,
+    ) -> StorageResult<Vec<RowGroupCount>> {
+        self.around(Op::CountGrouped, table, || self.inner.count_grouped(table, group_by, predicate))
     }
 
     fn query_projected_skip_corrupt(

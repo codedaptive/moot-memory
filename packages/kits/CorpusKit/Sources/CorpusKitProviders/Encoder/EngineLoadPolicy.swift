@@ -5,14 +5,18 @@
 
 import Foundation
 import ModelRuntimeKit
+import ModelRuntimeKitProviders
 import CorpusKit
 
 /// Retry and fallback timing of the engine load; the clock and the sleep
 /// are parameters so the tests run the policy without waiting.
 struct EngineLoadPolicy: Sendable {
-    /// Engine attempts before the next unit.
+    /// Tries of one engine re-attempt (`reattempt`), its transient refusals
+    /// included.
     let tries: Int
-    /// The wait after each failed engine attempt but the last.
+    /// The waits between tries on the engine: the load hands them to
+    /// ModelRuntimeKit's same-rung retry (`engineRetryDelays`, one engine try
+    /// more than delays), and the re-attempt sleeps them between its `tries`.
     let backoff: [Duration]
     /// The shortest interval between two re-attempts from the fallback.
     let reattemptInterval: Duration
@@ -35,8 +39,10 @@ struct EngineLoadPolicy: Sendable {
     /// Notes an engine refusal under `.wait` for the whole process
     /// (`ModelProcessPolicy.noteEngineRefusal`; tests count the calls).
     var noteRefusal: @Sendable () -> Void = {}
+    var cacheRoot: URL = CoreAICompiledCache.defaultRoot
 
-    /// Three tries over two seconds (0.5 s, then 1.5 s); re-attempts at most
+    /// Three engine tries over two seconds (0.5 s, then 1.5 s) in a load and
+    /// in a re-attempt; re-attempts at most
     /// once a minute; GPU only when MOOTX01_ENCODER_UNIT=gpu; the process's
     /// engine refusal rule. Read at each load, so a rule the process set
     /// before its first load holds.

@@ -67,11 +67,17 @@ import Testing
         let manifest = try #require(assets.first { $0.name == "member_manifest.json" })
         let tokenizer = try #require(assets.first { $0.name == "tokenizer.json" })
         let installed = assets.reduce(Int64(0)) { $0 + $1.bytes }
-        let descriptor = ModelPackageDescriptor(packageID: "finder", checkpointRevision: manifest.sha256, assets: assets,
+        let draft = ModelPackageDescriptor(packageID: "", checkpointRevision: manifest.sha256, assets: assets,
             tokenizerHash: tokenizer.sha256, architecture: "gliclass-coreai", precision: "fp16",
             backendABI: "coreai-gliclass-v1", adapterVersion: "kgf-finders-selected-tiny-v2",
             supportedTaskKinds: ["classification"], languages: ["en"], inputLimit: 65_536, outputLimit: 0,
             installedBytes: installed, estimatedPeakBytes: installed * 3 + 268_435_456)
+        let descriptor = ModelPackageDescriptor(packageID: try draft.derivedPackageID(),
+            checkpointRevision: draft.checkpointRevision, assets: draft.assets, tokenizerHash: draft.tokenizerHash,
+            architecture: draft.architecture, precision: draft.precision, backendABI: draft.backendABI,
+            adapterVersion: draft.adapterVersion, supportedTaskKinds: draft.supportedTaskKinds,
+            languages: draft.languages, inputLimit: draft.inputLimit, outputLimit: draft.outputLimit,
+            installedBytes: draft.installedBytes, estimatedPeakBytes: draft.estimatedPeakBytes)
         let host = ModelHost(loaders: Self.loaders())
         _ = try await host.loadBackend(descriptor, judgeTemplateSHA256: nil)
         let state = try #require(await host.loadStates().first { $0.model == descriptor.packageID })

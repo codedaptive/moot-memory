@@ -52,4 +52,21 @@ extension EngineLoadPolicy {
             return .stayed(.fallback(placement.unit, reason: Self.reason(error)))
         }
     }
+
+    /// `attempt`, retried while it throws a transient error, `tries` times in
+    /// all. `attempt` runs on the caller's isolation, so an actor's attempt never
+    /// leaves the actor; the backoff `sleep` may run on the pool.
+    private func retryingTransient<T>(
+        isolation: isolated (any Actor)? = #isolation, _ attempt: nonisolated(nonsending) () async throws -> T
+    ) async throws -> T {
+        var failures = 0
+        while true {
+            do {
+                return try await attempt()
+            } catch where Self.isTransient(error) && failures + 1 < tries {
+                try await sleep(backoff.isEmpty ? .zero : backoff[min(failures, backoff.count - 1)])
+                failures += 1
+            }
+        }
+    }
 }

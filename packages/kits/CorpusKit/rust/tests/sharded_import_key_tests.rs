@@ -1,3 +1,4 @@
+// codechi:test rit
 //! sharded_import_key_tests.rs — the 1.0 `Corpus` sharded import keys its
 //! postings shards as the estate is keyed.
 //!
@@ -77,16 +78,14 @@ fn sharded_import_merges_on_an_estate_keyed_by_the_install_key() {
     let dir = std::env::temp_dir().join(format!("sharded-import-key-{}", Uuid::new_v4()));
     std::fs::create_dir_all(&dir).expect("temp dir");
     let guard = TempDir(dir.clone());
-    // The sibling db.key the storage adopts at open.
-    persistence_kit::ensure_install_key(&dir).expect("install key");
+    let backup = persistence_kit::InstallKeyBackup::Directory(dir.join("key-backup"));
+    persistence_kit::ensure_install_key(&dir, &backup).expect("install key");
     let path = dir.join("estate.sqlite").to_string_lossy().into_owned();
-    // The install-key backup goes inside the scratch dir; without it the open writes
-    // a backup record into the user's home.
     let config = EstateConfiguration::new(
         Uuid::new_v4(),
         BackendConfiguration::Sqlite { path, busy_timeout_secs: 5.0 },
     )
-    .with_install_key_backup(persistence_kit::InstallKeyBackup::Directory(dir.join("key-backup")));
+    .with_install_key_backup(backup);
     let storage: Arc<dyn Storage> = Arc::new(SqliteStorage::new(config).expect("open sqlite"));
     import_and_query(storage, &guard.0);
 }

@@ -31,7 +31,7 @@ extension BundleStore {
     /// chunks are immutable and content-addressed.
     ///
     /// Note: the chunks table is NOT append-only (appendOnly: false),
-    /// enabling `scrubText(sourceID:)` to zero verbatim text on expunge
+    /// enabling `scrubText(sourceID:coveredBy:)` to clear covered text on expunge
     /// (hard-delete destruction contract). The
     /// idempotent insert path is unaffected — duplicate-key rejection
     /// happens at the primary-key constraint level, not via triggers.

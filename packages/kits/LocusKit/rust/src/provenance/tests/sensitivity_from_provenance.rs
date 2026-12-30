@@ -1,3 +1,4 @@
+// codechi:test zit
 // Tests fail-closed sensitivity decoding from provenance words.
 use crate::provenance::Sensitivity;
 

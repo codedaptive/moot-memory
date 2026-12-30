@@ -10,11 +10,12 @@ extension VectorStore {
 
     /// Decode a VectorPayload from a storage row.
     ///
-    /// Returns nil when a required column is missing or malformed. An int8
-    /// row (SYNAPSEKIT_SPEC §I-4a) is malformed when its `scale` is NULL or
-    /// its byte count differs from `dim`: the ratified policy stores exactly
+    /// Returns nil when a required column is missing or malformed. A float32
+    /// row is malformed when its payload is not exactly `dim` × 4 bytes. An
+    /// int8 row (SYNAPSEKIT_SPEC §I-4a) is malformed when its `scale` is NULL
+    /// or its byte count differs from `dim`: the ratified policy stores exactly
     /// `dim` bytes and a per-vector scale, and a row without them cannot be
-    /// dequantised, so it is skipped like any other undecodable row.
+    /// dequantised. Either is skipped like any other undecodable row.
     static func decodePayload(from row: StorageRow) -> VectorPayload? {
         guard case let .int(kindRaw) = row["kind"] ?? .null,
               // Guard the narrowing conversion UInt8(kindRaw): SQLite columns are
@@ -35,6 +36,7 @@ extension VectorStore {
         case .float(let d): scale = Float(d)
         default:            scale = nil
         }
+        if kind == .float32, bytes.count != Int(dim) * 4 { return nil }
         // Int8 rows carry exactly `dim` bytes and a non-null scale (§I-4a);
         // anything else cannot be dequantised and is skipped like a missing row.
         if kind == .int8, scale == nil || bytes.count != Int(dim) { return nil }
@@ -54,10 +56,7 @@ extension VectorStore {
         guard case let .uuid(id) = row["id"] ?? .null,
               case let .text(itemID) = row["item_id"] ?? .null,
               case let .int(vectorIndex) = row["vector_index"] ?? .null,
-              // Guard the narrowing conversion UInt32(vectorIndex): a negative
-              // vector_index in a malformed row traps. Reject the row rather
-              // than crash.
-              vectorIndex >= 0,
+              vectorIndex >= 0, vectorIndex <= Int64(UInt32.max),
               case let .text(modelID) = row["model_id"] ?? .null,
               case let .text(modelVersion) = row["model_version"] ?? .null,
               case let .timestamp(filedAt) = row["filed_at"] ?? .null else {

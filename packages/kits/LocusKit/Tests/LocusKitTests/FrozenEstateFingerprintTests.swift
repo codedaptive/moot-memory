@@ -43,6 +43,23 @@ struct FrozenEstateFingerprintTests {
         #expect(try await persistent.get(wing: wing, room: "room") == roomBefore)
     }
 
+    @Test func fromStorageFrozenRefusesAnEstateWithoutIdentity() async throws {
+        let storage = InMemoryStorage(configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
+        _ = try await DrawerStore(storage: storage, now: TestInstant.now)
+        let deleted = try await storage.rowStore.delete(
+            table: "manifest", where: .eq(Column(table: "manifest", name: "key"), .text("estate_uuid")))
+        try #require(deleted == 1)
+
+        do {
+            _ = try await DrawerStore(storage: storage, frozen: true, now: TestInstant.now)
+            Issue.record("Expected frozen open to refuse an estate without identity")
+        } catch LocusKitError.databaseUnavailable(let message) {
+            #expect(message == "frozen estate has no persisted identity")
+        } catch {
+            Issue.record("Expected LocusKitError.databaseUnavailable, got \(error)")
+        }
+    }
+
     @Test("existing-schema admission rejects migrations and missing tables without repairing them")
     func existingSchemaAdmissionDoesNotRepair() async throws {
         let url = TestStorage.tempURL()

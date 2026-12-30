@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Identity refresh of a machine fact at each active-cluster state raw, through
 //! the public publication path (`DrawerStore::publish_extracted_facts`). Twin of
 //! Swift `FactIdentityRefreshStateTests`.

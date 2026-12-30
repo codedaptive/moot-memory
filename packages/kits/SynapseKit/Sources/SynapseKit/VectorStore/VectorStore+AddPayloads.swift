@@ -80,7 +80,7 @@ extension VectorStore {
         try shadowAdmission?.enterOrdinary()
         defer { shadowAdmission?.leaveOrdinary() }
         if rowStore != nil {
-            _observeCommittedChanges()
+            try await _observeCommittedChangesWithAddresses()
         } else {
             localWritesInFlight += 1
         }
@@ -137,6 +137,7 @@ extension VectorStore {
             residentRevision.bump()
             if rowStore == nil, commitObservation != nil {
                 locallyMirroredChanges[MirroredVectorChange(key: written.key, values: values), default: 0] += 1
+                _drainParkedReceipts()
             }
         }
 
@@ -210,12 +211,14 @@ extension VectorStore {
         // last input is the row the table holds, and every later write applies
         // its own committed row after this turn. Otherwise the committed rows
         // are read back and applied (mirror order).
+        _drainParkedReceipts()
         let contended = residentRevision.value != mirrorRevision || localWritesInFlight != 1
         try await _applyServingFloatRows(
             contended ? try await _readCommittedServingRows(at: floatUpdates.map(\.position)) : floatUpdates)
         // The binary half below mirrors the inputs, so an overlapping write
         // rebuilds the binary lanes from committed rows instead. The float
         // lanes already hold committed rows, so the recovery owes them nothing.
+        _drainParkedReceipts()
         if residentRevision.value != mirrorRevision {
             _markPublicationOwed(for: [])
             try await _recoverResidentState()
@@ -357,6 +360,7 @@ extension VectorStore {
 
         // A write that overlapped the binary half rebuilds the binary lanes
         // from committed rows; the float lanes hold committed rows already.
+        _drainParkedReceipts()
         if residentRevision.value != mirrorRevision {
             _markPublicationOwed(for: [])
             try await _recoverResidentState()

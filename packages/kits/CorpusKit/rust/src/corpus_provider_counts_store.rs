@@ -39,6 +39,7 @@ mod counts_growth_anchor;
 pub use counts_growth_anchor::CountsGrowthAnchor;
 mod persisted_counts_reference;
 pub use persisted_counts_reference::PersistedCountsReference;
+pub(crate) mod invalidate_all_counts_into;
 mod invalidated_counts_sentinel;
 pub use invalidated_counts_sentinel::INVALIDATED_COUNTS_SENTINEL;
 mod is_invalidated_counts;

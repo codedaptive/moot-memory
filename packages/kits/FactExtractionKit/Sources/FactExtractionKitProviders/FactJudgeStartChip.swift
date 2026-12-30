@@ -1,15 +1,6 @@
 import FactExtractionKit
 import Foundation
 
-/// A model judge manifest's optional `start_chip`, read for every model judge
-/// (the stub does not read it). The Core AI cross-encoder loads prefer it on
-/// the compute ladder (`ModelComputeUnit.fallbackOrder`; a process that starts
-/// the cross-encoder judge GPU-first moves a `neural_engine` preference to the
-/// GPU); the Bonsai judges check it but load on their own unit.
-/// `gpu`, `neural_engine` or `cpu`; absent means `neural_engine`. The wire
-/// spellings are matched one by one rather than through
-/// `FactComputeUnit(rawValue:)`, whose engine spelling is `neural-engine`,
-/// so the manifest admits exactly these three strings (S-644).
 enum FactJudgeStartChip {
     /// The manifest's preferred unit, read from the manifest bytes.
     ///

@@ -17,24 +17,8 @@ public enum AcceptedFactRegrade {
     /// The actor the backfill's events record.
     public static let actor = "mootx01-upgrade"
 
-    /// Demotes every accepted fact of `storage` whose source is stricter on some
-    /// access field, in one transaction, and returns how many it demoted. Each
-    /// takes the stricter of its own access and the source's on each field
-    /// (`FactSourceRegrade.stricter`), so no field widens. A fact its source is
-    /// nowhere stricter than stays accepted and is not written. Each demoted
-    /// fact's floor is recorded as the stricter of its floor and the access it
-    /// held while accepted, on every field (LOCUSKIT_SPEC §
-    /// FACT_SOURCE_REGRADE, Floor, Demoted). Active, pending and contested facts are `LaxFactRegrade`'s;
-    /// retired facts are not re-graded. Every demoted fact is contested
-    /// afterwards, so a second run demotes nothing.
-    /// Events are stamped at `now` from the estate's clock
-    /// (`EstateClock.estateStamp`), the one its `DrawerStore` stamps
-    /// from.
     public static func backfill(storage: any Storage, now: Date) async throws -> Int {
-        // Register the LocusKit schema (the upgrade's schema step already
-        // applied its ladder, so this is a no-op migration) before the tables
-        // are read.
-        try await storage.open(schema: LocusKitSchema.schema)
+        try await LocusKitSchema.openCurrent(storage)
         return try await storage.transaction(isolation: .serializable) { txn in
             let estate = try await FactSourceRegrade.estateIdentity(rows: txn.rowStore)
             let facts = try await txn.rowStore.query(table: "kg_facts", where: nil,

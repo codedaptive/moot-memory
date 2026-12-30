@@ -40,9 +40,29 @@ var targets: [Target] = [
             ],
             path: "Sources/LocusKit"
         ),
-        // Shared test-support generator (see the product comment below). Depends
-        // on PersistenceKitSQLite because the fixture's whole point is a real
-        // SQLite file on disk, not an in-memory store.
+        .target(
+            name: "LocusKitSchemaMigrations",
+            dependencies: [
+                "LocusKit",
+                .product(name: "PersistenceKit", package: "PersistenceKit"),
+                .product(name: "PersistenceKitSchemaMigrations", package: "PersistenceKit"),
+                .product(name: "MootProductIdentity", package: "MootProductIdentity"),
+                .product(name: "SubstrateTypes", package: "SubstrateTypes"),
+            ],
+            path: "Sources/LocusKitSchemaMigrations"
+        ),
+        .testTarget(
+            name: "LocusKitSchemaMigrationsTests",
+            dependencies: [
+                "LocusKitSchemaMigrations", "LocusKit",
+                .product(name: "PersistenceKit", package: "PersistenceKit"),
+                .product(name: "PersistenceKitSchemaMigrations", package: "PersistenceKit"),
+                .product(name: "PersistenceKitSQLite", package: "PersistenceKit"),
+                .product(name: "PersistenceKitInMemory", package: "PersistenceKit"),
+                .product(name: "SubstrateTypes", package: "SubstrateTypes"),
+            ],
+            path: "Tests/LocusKitSchemaMigrationsTests"
+        ),
         .target(
             name: "LocusKitEstateFixture",
             dependencies: [
@@ -87,15 +107,12 @@ var targets: [Target] = [
             path: "Tests/LocusKitEstateFixtureTests"
         ),
 ]
-// Tests/Integration/ selects the integration group (scripts/moot-test).
-// The debt and holder index tests read real SQLite EXPLAIN plans; the v24
-// ladder tests use real SQLite/PostgreSQL backends. Neither belongs in unit.
-// moot-test exports GROUP for group runs and unsets it for unit, so a unit run never declares or compiles this target.
 if group == "integration" {
     targets.append(.testTarget(
         name: "LocusKitIntegrationTests",
         dependencies: [
-            "LocusKit",
+            "LocusKit", "LocusKitSchemaMigrations",
+            .product(name: "PersistenceKitSchemaMigrations", package: "PersistenceKit"),
             .product(name: "PersistenceKit", package: "PersistenceKit"),
             .product(name: "PersistenceKitSQLite", package: "PersistenceKit"),
             .product(name: "PersistenceKitInMemory", package: "PersistenceKit"),
@@ -104,6 +121,18 @@ if group == "integration" {
             .product(name: "PersistenceKitPostgreSQLTestSupport", package: "PersistenceKit"),
         ],
         path: "Tests/Integration/LocusKitIntegrationTests"
+    ))
+    targets.append(.testTarget(
+        name: "LocusKitSchemaMigrationsIntegrationTests",
+        dependencies: [
+            "LocusKitSchemaMigrations", "LocusKit",
+            .product(name: "PersistenceKit", package: "PersistenceKit"),
+            .product(name: "PersistenceKitSchemaMigrations", package: "PersistenceKit"),
+            .product(name: "PersistenceKitSQLite", package: "PersistenceKit"),
+            .product(name: "PersistenceKitInMemory", package: "PersistenceKit"),
+            .product(name: "SubstrateTypes", package: "SubstrateTypes"),
+        ],
+        path: "Tests/Integration/LocusKitSchemaMigrationsIntegrationTests"
     ))
 }
 // Tests/Validation/ selects the validation group (scripts/moot-test).
@@ -133,12 +162,7 @@ let package = Package(
             name: "LocusKit",
             targets: ["LocusKit"]
         ),
-        // Test-support product, not shipped in any binary. Consumers are test
-        // targets in packages ABOVE LocusKit (AriaMcpKit, apps/mootx01) that
-        // need a real on-disk estate to exercise. It lives here, at the layer
-        // that owns Drawer/KGFact/Tunnel, so the generator exists once rather
-        // than being copied per package. Follows the PersistenceKitConformance
-        // precedent: a plain library target that test targets depend on.
+        .library(name: "LocusKitSchemaMigrations", targets: ["LocusKitSchemaMigrations"]),
         .library(
             name: "LocusKitEstateFixture",
             targets: ["LocusKitEstateFixture"]

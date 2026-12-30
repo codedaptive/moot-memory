@@ -1,3 +1,4 @@
+// codechi:test zit
 // transaction_ownership_tests.rs: the public wrappers' own transactions, and empty inputs.
 
 use crate::error::CorpusKitResult;

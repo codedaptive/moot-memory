@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The HLC on a capture's audit event: physical time in milliseconds, monotonic within one `now`.
 use super::*;
 

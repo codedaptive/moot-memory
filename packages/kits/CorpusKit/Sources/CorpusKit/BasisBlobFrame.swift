@@ -9,11 +9,7 @@
 // ONLY this five-byte frame; the explicit retired-counts upgrade separately
 // validates its frozen historical ownership predicate. This frame compares a
 // PERSISTED blob against the frame the CURRENT provider writes for the same
-// magic. That comparison is how an estate written by an earlier codec is
-// recognised at open: the persisted basis is not decoded as if it were the
-// current one (the codec would refuse it), and it is not silently served —
-// the slot opens untrained and the ordinary reconcile / upgrade retrain
-// publishes a current basis over it.
+// magic.
 
 import Foundation
 

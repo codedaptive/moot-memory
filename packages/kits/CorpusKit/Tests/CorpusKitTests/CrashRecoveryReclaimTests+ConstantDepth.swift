@@ -42,11 +42,7 @@ extension CrashRecoveryReclaimTests {
         defer { try? FileManager.default.removeItem(at: dir) }
 
         let estate = InMemoryStorage(configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-#if CORPUSKIT_STANDALONE_PASSAGES
-        try await estate.migrate(to: CorpusSchemaProfile.standaloneDeclaration(passageIndexing: false))
-#else
-        try await estate.migrate(to: CorpusSchemaProfile.standaloneDeclaration())
-#endif
+        try await migrateStandaloneProfile(estate)
         let source = CorpusDocumentStore(storage: estate)
         let engine = try await CorpusContentEngine(
             storage: estate,

@@ -1,3 +1,4 @@
+// codechi:test rit
 //! `DrawerStore::fingerprints_captured_in` over the three-row fixture.
 
 use locus_kit::drawer_fingerprint::EstateFingerprintFamilies;

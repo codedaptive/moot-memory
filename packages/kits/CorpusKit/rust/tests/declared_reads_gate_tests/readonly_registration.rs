@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::*;
 
 // ── C2: the read-only engine registers its declarations ────────────────────

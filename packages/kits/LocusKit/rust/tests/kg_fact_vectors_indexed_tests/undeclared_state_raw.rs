@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Pin 8: the publication leaves a fact whose state raw is undeclared untouched.
 
 use locus_kit::drawer::Drawer;

@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Concurrency gate for `DrawerStoreCore::mark_fact_extraction_rejected`.
 //!
 //! The settle write (FACTS_EXTRACTED | FACTS_REJECTED, bits 28/29) and the

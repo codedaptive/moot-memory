@@ -1,65 +1,24 @@
-import CryptoKit
 import Foundation
 import Testing
 import FactExtractionKit
 import FactExtractionKitProviders
+import FactExtractionKitTestSupport
 
 /// Shared judge stage vectors, run by both ports (Rust:
 /// `rust-providers/tests/fact_judge_stage_conformance_tests.rs`). The file's
 /// `description` states how a package and an extraction are built.
 @Suite struct FactJudgeStageConformanceTests {
-    static var vector: [String: Any] {
-        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Conformance/fact_judge_stage_v2.json")
-        return try! JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
-    }
-    /// One vector span: its text, the templates it is routed to and Tiny's answer.
-    struct Span: Sendable { let text: String; let templates: [String]; let raw: String }
-    static var spans: [Span] {
-        (vector["spans"] as! [[String: Any]]).map {
-            Span(text: $0["text"] as! String, templates: $0["templates"] as! [String], raw: $0["raw_output"] as! String)
-        }
-    }
-    static var digest: String { vector["library_digest"] as! String }
-
     static func library() throws -> FactTemplateLibrary {
-        let templates = vector["templates"] as! [String: Any]
+        let templates = FactJudgeStageVector.vector()["templates"] as! [String: Any]
         let definitions = try templates.keys.sorted().map { name in
             try JSONDecoder().decode(FactTemplateDefinition.self, from: JSONSerialization.data(withJSONObject: templates[name]!))
         }
-        return try FactTemplateLibrary(definitions: definitions, digest: digest)
-    }
-
-    static func sha(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
-
-    /// Builds a package directory by the vector's rules for `packageCase`.
-    static func package(_ packageCase: [String: Any]) throws -> URL {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("fact-judge-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        func write(_ relative: String, _ data: Data) throws {
-            let url = root.appendingPathComponent(relative)
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try data.write(to: url)
-        }
-        var hashes: [String: Any] = [:]
-        let table = try JSONSerialization.data(withJSONObject: packageCase["table"] ?? vector["stub_table"]!)
-        try write(StubFactJudge.tableName, table); hashes[StubFactJudge.tableName] = sha(table)
-        for (path, text) in packageCase["files"] as? [String: String] ?? [:] {
-            try write(path, Data(text.utf8)); hashes[path] = sha(Data(text.utf8))
-        }
-        for (path, hash) in packageCase["files_sha256"] as? [String: String] ?? [:] { hashes[path] = hash }
-        for (path, text) in packageCase["unlisted_files"] as? [String: String] ?? [:] { try write(path, Data(text.utf8)) }
-        var manifest = vector["base_manifest"] as! [String: Any]
-        manifest["files_sha256"] = hashes
-        for (key, value) in packageCase["manifest"] as? [String: Any] ?? [:] { manifest[key] = value }
-        for key in packageCase["remove"] as? [String] ?? [] { manifest.removeValue(forKey: key) }
-        try write(FactJudgePackage.manifestName, JSONSerialization.data(withJSONObject: manifest))
-        return root
+        return try FactTemplateLibrary(definitions: definitions, digest: FactJudgeStageVector.digest())
     }
 
     /// Routes each span to its vector templates.
     struct Selector: FactSpanListSelector {
-        let spans: [Span]
+        let spans: [FactJudgeStageVector.Span]
         let templates: [String]
         func split(text: String, maximumContentTokens: Int) async throws -> [FactTemplateSourceSpan] {
             var start = 0
@@ -77,8 +36,8 @@ import FactExtractionKitProviders
     /// Counts Tiny generations.
     actor Calls { var count = 0; func bump() { count += 1 } }
 
-    static func extractor(judge: (any FactJudge)?, spans chosen: [Span]? = nil, calls: Calls = Calls()) throws -> SelectedTinyFactExtractor {
-        let spans = chosen ?? Self.spans
+    static func extractor(judge: (any FactJudge)?, spans chosen: [FactJudgeStageVector.Span]? = nil, calls: Calls = Calls()) throws -> SelectedTinyFactExtractor {
+        let spans = chosen ?? FactJudgeStageVector.spans()
         let library = try library()
         return SelectedTinyFactExtractor(
             spec: .init(providerID: "test", modelID: "tiny", modelVersion: "1", schemaVersion: "1",
@@ -96,7 +55,7 @@ import FactExtractionKitProviders
     }
 
     static func request() -> ShapedFactRequest {
-        let text = vector["source"] as! String
+        let text = FactJudgeStageVector.vector()["source"] as! String
         return .init(request: .init(sourceID: "source", sourceDigest: "digest", sourceText: text,
                                     eligibleSourceSpans: [.init(start: 0, end: text.unicodeScalars.count, startUTF8Byte: 0, endUTF8Byte: text.utf8.count)],
                                     maximumFacts: 8),
@@ -106,15 +65,15 @@ import FactExtractionKitProviders
 
     @Test("Every extraction case stores the vector's facts, confidences and rejected reasons, judge on and off, at each floor")
     func extractionCases() async throws {
-        for item in Self.vector["extraction_cases"] as! [[String: Any]] {
+        for item in FactJudgeStageVector.vector()["extraction_cases"] as! [[String: Any]] {
             let name = item["name"] as! String
             var judge: (any FactJudge)? = nil
             if item["judge"] as! Bool {
                 var packageCase: [String: Any] = [:]
                 if let table = item["table"] { packageCase["table"] = table }
-                let root = try Self.package(packageCase)
+                let root = try FactJudgeStageVector.package(packageCase)
                 defer { try? FileManager.default.removeItem(at: root) }
-                judge = try FactJudgePackage(directory: root, templateSHA256: Self.digest).judge
+                judge = try FactJudgePackage(directory: root, templateSHA256: FactJudgeStageVector.digest()).judge
             }
             let extractor = try Self.extractor(judge: judge)
             if let error = item["error"] as? String {
@@ -146,7 +105,7 @@ import FactExtractionKitProviders
 
     @Test("The floor accepts exactly the finite values in [0, 1]")
     func floorValues() throws {
-        for item in Self.vector["floor_values"] as! [[String: Any]] {
+        for item in FactJudgeStageVector.vector()["floor_values"] as! [[String: Any]] {
             let value = item["value"] as! Double
             if item["valid"] as! Bool { #expect(try FactConfidenceFloor.validated(value) == value) }
             else { #expect(throws: FactExtractionError.self) { try FactConfidenceFloor.validated(value) } }
@@ -159,7 +118,7 @@ import FactExtractionKitProviders
 
     @Test("The floor drops untyped candidates below it with one below_floor reason each")
     func responseFloorCases() throws {
-        for item in Self.vector["response_floor_cases"] as! [[String: Any]] {
+        for item in FactJudgeStageVector.vector()["response_floor_cases"] as! [[String: Any]] {
             let response = FactExtractionResponse(sourceDigest: "d", providerID: "p", modelID: "m", modelVersion: "1", schemaVersion: "1",
                 candidates: (item["confidences"] as! [Double]).map { FactCandidate(subject: "s", predicate: "p", object: "o", evidenceQuote: "q", confidence: $0) })
             let (kept, rejected) = FactConfidenceFloor.apply(item["floor"] as! Double, to: response)
@@ -170,14 +129,14 @@ import FactExtractionKitProviders
 
     @Test("Every package case is accepted or refused as the vector states")
     func packageCases() throws {
-        for item in Self.vector["package_cases"] as! [[String: Any]] {
-            let root = try Self.package(item)
+        for item in FactJudgeStageVector.vector()["package_cases"] as! [[String: Any]] {
+            let root = try FactJudgeStageVector.package(item)
             defer { try? FileManager.default.removeItem(at: root) }
-            let loaded = Result { try FactJudgePackage(directory: root, templateSHA256: Self.digest) }
+            let loaded = Result { try FactJudgePackage(directory: root, templateSHA256: FactJudgeStageVector.digest()) }
             if item["valid"] as! Bool {
                 let package = try loaded.get()
-                #expect(package.identity == Self.sha(try Data(contentsOf: root.appendingPathComponent(FactJudgePackage.manifestName))))
-                #expect(package.promptFormat == "judge-prompt-v1" && package.templateSHA256 == Self.digest)
+                #expect(package.identity == FactJudgeStageVector.sha(try Data(contentsOf: root.appendingPathComponent(FactJudgePackage.manifestName))))
+                #expect(package.promptFormat == "judge-prompt-v1" && package.templateSHA256 == FactJudgeStageVector.digest())
             } else {
                 #expect(throws: FactExtractionError.self, "\(item["name"]!)") { try loaded.get() }
             }
@@ -186,12 +145,12 @@ import FactExtractionKitProviders
 
     @Test("A symbolic link in the package refuses it")
     func symbolicLinkIsRefused() throws {
-        let root = try Self.package([:])
+        let root = try FactJudgeStageVector.package([:])
         defer { try? FileManager.default.removeItem(at: root) }
         try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("link.json"),
                                                    withDestinationURL: root.appendingPathComponent(StubFactJudge.tableName))
         #expect(throws: FactExtractionError.invalidRequest("judge package holds a non-regular entry")) {
-            try FactJudgePackage(directory: root, templateSHA256: Self.digest)
+            try FactJudgePackage(directory: root, templateSHA256: FactJudgeStageVector.digest())
         }
     }
 
@@ -229,7 +188,7 @@ import FactExtractionKitProviders
     @Test("A judge error on the first of a span's two entries fails the source before the second generates")
     func judgeErrorOnTheFirstOfTwoEntriesFailsTheSource() async throws {
         let text = "Maya is 34. Maya works at Acme as a nurse."
-        let twoEntries = [Span(text: text, templates: ["age", "occupation"],
+        let twoEntries = [FactJudgeStageVector.Span(text: text, templates: ["age", "occupation"],
                            raw: #"{"age":[{"subject":"Maya","value":"34","qualifier":""}],"occupation":[{"subject":"Maya","value":"nurse","qualifier":"Acme"}]}"#)]
         let calls = Calls()
         let extractor = try Self.extractor(judge: ThrowingJudge(error: .needsSubdivision("judge")), spans: twoEntries, calls: calls)

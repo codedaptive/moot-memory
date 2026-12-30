@@ -1,3 +1,4 @@
+// codechi:test rit
 //! reindex_latch_tests.rs — the reindex latch: enqueue, dedupe, and enqueue failure.
 //!
 //! Three scenarios:

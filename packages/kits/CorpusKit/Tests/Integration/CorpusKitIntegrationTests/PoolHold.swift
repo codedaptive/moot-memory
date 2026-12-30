@@ -92,7 +92,7 @@ actor SerialGateCaller {
     }
 
     func lookup(_ gate: CoreAICallGate, hold: PoolHold, started: AsyncStream<Void>.Continuation) async throws -> Int {
-        let value = try await gate.lookup("lookup") {
+        let value = try await gate.lookup {
             started.yield(())
             hold.waitUntilHeld()
             return 42
@@ -106,8 +106,7 @@ actor SerialGateCaller {
 func gateResumesWhileHeld(lookup: Bool) async -> Bool {
     let hold = PoolHold(count: ProcessInfo.processInfo.activeProcessorCount)
     let (started, signal) = AsyncStream<Void>.makeStream()
-    let bounds = CoreAICallBounds(load: .seconds(180), lookup: .seconds(180), run: .seconds(180),
-                                  sleep: { try await CoreAICallBounds.dispatchSleep($0) })
+    let bounds = CoreAICallBounds(run: .seconds(180), sleep: { try await CoreAICallBounds.dispatchSleep($0) })
     let gate = CoreAICallGate(modelID: "model-pool", bounds: bounds)
     let actor = SerialGateCaller()
     let caller = Task {

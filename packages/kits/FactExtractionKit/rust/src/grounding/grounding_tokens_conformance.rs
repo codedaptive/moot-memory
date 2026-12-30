@@ -1,3 +1,4 @@
+// codechi:test zut
 #[test]
 fn grounding_tokens_match_the_shared_fixture() {
     let fixture: serde_json::Value =

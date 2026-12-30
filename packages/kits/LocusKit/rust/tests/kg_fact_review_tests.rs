@@ -1,3 +1,4 @@
+// codechi:test rit
 //! `DrawerStore::accept_kg_fact` clears the provisional
 //! bit (operational bit 15) through `audit_gate::admit` (verb `mutate`) and
 //! writes one sealed audit row; it refuses a fact that is absent or not

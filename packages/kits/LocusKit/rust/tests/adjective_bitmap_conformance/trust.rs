@@ -1,3 +1,4 @@
+// codechi:test zit
 //! The Trust axis against the cookbook §2.8 verification table.
 //!
 //! Trust (cookbook §2.3 / §2.8 rows 17-23)

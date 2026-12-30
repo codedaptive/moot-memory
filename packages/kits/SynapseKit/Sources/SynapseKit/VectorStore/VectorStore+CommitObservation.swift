@@ -1,22 +1,10 @@
 // VectorStore+CommitObservation.swift
-// Observing committed table changes and scheduling the commit worker.
+// Receiving committed table changes and scheduling the commit worker.
 
 import Foundation
 import PersistenceKit
 
 extension VectorStore {
-
-    /// Registration is synchronous: even the first staged write is covered.
-    func _observeCommittedChanges() {
-        guard commitObservation == nil else { return }
-        let changes = storage.observer.observe(table: "vectors", events: [.insert, .update, .delete])
-        commitObservation = Task { [weak self] in
-            for await change in changes {
-                guard !Task.isCancelled else { break }
-                await self?._queueCommittedChange(change)
-            }
-        }
-    }
 
     func _rememberCommitPosition(_ key: UUID, values: [String: TypedValue]) {
         guard let address = Self._vectorPosition(of: values) else { return }
@@ -40,6 +28,14 @@ extension VectorStore {
             _completeLocalNotifications()
             return
         }
+        if localWritesInFlight > 0 {
+            parkedLocalReceipts.append(change)
+            return
+        }
+        _installOrQueueCommittedChange(change)
+    }
+
+    func _installOrQueueCommittedChange(_ change: TableChange) {
         if _notificationAlreadyInstalled(change) {
             notificationInstallProbe?([change])
             return

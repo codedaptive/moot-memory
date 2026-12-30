@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Tombstone sequences and upserts never suppress recall.
 
 // ── entry-point repair — tombstone sequence never suppresses recall ────

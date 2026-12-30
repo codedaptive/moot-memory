@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Publish is atomic across models and idempotent on re-run.
 
 use super::*;

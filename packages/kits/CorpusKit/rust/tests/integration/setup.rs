@@ -1,20 +1,41 @@
-// The integration program's one setup module: the RI engine and reindex-basis Fixture most cases
-// start from, the young-slot engines (RI plus LSA, attached, passages) and the passage-settle fixture.
-// Past 150 lines: the folder's one setup file; the case files share its engines and fixtures, so one file keeps them in one place.
+pub(crate) mod drain_settle_fixture;
+pub(crate) mod bm25_overlay;
+pub(crate) mod inverted_index;
+pub(crate) mod rebuild_duty;
+pub(crate) mod provider_train_owed;
+#[cfg(feature = "standalone-passages")]
+mod passages;
+#[cfg(feature = "standalone-passages")]
+pub(super) use passages::*;
+
 use std::sync::Arc;
 
 use corpus_kit::{BasisStore, CorpusContentEngine, CorpusContentStore, CorpusDocumentStore, EmbeddingModelConfig};
 use corpus_kit_providers::{LsaProvider, RandomIndexingProvider};
+use persistence_kit::inmemory::InMemoryStorage;
 use persistence_kit::{BackendConfiguration, EstateConfiguration, SqliteStorage, Storage};
 use synapsekit::VectorStore;
-#[cfg(feature = "standalone-passages")]
-use std::sync::Mutex;
-#[cfg(feature = "standalone-passages")]
-use corpus_kit::{ContentIndexJob, CorpusContentChange};
-#[cfg(feature = "standalone-passages")]
-use persistence_kit::inmemory::InMemoryStorage;
-#[cfg(feature = "standalone-passages")]
-use persistence_kit::{Column, StoragePredicate, TypedValue};
+
+pub(super) fn storage() -> Arc<dyn Storage> {
+    Arc::new(InMemoryStorage::with_estate(uuid::Uuid::new_v4()))
+}
+
+pub(super) fn ledger_estate(cap: u64, hint: persistence_kit::ResidencyHint)
+    -> (crate::scratch::ScratchDir, Arc<dyn Storage>, Arc<corpus_kit::InvertedIndexStore>, &'static persistence_kit::ResidentMemoryLedger) {
+    let scratch = crate::scratch::ScratchDir::new("bm25-ledger");
+    let mut config = EstateConfiguration::new(uuid::Uuid::new_v4(), BackendConfiguration::Sqlite {
+        path: scratch.file("estate.sqlite3"), busy_timeout_secs: 5.0,
+    });
+    config.residency_hint = hint;
+    let storage: Arc<dyn Storage> = Arc::new(SqliteStorage::new(config).unwrap());
+    let ledger = Box::leak(Box::new(persistence_kit::ResidentMemoryLedger::new(
+        persistence_kit::ResidentIndexBudget::Bytes(cap), Some(10_000))));
+    let store = corpus_kit::InvertedIndexStore::open_with_resident_memory_ledger(&storage, ledger).unwrap();
+    for (id, terms) in [("a", &["alpha", "beta"][..]), ("b", &["beta"][..]), ("c", &["gamma"][..])] {
+        store.index(id, &bm25_overlay::words(terms)).unwrap();
+    }
+    (scratch, storage, store, ledger)
+}
 
 pub(super) const NOW: i64 = 1_700_000_000_000;
 pub(super) const MODEL: &str = "random-indexing-v1";
@@ -107,63 +128,4 @@ pub(super) fn open_attached_both(storage: &Arc<dyn Storage>) -> CorpusContentEng
             EmbeddingModelConfig::Lsa { provider: Box::new(LsaProvider::default_new()) },
         ],
     ).unwrap()
-}
-
-#[cfg(feature = "standalone-passages")]
-pub(super) fn open_passages(storage: &Arc<dyn Storage>, both: bool) -> CorpusContentEngine {
-    use corpus_kit::CorpusIndexUnitPolicy;
-    let mut models = vec![EmbeddingModelConfig::RandomIndexing {
-        provider: Box::new(RandomIndexingProvider::new()),
-    }];
-    if both {
-        models.push(EmbeddingModelConfig::Lsa { provider: Box::new(LsaProvider::default_new()) });
-    }
-    CorpusContentEngine::standalone_on_with_policy(
-        Arc::clone(storage), CorpusIndexUnitPolicy::TokenWindows { window_tokens: 4, overlap_tokens: 1 }, models,
-    ).unwrap()
-}
-
-#[cfg(feature = "standalone-passages")]
-pub(super) fn fixture() -> (Arc<CorpusContentEngine>, CorpusDocumentStore, Arc<dyn Storage>) {
-    let storage: Arc<dyn Storage> = Arc::new(InMemoryStorage::with_estate(uuid::Uuid::new_v4()));
-    let engine = Arc::new(open_passages(&storage, false));
-    let documents = CorpusDocumentStore::new(Arc::clone(&storage));
-    documents.put("harbour ferry lantern tide anchor vessel quay water", "a", NOW).unwrap();
-    documents.put("copper forest mountain trail river valley meadow sky", "b", NOW).unwrap();
-    engine.reindex(NOW).unwrap();
-    assert_eq!(BasisStore::new(Arc::clone(&storage)).trained_chunk_count(MODEL, VERSION).unwrap(), Some(2));
-    assert_eq!(engine.indexed_content_ids().unwrap().len(), 2);
-    assert_eq!(engine.covered_count(MODEL).unwrap(), Some(2));
-    (engine, documents, storage)
-}
-
-#[cfg(feature = "standalone-passages")]
-pub(super) fn enqueue_and_assert_settled(
-    engine: &Arc<CorpusContentEngine>,
-    documents: &CorpusDocumentStore,
-    storage: &Arc<dyn Storage>,
-) {
-    let encoded = Arc::new(Mutex::new(Vec::<String>::new()));
-    let observed = Arc::clone(&encoded);
-    engine.set_on_encoded(move |ids, _, _| observed.lock().unwrap().extend_from_slice(ids));
-    let record = documents.put("silver orchard blossoms garden meadow sunshine petals birds", "c", NOW).unwrap();
-    let job = ContentIndexJob::from_change(&CorpusContentChange::Upsert {
-        id: record.id, revision: record.revision, digest: record.digest,
-    }, None);
-    engine.enqueue_change(&job, NOW).unwrap();
-    let queue = engine.weak_ingest_queue().expect("mounted queue").upgrade().expect("live queue");
-    engine.await_ingest_drain().unwrap();
-
-    // The mounted worker may take the job first, so inspect completed jobs rather than a drain count.
-    let queue = queue.downcast_ref::<queuekit::QueueKit<Box<dyn queuekit::QueueBackend>>>()
-        .expect("content queue type");
-    assert_eq!(queue.completed(Some(&corpus_kit::content_engine_queue::content_encode_stream_id())).unwrap().len(), 1);
-    assert!(encoded.lock().unwrap().iter().any(|id| id == "c"));
-    assert_eq!(engine.ingest_queue_depth().unwrap(), (0, 0));
-    assert_eq!(BasisStore::new(Arc::clone(storage)).trained_chunk_count(MODEL, VERSION).unwrap(), Some(3));
-    assert_eq!(engine.covered_count(MODEL).unwrap(), Some(3));
-    let passages = StoragePredicate::Eq(
-        Column::new("corpus_passages", "content_id"), TypedValue::Text("c".into()),
-    );
-    assert_eq!(storage.row_store().count("corpus_passages", Some(&passages)).unwrap(), 3);
 }

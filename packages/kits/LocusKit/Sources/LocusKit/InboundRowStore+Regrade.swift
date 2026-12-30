@@ -5,16 +5,14 @@ import PersistenceKit
 import SubstrateTypes
 
 extension InboundRowStore {
-    /// The writes that follow an inbound row in its transaction: the re-grade
-    /// it carries, and the demotion event of an accepted fact it filed contested.
     func follow(_ plan: RegradePlan?, _ demotion: FactSourceRegrade.ArrivalDemotion?,
-                        rows: any RowStore, auditLog: any AuditLog) async throws {
-        if let plan { try await regrade(plan, rows: rows, auditLog: auditLog) }
+                rows: any RowStore, auditLog: any AuditLog, at instant: Date) async throws {
+        if let plan { try await regrade(plan, rows: rows, auditLog: auditLog, at: instant) }
         if let demotion {
             let estate = try await FactSourceRegrade.estateIdentity(rows: rows)
             try await FactSourceRegrade.appendArrivalDemotion(demotion, rows: rows, auditLog: auditLog,
                 estateUuid: estate.uuid, actor: FactSourceRegrade.inboundActor,
-                stamp: { try EstateClock.estateStamp(estateText: estate.raw, now: Date()) })
+                stamp: { try EstateClock.estateStamp(estateText: estate.raw, now: instant) })
             inboundSyncLog.info("inbound fact filed contested: its held source holds stricter access")
         }
     }
@@ -77,24 +75,15 @@ extension InboundRowStore {
         }
     }
 
-    /// A peer's source re-grade, applied here (LOCUSKIT_SPEC
-    /// § FACT_SOURCE_REGRADE). `kg_facts` sync append-only, so the peer's
-    /// re-graded fact rows never land on this device; the drawer row does.
-    /// This device re-derives its own copies of the drawer's facts on `rows`
-    /// and records its own audit events in `auditLog`, inside the same
-    /// transaction as the drawer write (the caller's block, or one `owner`
-    /// opened).
-    private func regrade(_ plan: RegradePlan, rows: any RowStore, auditLog: any AuditLog) async throws {
+    private func regrade(_ plan: RegradePlan, rows: any RowStore, auditLog: any AuditLog,
+                         at instant: Date) async throws {
         let estate = try await FactSourceRegrade.estateIdentity(rows: rows)
         let outcome = try await FactSourceRegrade.apply(sourceID: plan.sourceID, priorSource: plan.prior,
             rows: rows, auditLog: auditLog, estateUuid: estate.uuid, actor: FactSourceRegrade.inboundActor,
             merge: plan.held ? { FactSourceRegrade.regraded(fact: $0, source: $1) }
                              : { FactSourceRegrade.arrived(sent: $0, held: $1) },
             landing: !plan.held,
-            stamp: { try EstateClock.estateStamp(estateText: estate.raw, now: Date()) })
-        // The demotion count and the count of facts the filed-access floor
-        // held above a relaxation (LOCUSKIT_SPEC § FACT_SOURCE_REGRADE, Count)
-        // are logged together.
+            stamp: { try EstateClock.estateStamp(estateText: estate.raw, now: instant) })
         if let summary = outcome.summary {
             inboundSyncLog.info("inbound source re-grade: \(summary, privacy: .public)")
         }

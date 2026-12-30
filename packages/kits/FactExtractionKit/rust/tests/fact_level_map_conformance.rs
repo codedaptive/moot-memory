@@ -1,3 +1,4 @@
+// codechi:test zit
 //! The finder level map (a quality level per kind) against the shared
 //! vector `Tests/Conformance/kgf_level_map_v1.json` and the placeholder
 //! `kgf_level_map_placeholder.json` (both written by `kgf_level_map_v1.py`).

@@ -34,6 +34,12 @@ extension Estate {
         try await store.countTunnelRows()
     }
 
+    /// The tunnel counts by state over every tunnel row, tombstoned rows
+    /// included. Delegates to `DrawerStore.countTunnelStates`.
+    public func countTunnelStates() async throws -> TunnelStateCounts {
+        try await store.countTunnelStates()
+    }
+
     /// Count all rows in the `kg_facts` table via a SQL `COUNT(*)`, bypassing
     /// row-decode. Delegates to `DrawerStore.countKGFactRows`.
     public func countKGFactRows() async throws -> Int {

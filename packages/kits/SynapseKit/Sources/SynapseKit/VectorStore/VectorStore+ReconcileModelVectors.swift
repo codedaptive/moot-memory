@@ -38,6 +38,7 @@ extension VectorStore {
         }
         try shadowAdmission?.enterOrdinary()
         defer { shadowAdmission?.leaveOrdinary() }
+        try await _recordCommitAddressesIfObserving()
         if deferredIndexDirty { try await publishResidentIndex() }
 
         // Determine the write generation: route to the active shadow if one is in flight,

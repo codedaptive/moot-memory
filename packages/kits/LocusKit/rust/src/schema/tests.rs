@@ -7,4 +7,3 @@ mod manifest_table;
 mod node_bundles_table;
 mod recall_trace_table;
 mod table_set;
-mod version_and_upgrade;

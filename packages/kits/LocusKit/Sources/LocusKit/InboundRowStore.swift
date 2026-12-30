@@ -4,18 +4,11 @@ import OSLog
 import PersistenceKit
 import SubstrateTypes
 
-/// The row store of `InboundSyncStorage`: sync-tagged inserts and upserts
-/// apply the inbound rules (R-7 among them on drawers), a sync-tagged delete
-/// of drawers meets S-3 and ledgers the tombstoned rows it removes (R-7);
-/// every other call forwards to `base`.
 struct InboundRowStore: RowStore {
     let base: any RowStore
-    /// The audit log a re-grade applied here appends to: the transaction's
-    /// own inside a block, the storage's otherwise.
     let auditLog: any AuditLog
-    /// Where this row store's calls run: directly on the storage, or inside a
-    /// caller's transaction block (`InboundScope`).
     let scope: InboundScope
+    let now: @Sendable () -> Date
 
     // MARK: Caller-initiated writes and reads (forwarded unchanged)
 
@@ -47,6 +40,10 @@ struct InboundRowStore: RowStore {
 
     func count(table: String, where predicate: StoragePredicate?) async throws -> Int {
         try await base.count(table: table, where: predicate)
+    }
+
+    func countGrouped(table: String, groupBy: GroupKey, where predicate: StoragePredicate?) async throws -> [RowGroupCount] {
+        try await base.countGrouped(table: table, groupBy: groupBy, where: predicate)
     }
 
     func querySkipCorrupt(table: String, where predicate: StoragePredicate?,

@@ -6,8 +6,10 @@ extension InvertedIndex {
 
     // MARK: - Block-Max WAND core (§2.7)
 
-    func runBMW(_ cursors: inout [PostingCursor], k: Int) -> [(ordinal: ItemOrdinal, score: Int64)] {
-        var heap = TopKHeap(capacity: k, population: itemIDs.count)
+    static func runBMW(
+        _ cursors: inout [PostingCursor], k: Int, population: Int, isLive: (ItemOrdinal) -> Bool
+    ) -> [TopKHeap.Entry] {
+        var heap = TopKHeap(capacity: k, population: population)
         var threshold: Int64 = 0
         // 1. Ordered, exhausted dropped, order kept incrementally (same as WAND).
         Self.orderCursors(&cursors)
@@ -57,7 +59,9 @@ extension InvertedIndex {
             if cursors[0].currentOrdinal == pivotOrdinal {
                 let aligned = Self.alignedCount(cursors, pivotOrdinal: pivotOrdinal)
                 let score = scoreAligned(&cursors, pivotOrdinal: pivotOrdinal)
-                heap.offer(ordinal: pivotOrdinal, score: score, threshold: &threshold)
+                if isLive(pivotOrdinal) {
+                    heap.offer(ordinal: pivotOrdinal, score: score, threshold: &threshold)
+                }
                 Self.reorderPrefix(&cursors, count: aligned)
             } else {
                 let pickIdx = choosAdvanceIndex(cursors: cursors, pivotIdx: pivotIdx, pivotOrdinal: pivotOrdinal)
@@ -70,7 +74,7 @@ extension InvertedIndex {
     }
 
     /// Compute block-level upper bound at pivot_id.
-    private func computeBlockUB(
+    private static func computeBlockUB(
         cursors: [PostingCursor],
         pivotIdx: Int,
         pivotOrdinal: ItemOrdinal
@@ -87,7 +91,7 @@ extension InvertedIndex {
     /// among involved lists, the first item after the minimum block boundary
     /// covering the pivot (§2.7); the pivot + 1 when no involved list has a block
     /// covering it. Ordinals are below UInt32.max (`init`), so + 1 cannot overflow.
-    private func nextBlockTarget(
+    private static func nextBlockTarget(
         cursors: [PostingCursor],
         pivotIdx: Int,
         pivotOrdinal: ItemOrdinal

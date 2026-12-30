@@ -126,12 +126,13 @@ extension CorpusContentEngine {
                     operationalBitmap: checkpointBitmap(
                         record: item.record, covered: item.covered, carried: carried[item.record.id] ?? 0))
             }
-            // After commit or rollback, discard any index built while the transaction was open.
+            await batchIndex.beginWrites()
             do {
-                try await storage.transaction(isolation: .serializable) { txn in
+                let committed = try await storage.transaction(isolation: .serializable) { txn in
+                    var changes = [KeywordPostingsChange]()
                     for item in batchItems {
-                        try await batchIndex.index(
-                            itemID: item.id, tokens: item.tokens, into: txn.rowStore)
+                        changes.append(try await batchIndex.index(
+                            itemID: item.id, tokens: item.tokens, into: txn.rowStore))
                     }
                     if !vectorRows.isEmpty {
                         try await vectors.addPayloads(vectorRows, into: txn.rowStore)
@@ -140,12 +141,13 @@ extension CorpusContentEngine {
                     for checkpoint in checkpoints {
                         try await states.advance(checkpoint, into: txn.rowStore)
                     }
+                    return changes
                 }
+                await batchIndex.commitWrites(committed)
             } catch {
-                await batchIndex.invalidate()
+                await batchIndex.abandonWrites()
                 throw error
             }
-            await batchIndex.invalidate()
         }
         batchWriteTime += ContinuousClock.now - writeStarted
         if force {

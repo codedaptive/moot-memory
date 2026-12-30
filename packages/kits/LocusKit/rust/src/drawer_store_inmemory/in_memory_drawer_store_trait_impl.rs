@@ -708,6 +708,9 @@ impl DrawerStore for InMemoryDrawerStore {
     fn count_tunnel_rows(&self) -> Result<usize, LocusKitError> {
         self.inner.count_tunnel_rows()
     }
+    fn count_tunnel_states(&self) -> Result<crate::status_counts::TunnelStateCounts, LocusKitError> {
+        self.inner.count_tunnel_states()
+    }
     fn count_kg_fact_rows(&self) -> Result<usize, LocusKitError> {
         self.inner.count_kg_fact_rows()
     }

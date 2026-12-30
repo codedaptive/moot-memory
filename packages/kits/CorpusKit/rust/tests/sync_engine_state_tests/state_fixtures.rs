@@ -86,7 +86,7 @@ pub(crate) fn vector_stamp(vector: &serde_json::Value) -> HLC {
 pub(crate) struct DirectHandles {
     vector: Arc<VectorStore>,
     bundle: BundleStore,
-    inverted: InvertedIndexStore,
+    inverted: Arc<InvertedIndexStore>,
 }
 
 pub(crate) fn direct_handles(storage: &Arc<dyn Storage>, corpus: &Corpus) -> DirectHandles {

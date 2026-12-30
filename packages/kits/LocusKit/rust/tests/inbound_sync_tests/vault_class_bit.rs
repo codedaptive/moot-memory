@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The vault-class bit 30: carried from a peer, never cleared by one, and set by the vault-import rule.
 
 use std::collections::BTreeMap;
@@ -46,7 +47,7 @@ fn a_drawer_matching_the_vault_import_rule_arrives_marked() {
         vec![ColumnDeclaration::text("id"), ColumnDeclaration::text("content"), ColumnDeclaration::text("addedBy").nullable(),
              ColumnDeclaration::bitmap("operationalBitmap")],
         vec!["id".to_string()])])).expect("schema");
-    let m = Minimal { seam: InboundSyncStorage::new(base.clone()), base, _scratch: scratch };
+    let m = Minimal { seam: InboundSyncStorage::new(base.clone(), crate::support::fixed_clock::fixed_clock()), base, _scratch: scratch };
     let imported = CaptureChannel::ImportedFile.raw_value();
     let vault = Flags::IS_VAULT_CLASS;
     let send = |id: &str, actor: Option<&str>, bits: Option<i64>| {

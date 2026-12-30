@@ -1,3 +1,4 @@
+// codechi:test zit
 //! The sequential build matches its golden digest.
 
 use super::*;

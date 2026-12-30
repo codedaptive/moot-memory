@@ -28,7 +28,7 @@ extension StorageWrapperForwardingTests {
     @Test("InboundSyncStorage hands the base's hasNoTables true back unchanged")
     func inbound_has_no_tables_true() async throws {
         let base = hasNoTablesBase(.success(true))
-        let answer = try await hasNoTablesAnswer(of: InboundSyncStorage(wrapping: base))
+        let answer = try await hasNoTablesAnswer(of: InboundSyncStorage(wrapping: base, now: TestInstant.clock))
         #expect(answer == .success(true), "the base answers true; the wrapper must too")
         #expect(base.calls == ["hasNoTables"], "the wrapper asks the base exactly once")
     }
@@ -36,7 +36,7 @@ extension StorageWrapperForwardingTests {
     @Test("InboundSyncStorage hands the base's hasNoTables false back unchanged")
     func inbound_has_no_tables_false() async throws {
         let base = hasNoTablesBase(.success(false))
-        let answer = try await hasNoTablesAnswer(of: InboundSyncStorage(wrapping: base))
+        let answer = try await hasNoTablesAnswer(of: InboundSyncStorage(wrapping: base, now: TestInstant.clock))
         #expect(answer == .success(false), "the base answers false; the wrapper must too")
         #expect(base.calls == ["hasNoTables"], "the wrapper asks the base exactly once")
     }
@@ -44,7 +44,7 @@ extension StorageWrapperForwardingTests {
     @Test("InboundSyncStorage hands the base's hasNoTables StorageError back unchanged")
     func inbound_has_no_tables_error() async throws {
         let base = hasNoTablesBase(.failure(catalogError))
-        let answer = try await hasNoTablesAnswer(of: InboundSyncStorage(wrapping: base))
+        let answer = try await hasNoTablesAnswer(of: InboundSyncStorage(wrapping: base, now: TestInstant.clock))
         #expect(answer == .failure(catalogError), "the base throws catalogError; the wrapper must throw the same error")
         #expect(base.calls == ["hasNoTables"], "the wrapper asks the base exactly once")
     }
@@ -52,7 +52,7 @@ extension StorageWrapperForwardingTests {
     @Test("SensitivityFilteredStorage hands the base's hasNoTables true back unchanged")
     func sensitivity_has_no_tables_true() async throws {
         let base = hasNoTablesBase(.success(true))
-        let answer = try await hasNoTablesAnswer(of: SensitivityFilteredStorage(wrapping: base))
+        let answer = try await hasNoTablesAnswer(of: SensitivityFilteredStorage(wrapping: base, now: TestInstant.clock))
         #expect(answer == .success(true), "the base answers true; the wrapper must too")
         #expect(base.calls == ["hasNoTables"], "the wrapper asks the base exactly once")
     }
@@ -60,7 +60,7 @@ extension StorageWrapperForwardingTests {
     @Test("SensitivityFilteredStorage hands the base's hasNoTables false back unchanged")
     func sensitivity_has_no_tables_false() async throws {
         let base = hasNoTablesBase(.success(false))
-        let answer = try await hasNoTablesAnswer(of: SensitivityFilteredStorage(wrapping: base))
+        let answer = try await hasNoTablesAnswer(of: SensitivityFilteredStorage(wrapping: base, now: TestInstant.clock))
         #expect(answer == .success(false), "the base answers false; the wrapper must too")
         #expect(base.calls == ["hasNoTables"], "the wrapper asks the base exactly once")
     }
@@ -68,7 +68,7 @@ extension StorageWrapperForwardingTests {
     @Test("SensitivityFilteredStorage hands the base's hasNoTables StorageError back unchanged")
     func sensitivity_has_no_tables_error() async throws {
         let base = hasNoTablesBase(.failure(catalogError))
-        let answer = try await hasNoTablesAnswer(of: SensitivityFilteredStorage(wrapping: base))
+        let answer = try await hasNoTablesAnswer(of: SensitivityFilteredStorage(wrapping: base, now: TestInstant.clock))
         #expect(answer == .failure(catalogError), "the base throws catalogError; the wrapper must throw the same error")
         #expect(base.calls == ["hasNoTables"], "the wrapper asks the base exactly once")
     }

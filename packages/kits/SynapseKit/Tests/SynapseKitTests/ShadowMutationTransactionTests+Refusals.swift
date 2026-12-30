@@ -56,6 +56,32 @@ extension ShadowMutationTransactionTests {
         let closed = await caught { try await rows.count(table: "caller_tokens", where: nil) }
         #expect(isTransactionEnded(closed), "got \(String(describing: closed))")
         #expect(!(closed is SynapseKitError))
+        let grouped = await caught {
+            try await rows.countGrouped(table: "caller_tokens", groupBy: .column("name"), where: nil)
+        }
+        #expect(isTransactionEnded(grouped), "got \(String(describing: grouped))")
+        #expect(!(grouped is SynapseKitError))
+    }
+
+    @Test("grouped counts forward to storage", arguments: ShadowMutationBackend.allCases)
+    func groupedCountsForwardToStorage(_ backend: ShadowMutationBackend) async throws {
+        let tap = try await openTap(backend)
+        let store = VectorStore(storage: tap)
+        try await store.withShadowMutationTransaction { rows in
+            try await writeToken(rows, 1)
+            for (name, value) in [("CORPUS", 1), ("alpha", 1), ("ignored", 2)] {
+                try await rows.insert(table: "caller_tokens", values: ["name": .text(name), "value": .int(Int64(value))])
+            }
+            let groups = Cell<[RowGroupCount]?>(nil)
+            let error = await caught {
+                groups.value = try await rows.countGrouped(
+                    table: "caller_tokens", groupBy: .asciiLowercased("name"),
+                    where: .eq(Column(table: "caller_tokens", name: "value"), .int(1)))
+            }
+            #expect(error == nil, "got \(String(describing: error))")
+            #expect(groups.value == [RowGroupCount(key: "alpha", count: 1), RowGroupCount(key: "corpus", count: 2)])
+            #expect(tap.tap.calls(.countGrouped, table: "caller_tokens") == 1)
+        }
     }
 
     @Test("participants with empty input on a closed session are refused with no I/O",

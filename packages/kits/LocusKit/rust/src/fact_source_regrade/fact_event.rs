@@ -1,11 +1,8 @@
 use super::*;
 
-/// The [`crate::access_field_repair`] event builder, with the content id of its
-/// wire fields. Repair events are not source re-grades: the repair writes rows
-/// in every cluster, including states without a `Mutate` self-loop, so it builds
-/// its own events rather than admitting them through the write gate.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn fact_event(estate_uuid: uuid::Uuid, id: &str, hlc: HLC, verb: &str, before: (i64, i64, i64), after: (i64, i64, i64),
+#[doc(hidden)]
+pub fn fact_event(estate_uuid: uuid::Uuid, id: &str, hlc: HLC, verb: &str, before: (i64, i64, i64), after: (i64, i64, i64),
     anchor: LatticeAnchor, actor: &str, reason: String) -> audit_log::AuditEvent {
     let row_key = row_key_derivation::deterministic_row_key(id);
     audit_log::AuditEvent {

@@ -16,7 +16,6 @@ import Testing
 /// `rust-providers/tests/integration/cross_encoder_judge_integration.rs`.
 /// The helpers are copies of the unit suite's
 /// (`Tests/FactExtractionKitTests/CrossEncoderJudgeTests.swift`), of
-/// `BonsaiJudgeConformanceTests.package` and `.refusal`, and of
 /// `FactJudgment.localConfidence`: a test target cannot share another's source.
 /// Only the claim-to-candidate helper, `JudgeClaim.candidate`, is shared, through
 /// the `FactExtractionKitTestSupport` target.

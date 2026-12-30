@@ -1,3 +1,4 @@
+// codechi:test rit
 // basis_load_tests.rs: the basis load through caller rows, real providers.
 
 use crate::basis_store::{BasisStore, PersistedBasis};
@@ -36,12 +37,15 @@ fn basis_load_uses_caller_rows_and_preserves_malformed() {
     let via_caller = in_transaction(&probed, |rows| {
         basis.load_from(SPLIT_MODEL, MODEL_VERSION, rows)
     });
-    probe.refuse_all_reads(false);
     assert_eq!(via_caller, Ok(Some(stored.clone())), "parts reassembled through caller rows");
+    let opened_before = probe.transaction_count();
+    let via_public = basis.load(SPLIT_MODEL, MODEL_VERSION);
+    probe.refuse_all_reads(false);
+    assert_eq!(via_public, Ok(Some(stored.clone())), "public load reads inside a transaction");
     assert_eq!(
-        basis.load(SPLIT_MODEL, MODEL_VERSION),
-        Ok(Some(stored.clone())),
-        "public load agrees"
+        probe.transaction_count(),
+        opened_before + 1,
+        "public load opens exactly one transaction"
     );
     assert_eq!(
         in_transaction(&probed, |rows| basis.load_from(BLOB_MODEL, MODEL_VERSION, rows)),

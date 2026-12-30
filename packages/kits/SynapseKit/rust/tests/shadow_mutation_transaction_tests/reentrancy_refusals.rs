@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Session operations refused for where they run: re-entered from a hook inside
 //! another session operation, called from another thread, or made on rows that
 //! escaped the body. Each refusal comes before I/O and poisons the session.

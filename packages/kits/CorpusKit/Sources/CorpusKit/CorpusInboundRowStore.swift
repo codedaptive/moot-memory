@@ -45,6 +45,11 @@ struct CorpusInboundRowStore: RowStore {
         try await base.count(table: table, where: predicate)
     }
 
+    func countGrouped(table: String, groupBy: GroupKey,
+                      where predicate: StoragePredicate?) async throws -> [RowGroupCount] {
+        try await base.countGrouped(table: table, groupBy: groupBy, where: predicate)
+    }
+
     func querySkipCorrupt(table: String, where predicate: StoragePredicate?,
                           orderBy: [OrderClause], limit: Int?, offset: Int?,
                           columns: [String]?) async throws -> (rows: [StorageRow], skipped: Int) {

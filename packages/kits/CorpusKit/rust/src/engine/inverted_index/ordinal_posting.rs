@@ -2,9 +2,8 @@
 
 use super::item_ordinal::ItemOrdinal;
 
-/// One posting inside the index: the item's ordinal and its quantized impact.
 #[derive(Debug, Clone, Copy)]
-pub(super) struct OrdinalPosting {
-    pub(super) ordinal: ItemOrdinal,
-    pub(super) impact: i32,
+pub(crate) struct OrdinalPosting {
+    pub(crate) ordinal: ItemOrdinal,
+    pub(crate) impact: i32,
 }

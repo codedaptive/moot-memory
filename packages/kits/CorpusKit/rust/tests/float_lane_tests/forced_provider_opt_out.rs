@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::*;
 
 // MARK: - §1-rust-force-test: provider opt-out forced via open_with_provider seam

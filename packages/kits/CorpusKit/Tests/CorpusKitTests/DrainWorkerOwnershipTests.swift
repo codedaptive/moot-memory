@@ -5,6 +5,7 @@
 // under an engine no host can reach. Release stops the worker without
 // awaiting its exit; only `dropIngestQueue` awaits it (S-478).
 
+import CorpusKitTestSupport
 import Foundation
 import PersistenceKit
 import PersistenceKitInMemory
@@ -34,11 +35,7 @@ struct DrainWorkerOwnershipTests {
 
     private func mountedEngine() async throws -> CorpusContentEngine {
         let storage = inMemoryStorage()
-#if CORPUSKIT_STANDALONE_PASSAGES
-        try await storage.migrate(to: CorpusSchemaProfile.standaloneDeclaration(passageIndexing: false))
-#else
-        try await storage.migrate(to: CorpusSchemaProfile.standaloneDeclaration())
-#endif
+        try await migrateStandaloneProfile(storage)
         let store = CorpusDocumentStore(storage: storage)
         let engine = try await CorpusContentEngine(
             storage: storage,

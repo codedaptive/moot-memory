@@ -29,7 +29,7 @@ struct InboundDeviceLocalBitsTests {
                 ColumnDeclaration(name: "id", type: .text, nullable: false),
                 ColumnDeclaration(name: "operationalBitmap", type: .bitmap, nullable: false)],
                 primaryKey: ["id"])]))
-        return (base, SensitivityFilteredStorage(wrapping: base))
+        return (base, SensitivityFilteredStorage(wrapping: base, now: TestInstant.clock))
     }
 
     func row(_ content: String?, _ bits: TypedValue?) -> [String: TypedValue] {

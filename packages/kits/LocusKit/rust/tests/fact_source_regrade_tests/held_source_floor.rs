@@ -1,3 +1,4 @@
+// codechi:test rit
 //! A held fact row and an arrival record the floor against the held source; filed
 //! floor bits are stripped.
 //!
@@ -15,7 +16,7 @@ use super::support::{ACCESS, ACTIVE, MUTATE_NOW, REVIEW_BITS, SECRET, bits, file
 #[test]
 fn an_upsert_of_a_held_fact_row_never_lowers_it_below_its_held_source() {
     let f = fixture();
-    let seam = InboundSyncStorage::new(f.storage.clone());
+    let seam = InboundSyncStorage::new(f.storage.clone(), crate::support::fixed_clock::fixed_clock());
     let held = bits(&row(&f.storage, "kg_facts", ACTIVE), "adjectiveBitmap");
     // At its source's access, no floor recorded: a re-delivery sends it public.
     let mut upsert = record(&f.storage, "kg_facts", ACTIVE);
@@ -46,7 +47,7 @@ fn an_arrival_records_the_same_floor_trust_included_whether_the_fact_or_its_draw
     let mut filed = Vec::new();
     for (label, drawer_first) in [("b", false), ("c", true)] {
         let b = fixture_named(label);
-        let seam = InboundSyncStorage::new(b.storage.clone());
+        let seam = InboundSyncStorage::new(b.storage.clone(), crate::support::fixed_clock::fixed_clock());
         if drawer_first { seam.row_store().upsert_sync("drawers", drawer.clone(), &["id".into()]).unwrap(); }
         seam.row_store().insert_sync("kg_facts", fact.clone()).unwrap();
         if !drawer_first { seam.row_store().upsert_sync("drawers", drawer.clone(), &["id".into()]).unwrap(); }

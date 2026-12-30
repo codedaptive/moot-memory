@@ -20,10 +20,8 @@ pub(super) fn decode_stored_vector(
         Some(TypedValue::Text(s)) => s.clone(),
         _ => return Ok(None),
     };
-    let vector_index = match row.get("vector_index") {
-        Some(TypedValue::Int(v)) => *v as u32,
-        _ => return Ok(None),
-    };
+    let Some(TypedValue::Int(raw_index)) = row.get("vector_index") else { return Ok(None) };
+    let Ok(vector_index) = u32::try_from(*raw_index) else { return Ok(None) };
     let model_id = match row.get("model_id") {
         Some(TypedValue::Text(s)) => s.clone(),
         _ => return Ok(None),
@@ -75,7 +73,7 @@ pub(super) fn decode_stored_vector(
 ///
 /// Used by `fetch_all_binary_records` to build the resident array. Does
 /// not attempt to decode the Engram — just extracts the raw bytes from the
-/// `payload` column and the key fields. Only processes Binary rows.
+/// `payload` column and the key fields. Only processes Binary rows of 32 bytes.
 pub(super) fn decode_stored_vector_light(
     row: &persistence_kit::StorageRow,
 ) -> Result<Option<(VectorRecordKey, Vec<u8>)>, SynapseKitError> {
@@ -83,10 +81,8 @@ pub(super) fn decode_stored_vector_light(
         Some(TypedValue::Text(s)) => s.clone(),
         _ => return Ok(None),
     };
-    let vector_index = match row.get("vector_index") {
-        Some(TypedValue::Int(v)) => *v as u32,
-        _ => return Ok(None),
-    };
+    let Some(TypedValue::Int(raw_index)) = row.get("vector_index") else { return Ok(None) };
+    let Ok(vector_index) = u32::try_from(*raw_index) else { return Ok(None) };
     let model_id = match row.get("model_id") {
         Some(TypedValue::Text(s)) => s.clone(),
         _ => return Ok(None),
@@ -99,12 +95,11 @@ pub(super) fn decode_stored_vector_light(
         Some(TypedValue::Blob(b)) => b.clone(),
         _ => return Ok(None),
     };
-    // Only include Binary payloads (kind=0) in the resident array.
     let kind_raw = match row.get("kind") {
         Some(TypedValue::Int(v)) => *v,
         _ => return Ok(None),
     };
-    if kind_raw != VectorKind::Binary.raw() {
+    if kind_raw != VectorKind::Binary.raw() || bytes.len() != 32 {
         return Ok(None);
     }
     let key = VectorRecordKey::new(item_id, vector_index, model_id, model_version);

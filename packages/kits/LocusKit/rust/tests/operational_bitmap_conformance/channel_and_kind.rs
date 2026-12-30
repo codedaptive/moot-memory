@@ -1,3 +1,4 @@
+// codechi:test zit
 //! CaptureChannel (bits 0-5) and ContentKind (bits 6-11) raw values and
 //! field positions.
 

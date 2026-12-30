@@ -37,7 +37,7 @@ extension FactSourceRegradeTests {
             adjective = (adjective & ~(63 << 18)) | (Int64(Trust.observed.rawValue) << 18)
             record["adjectiveBitmap"] = .bitmap(adjective)
             let sent = record
-            let seam = SensitivityFilteredStorage(wrapping: f.storage)
+            let seam = SensitivityFilteredStorage(wrapping: f.storage, now: TestInstant.clock)
             if path == "upsertSync" {
                 _ = try await seam.rowStore.upsertSync(table: "drawers", values: sent, conflictColumns: ["id"])
             } else {
@@ -74,7 +74,7 @@ extension FactSourceRegradeTests {
                 var record = try await record(f.storage, "drawers", f.source.id)
                 let adjective = (bits(StorageRow(values: record), "adjectiveBitmap") & ~(63 << 18)) | (Int64(Trust.derived.rawValue) << 18)
                 record["adjectiveBitmap"] = .bitmap(adjective)
-                _ = try await SensitivityFilteredStorage(wrapping: f.storage).rowStore.upsertSync(table: "drawers",
+                _ = try await SensitivityFilteredStorage(wrapping: f.storage, now: TestInstant.clock).rowStore.upsertSync(table: "drawers",
                     values: record, conflictColumns: ["id"])
             default:
                 // Behind the re-grade's back, as an older estate holds it.
@@ -101,7 +101,7 @@ extension FactSourceRegradeTests {
         let before = try await row(f.storage, "kg_facts", Self.acceptedID)
         var record = try await record(f.storage, "drawers", f.source.id)
         record["adjectiveBitmap"] = .bitmap(bits(StorageRow(values: record), "adjectiveBitmap") & ~(63 << 6))
-        _ = try await SensitivityFilteredStorage(wrapping: f.storage).rowStore.upsertSync(table: "drawers",
+        _ = try await SensitivityFilteredStorage(wrapping: f.storage, now: TestInstant.clock).rowStore.upsertSync(table: "drawers",
             values: record, conflictColumns: ["id"])
         #expect(try await row(f.storage, "kg_facts", Self.acceptedID).values == before.values)
         #expect(try await events(f.estate, Self.acceptedID).isEmpty)
@@ -119,7 +119,7 @@ extension FactSourceRegradeTests {
         let storageB = TestStorage.sqlite(url)
         let b = try await Estate.create(storage: storageB, owner: OwnerCredentials(ownerIdentifier: "test-owner"),
             now: filedAt)
-        let seam = SensitivityFilteredStorage(wrapping: storageB)
+        let seam = SensitivityFilteredStorage(wrapping: storageB, now: TestInstant.clock)
         _ = try await seam.rowStore.insertSync(table: "kg_facts", values: fact)
         #expect(bits(try await row(storageB, "kg_facts", Self.acceptedID), "adjectiveBitmap") & 63 == Int64(RowState.accepted.rawValue))
         _ = try await seam.rowStore.upsertSync(table: "drawers", values: drawer, conflictColumns: ["id"])

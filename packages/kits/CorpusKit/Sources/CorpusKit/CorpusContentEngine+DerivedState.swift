@@ -106,27 +106,6 @@ extension CorpusContentEngine {
             contentID: id, now: now, sharedRowsRetained: sharedRowsRetained)
     }
 
-    /// The release sweep (ruling R-71, point 3). A tombstone that left vector rows in a
-    /// family another consumer claims owes their delete until the last foreign claim on
-    /// that family is released. This deletes those tombstones' rows in every family that
-    /// is no longer shared, then clears bit 16 once no shared family remains. Families
-    /// still claimed keep their rows and their bit. Reconcile runs it on every open.
-    func releaseRetainedSharedRows() async throws {
-        let ids = try await indexState.sharedRowsRetainedContentIDs()
-        guard !ids.isEmpty else { return }
-        let shared = try await sharedRepresentationFamilies()
-        var removedKeys: [String] = []
-        for id in ids {
-            removedKeys.append(contentsOf: try await unitKeys(for: id).sorted())
-        }
-        // Exact-key deletes with no generation clause, so every generation's row goes.
-        try await vectorStore.deleteVectors(
-            keys: derivedVectorKeys(unitKeys: removedKeys, shared: shared))
-        if shared.isEmpty {
-            try await indexState.clearSharedRowsRetained(contentIDs: ids)
-        }
-    }
-
     /// The ids among `ids` that a removal tombstoned (removed bit set), read in one
     /// batched statement. The recall, keyword and float lanes drop these from their
     /// results. `package` so the float lane, which is built in CorpusKitWholeRecordDense,

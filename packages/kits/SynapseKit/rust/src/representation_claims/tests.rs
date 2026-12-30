@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Unit tests of the consumer-claims ledger.
 
 use super::*;
@@ -70,6 +71,25 @@ fn ledger_enumerates_and_bulk_releases_per_consumer() {
     assert!(claims.claims("corpus").unwrap().is_empty());
     assert_eq!(claims.claimants(&shared).unwrap(), vec!["glk-encode"]);
     assert!(claims.is_unclaimed(&binary).unwrap());
+}
+
+#[test]
+fn claims_skip_out_of_range_vector_indices() {
+    let claims = make_claims();
+    for index in [-1_i64, 4_294_967_301, 7] {
+        let values = BTreeMap::from([
+            ("model_id".to_string(), TypedValue::Text("model".into())),
+            ("model_version".to_string(), TypedValue::Text("1".into())),
+            ("vector_index".to_string(), TypedValue::Int(index)),
+            ("consumer".to_string(), TypedValue::Text("corpus".into())),
+            ("claimed_at".to_string(), TypedValue::Timestamp(NOW)),
+        ]);
+        claims.storage.row_store().insert("vector_rep_claims", values).unwrap();
+    }
+    assert_eq!(
+        claims.claims("corpus").unwrap(),
+        vec![VectorRepresentationKey::new("model", "1", 7)]
+    );
 }
 
 #[test]

@@ -1,3 +1,4 @@
+// codechi:test zit
 //! A failing source is returned as an error, never read as absent.
 
 use std::sync::Arc;

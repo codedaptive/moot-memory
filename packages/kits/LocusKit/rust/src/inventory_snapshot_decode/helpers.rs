@@ -1,3 +1,4 @@
+use persistence_kit::timestamp::parse_iso8601;
 use persistence_kit::types::{StorageRow, TypedValue};
 use uuid::Uuid;
 
@@ -20,10 +21,12 @@ pub(super) fn required_uuid(table: &'static str, column: &'static str, row: &Sto
     })
 }
 
+/// Absent or Null is `None`; Timestamp or Int is its value; ISO8601 text is its epoch ms, any other text `None`; other kinds are invalid.
 pub(super) fn optional_timestamp(table: &'static str, column: &'static str, row: &StorageRow) -> Result<Option<i64>, InventorySnapshotDecodeError> {
     match row.get(column) {
         None | Some(TypedValue::Null) => Ok(None),
         Some(TypedValue::Timestamp(value)) | Some(TypedValue::Int(value)) => Ok(Some(*value)),
+        Some(TypedValue::Text(text)) => Ok(parse_iso8601(text)),
         Some(value) => invalid(table, column, format!("expected timestamp or null, got {}", value.type_description())),
     }
 }

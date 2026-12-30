@@ -124,6 +124,7 @@ impl VectorStore {
                 .map_err(store_err)?;
         }
         if retired_rows + non_serving_rows > 0 {
+            self.ensure_commit_observer()?;
             let mut state = self.state.lock().map_err(|_| {
                 SynapseKitError::StoreUnavailable("VectorStore: index mutex poisoned".into())
             })?;

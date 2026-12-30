@@ -62,11 +62,13 @@
 
 mod chest_rebin_verb;
 mod chest_range;
+mod room_member;
 mod frame_filtered_drawers;
 mod recall_candidate_cap;
 
 pub use chest_rebin_verb::CHEST_REBIN_VERB;
 pub use chest_range::ChestRange;
+pub use room_member::RoomMember;
 pub use frame_filtered_drawers::FrameFilteredDrawers;
 pub use recall_candidate_cap::RECALL_CANDIDATE_CAP;
 
@@ -100,6 +102,8 @@ mod conflict_proposals;
 mod node_names;
 mod chests;
 mod containers;
+mod room_members;
+mod room_members_skipped_warning;
 mod capture;
 mod capture_batch;
 mod capture_batch_rows;

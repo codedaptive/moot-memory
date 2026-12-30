@@ -1,5 +1,3 @@
-import FactExtractionKit
-
 /// Greedy Tiny decoding with prefix reuse (contract 2.0.0 C5 v2).
 ///
 /// The decoder remembers which token ids occupy the cache. A prompt that shares
@@ -31,7 +29,7 @@ import FactExtractionKit
 /// Comparing token ids, never strings, means a tokenizer that merges across the
 /// prefix boundary only shortens the reuse.
 ///
-/// It holds only the cache bookkeeping; the steps are passed to `generate`, so
+/// It holds cache bookkeeping, reuse counts and generated tokens; the steps are passed to `generate`, so
 /// an engine that owns a decoder and is its steps forms no reference cycle.
 /// Not thread-safe: the caller serialises `generate`, as the Core AI execution
 /// gate does for the engine, and always passes the same steps.
@@ -41,6 +39,8 @@ final class TinyGreedyDecoder {
     private(set) var cached: [Int32] = []
     /// How many prompt tokens the last `generate` read from the cache instead of feeding.
     private(set) var lastReused = 0
+    private(set) var lastExtendChunks = 0
+    private(set) var lastGenerated: [Int32] = []
 
     init(reusesPrefix: Bool) {
         self.reusesPrefix = reusesPrefix
@@ -66,13 +66,32 @@ final class TinyGreedyDecoder {
     ///     each prompt token fed by `step` and each output token (cancellation
     ///     and deadline checks).
     ///   - complete: the finished output for the tokens generated so far, or nil to continue.
-    /// - Throws: `needsSubdivision` when the output stops or runs out before it
-    ///   completes (as the candle engine reports both), and anything the steps or
-    ///   `beforeEachToken` throw.
+    /// - Throws: `TinyDecoderExit` when the output stops, reaches the cache capacity or uses up
+    ///   `maximumNewTokens` before it completes, and anything the steps or `beforeEachToken` throw.
     func generate(prompt: [Int32], steps: any TinyKeyValueSteps, maximumNewTokens: Int, stopIDs: Set<Int32>,
                   beforeEachToken: () throws -> Void, complete: ([Int32]) -> String?) async throws -> String {
         precondition(!prompt.isEmpty && prompt.count <= steps.capacity)
+        lastGenerated = []
+        var next = try await feedPrompt(prompt, steps, beforeEachToken)
+        for _ in 0..<maximumNewTokens {
+            try beforeEachToken()
+            if stopIDs.contains(next) {
+                throw TinyDecoderExit(kind: .stopToken(next), generated: lastGenerated.count)
+            }
+            guard cached.count < steps.capacity else {
+                throw TinyDecoderExit(kind: .cacheCapacity, generated: lastGenerated.count)
+            }
+            lastGenerated.append(next)
+            if let output = complete(lastGenerated) { return output }
+            next = try await feed(next, at: cached.count, steps)
+        }
+        throw TinyDecoderExit(kind: .maximumNewTokens, generated: lastGenerated.count)
+    }
+
+    private func feedPrompt(_ prompt: [Int32], _ steps: any TinyKeyValueSteps,
+                            _ beforeEachToken: () throws -> Void) async throws -> Int32 {
         let reuse = reusableLength(prompt)
+        lastExtendChunks = 0
         var next: Int32
         if reuse > 0 {
             next = 0
@@ -89,22 +108,12 @@ final class TinyGreedyDecoder {
                 }
             }
         } else {
-            // A failed prefill leaves the cache unknown.
             cached = []
             next = try await steps.prefill(prompt)
             cached = prompt
         }
         lastReused = reuse
-        var generated: [Int32] = []
-        for _ in 0..<maximumNewTokens {
-            try beforeEachToken()
-            if stopIDs.contains(next) { break }
-            guard cached.count < steps.capacity else { break }
-            generated.append(next)
-            if let output = complete(generated) { return output }
-            next = try await feed(next, at: cached.count, steps)
-        }
-        throw FactExtractionError.needsSubdivision("output ended without a complete JSON object")
+        return next
     }
 
     /// One `step`, keeping `cached` true even when it throws: the position it
@@ -121,6 +130,7 @@ final class TinyGreedyDecoder {
     private func feed(_ tokens: [Int32], at start: Int, _ steps: any TinyKeyValueSteps) async throws -> Int32 {
         cached.removeSubrange(start...)
         let next = try await steps.extend(tokens, at: start)
+        lastExtendChunks += 1
         cached.append(contentsOf: tokens)
         return next
     }

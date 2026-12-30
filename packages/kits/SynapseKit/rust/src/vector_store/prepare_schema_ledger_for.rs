@@ -2,24 +2,6 @@
 
 use super::*;
 
-// MARK: - Schema-ledger preparation (shared by VectorStore and VectorRepresentationClaims)
-
-/// Move a kit's schema-version ledger row from its former ids to its current
-/// id through `Storage::rename_schema_kit` (PERSISTENCEKIT_SPEC I-7a). One
-/// implementation for both SynapseKit ledger rows (`VectorStore` and
-/// `VectorRepresentationClaims`) so the two never drift on what a conflict
-/// means.
-///
-/// SAFETY: `Conflict` is a warning, not a refusal. Rows under both a former
-/// id and the current id mean a runtime already opened the estate under the
-/// new id without the rename (the replay this preparation prevents), or the
-/// old row was restored by hand. Both rows stay in place, one warning names
-/// them, and the caller's `migrate` runs under the current id — whose row
-/// already records the ladder position, so no step replays. Refusing here
-/// would take away access to an estate's existing data; the GeniusLocusKit
-/// capsule applies the same warn-and-leave-rows policy. Only a
-/// failed rename call returns an error. The crate has no logging facade, so
-/// the warning goes to stderr like CorpusKit's drain-loop diagnostics.
 pub(crate) fn prepare_schema_ledger_for(
     storage: &dyn Storage,
     former_kit_ids: &[&str],

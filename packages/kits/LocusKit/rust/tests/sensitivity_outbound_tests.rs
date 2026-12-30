@@ -18,6 +18,7 @@
 //! the fixtures and the receive helpers they share are in `support.rs`.
 
 mod support;
+mod scripted_storage_forwarding;
 mod shared_vector;
 mod fan_out;
 mod subscription_lifetime;

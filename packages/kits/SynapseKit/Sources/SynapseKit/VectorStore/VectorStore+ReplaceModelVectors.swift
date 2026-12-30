@@ -25,6 +25,7 @@ extension VectorStore {
         }
         try shadowAdmission?.enterOrdinary()
         defer { shadowAdmission?.leaveOrdinary() }
+        try await _recordCommitAddressesIfObserving()
         // Flush any in-flight deferred burst so the table is the single source of
         // truth before the resident index is rebuilt from it below.
         if deferredIndexDirty { try await publishResidentIndex() }

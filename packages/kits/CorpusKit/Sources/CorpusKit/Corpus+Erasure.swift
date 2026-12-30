@@ -71,22 +71,16 @@ extension Corpus {
         try await removedSourceStore.markRemoved(sourceID, now: now)
     }
 
-    /// Idempotently remove exactly the canonically covered chunk IDs from BM25,
-    /// the live source map and every held model's binary and float vectors.
-    /// Does not suppress an entire source: later re-adds and unaffected rows stay live.
-    /// Open and composition pull retry this operation; a failure propagates while
-    /// all readers continue to enforce canonical admission before ranking limits.
+    /// At open, after expunge or composition pull, and during reindex, evict
+    /// every erasure-covered chunk from the live source map. Write only the
+    /// BM25 and held-model vector deletes still owed, including superseded
+    /// generations. Canonical admission protects readers if cleanup fails.
     public func reconcileErasureDerivedState() async throws {
-        let covered = try await bundleStore.coveredRankingIDs()
-        for id in covered.sorted(by: { $0.uuidString < $1.uuidString }) {
-            chunkSourceMap.removeValue(forKey: id)
-            // Both ports' canonical UUID text spellings name this same chunk.
-            for itemID in Set([id.uuidString, id.uuidString.lowercased()]).sorted() {
-                try await invertedIndex.remove(itemID: itemID)
-                for slot in slots {
-                    try await vectorStore.deleteAllVectors(itemID: itemID, modelID: slot.provider.modelID)
-                }
-            }
+        let owed = try await owedErasureCleanup(rows: storage.rowStore)
+        for id in owed.covered { chunkSourceMap.removeValue(forKey: id) }
+        for itemID in owed.bm25 { try await invertedIndex.remove(itemID: itemID) }
+        for (itemID, modelID) in owed.vectors {
+            try await vectorStore.deleteAllVectors(itemID: itemID, modelID: modelID)
         }
     }
 }

@@ -34,7 +34,7 @@ public enum CoreAIHostedClassifier {
         if descriptor.backendABI == FactJudgeRuntime.backendABI {
             guard let judge else { throw RuntimeFailure.unsupportedPackage }
             do { return FactJudgeRuntimeBackend(judge: try judge.freshJudge()) }
-            catch { throw RuntimeFailure.unsupportedPackage }
+            catch let failure as RuntimeFailure { throw failure } catch { throw RuntimeFailure.unsupportedPackage }
         }
         let arcticManifest = [
             "arctic-finder-member-coreai": ArcticMemberManifest.fileName,

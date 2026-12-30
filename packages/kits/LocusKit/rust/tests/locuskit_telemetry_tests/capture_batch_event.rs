@@ -1,3 +1,4 @@
+// codechi:test rit
 //! `Estate::capture_batch` emits one capture event per row, and none when refused.
 //!
 //! §7 Event emission — Estate::capture / capture_tunnel / capture_batch

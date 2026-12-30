@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The float-table scan matches the resident index on random and tied vectors, and
 //! reads an item wider than a page whole.
 

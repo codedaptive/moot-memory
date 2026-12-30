@@ -1,3 +1,4 @@
+// codechi:test zit
 //! A store reopened from the same connection string is the same estate.
 
 use std::sync::Arc;

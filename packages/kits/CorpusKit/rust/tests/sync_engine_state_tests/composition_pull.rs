@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::*;
 
 /// S-251 composition pull, ordering and receipt: `CorpusKitSync::pull` runs the engine's public pull,

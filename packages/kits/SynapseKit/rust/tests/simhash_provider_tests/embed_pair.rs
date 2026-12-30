@@ -1,3 +1,4 @@
+// codechi:test zit
 //! embed_pair: one inference per pair, none for empty input, failures surface.
 
 use super::*;

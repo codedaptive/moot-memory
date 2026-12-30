@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Writes on a native UUID store use the storage comparison spelling.
 
 use super::support::{VECTOR_LOWER, VECTOR_UPPER, Backend, lookup, plant, rows, set_column, DRAWER_WRITES, Checks, native};

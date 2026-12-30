@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Unit tests of `VectorPayload` and `VectorKind`.
 
 use super::*;

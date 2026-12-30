@@ -8,8 +8,11 @@ use super::InvertedIndex;
 impl InvertedIndex {
     // MARK: — WAND (§2.3)
 
-    pub(super) fn run_wand(&self, cursors: &mut Vec<PostingCursor<'_>>, k: usize) -> Vec<(ItemOrdinal, i64)> {
-        let mut heap = TopKHeap::new(k, self.item_ids.len());
+    pub(crate) fn run_wand(
+        population: usize, cursors: &mut Vec<PostingCursor<'_>>, k: usize,
+        is_live: impl Fn(ItemOrdinal) -> bool,
+    ) -> Vec<(ItemOrdinal, i64)> {
+        let mut heap = TopKHeap::new(k, population);
         let mut threshold: i64 = 0;
 
         // 1. Cursors in (current_ordinal ASC, term_id ASC) order, exhausted ones
@@ -25,7 +28,9 @@ impl InvertedIndex {
             if cursors[0].current_ordinal() == Some(pivot_ordinal) {
                 let aligned = Self::aligned_count(cursors, pivot_ordinal);
                 let score = Self::score_aligned(cursors, pivot_ordinal);
-                heap.offer(pivot_ordinal, score, &mut threshold);
+                if is_live(pivot_ordinal) {
+                    heap.offer(pivot_ordinal, score, &mut threshold);
+                }
                 Self::reorder_prefix(cursors, aligned);
             } else {
                 let pick = Self::choose_advance(cursors, pivot_idx, pivot_ordinal);

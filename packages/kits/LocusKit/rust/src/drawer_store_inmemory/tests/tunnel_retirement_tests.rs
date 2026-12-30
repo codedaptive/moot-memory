@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Tunnel retirement (bit 13): `retire_tunnel`, `unretire_tunnel` and the operational bits they leave alone.
 use super::*;
 

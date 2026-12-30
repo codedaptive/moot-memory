@@ -89,7 +89,8 @@ extension RoomTopicStore {
         }
         let payload = TopicBasis(membershipRevision: membershipRevision, vocabulary: vocabulary,
             termsByTopic: fit.H, members: ordered.map {
-                .init(id: $0.id, chestID: $0.chestID, revision: $0.revision, digest: $0.digest)
+                .init(id: $0.id, chestID: $0.chestID, revision: $0.revision, digest: $0.digest,
+                      state: $0.rawState, tier: $0.rawSensitivity)
             }, chests: chests)
         let blob = try JSONEncoder().encode(payload)
         let digest = CorpusContentDigest.digest(blob)

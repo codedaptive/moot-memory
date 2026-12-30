@@ -25,10 +25,10 @@ struct DrawerCorruptFiledAtReadBackTests {
         }
 
         // Corrupt filedAt with a non-empty, non-ISO8601 string.
-        // filedAt is declared ColumnType.timestamp; PersistenceKit's
-        // readColumn throws StorageError.corruptStoredValue before the row
-        // reaches drawerFromRow — the caller sees a fail-loud error, not
-        // a silently fabricated epoch-0 date.
+        // For this timestamp column, SQLite's readColumn throws
+        // StorageError.corruptStoredValue before the row reaches drawerFromRow.
+        // InMemory passes the TEXT through to drawerFromRow, which throws
+        // LocusKitError.corruptStoredValue (see DrawerFromRowDateDecodeTests).
         try rawExec(url, """
             UPDATE "drawers" SET "filedAt" = 'NOT-A-DATE'
             WHERE "id" = '\(drawerID)'
@@ -48,8 +48,8 @@ struct DrawerCorruptFiledAtReadBackTests {
 
     @Test("corrupt tombstonedAt TEXT surfaces a fail-loud error, not epoch-0 tombstone")
     func corruptTombstonedAtNotFabricated() async throws {
-        // tombstonedAt is declared ColumnType.timestamp in the schema; PersistenceKit's
-        // readColumn throws StorageError.corruptStoredValue before the row reaches
+        // tombstonedAt is declared ColumnType.timestamp in the schema; the SQLite
+        // backend's readColumn throws StorageError.corruptStoredValue before the row reaches
         // optDate(). A corrupt tombstonedAt must surface as an error — never silently
         // become Date(timeIntervalSince1970: 0), which would fabricate a real
         // 1970-01-01 tombstone date that misrepresents the drawer's state.

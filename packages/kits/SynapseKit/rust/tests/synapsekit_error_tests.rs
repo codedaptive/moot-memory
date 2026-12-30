@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Tests for the SynapseKit error predicates.
 
 use synapsekit::SynapseKitError;

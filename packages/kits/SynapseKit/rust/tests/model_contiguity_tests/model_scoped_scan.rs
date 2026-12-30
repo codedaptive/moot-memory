@@ -1,3 +1,4 @@
+// codechi:test zit
 //! A model-scoped scan touches only its own slots, with or without a sidecar, and
 //! alternating single adds do not scatter it.
 

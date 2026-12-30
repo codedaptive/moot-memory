@@ -31,11 +31,12 @@ pub(super) fn physical_drawers(
 /// implements the skip-and-log policy for `drawer_from_row` failures (e.g.
 /// unparseable lineageID UUID).
 ///
-/// Timestamp corruption is handled one level up: scan functions call
-/// `RowStore::query_skip_corrupt` (implemented at the SQLite cursor level in
-/// `SqliteRowStore`) so rows with unparseable timestamp columns are skipped
-/// before they ever reach `drawer_from_row`. This helper handles any
-/// remaining decode failures that `drawer_from_row` surfaces.
+/// On the SQLite backend, timestamp corruption is handled one level up: scan
+/// functions call `RowStore::query_skip_corrupt` (implemented at the SQLite
+/// cursor level in `SqliteRowStore`) so rows with unparseable timestamp columns
+/// are skipped before they reach `drawer_from_row`. On the InMemory backend a
+/// non-ISO TEXT `filedAt` or `eventTime` reaches `drawer_from_row`, which
+/// returns `CorruptStoredValue`, and this helper skips the row.
 ///
 ///   - `CorruptStoredValue` from `drawer_from_row` → log a warning, skip, continue.
 ///   - Any other error (backend connectivity, SQL errors, lock failures) →

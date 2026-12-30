@@ -24,7 +24,9 @@
 //!             the 12–23 region: the capture seam keeps it through `CAPTURE_MASK`
 //! bit  31     ever_accepted — the drawer was accepted at some point; sticky, so
 //!             erase stays refused after it leaves accepted (S-3)
-//! bits 32–63  FREE (32 bits headroom)
+//! bit  32     subject_not_subject — the subject batch could not decode the row;
+//!             subject debt for no producer until a content write clears it (B-21a)
+//! bits 33–63  FREE (bit 63 never)
 //! ```
 //!
 //! Flags are `pub const` i64 values in the `DrawerFeatureFlags` namespace,

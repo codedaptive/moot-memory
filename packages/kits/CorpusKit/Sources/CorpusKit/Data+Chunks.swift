@@ -1,7 +1,7 @@
 // Data+Chunks.swift
 //
 // `Data.chunks(ofSize:)`: splits a blob into storage parts (used by
-// `BasisStore.writePartsInto`).
+// `BasisStore.writeBasisInto`).
 
 import Foundation
 

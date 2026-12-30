@@ -49,40 +49,31 @@ impl InboundRows {
         })
     }
 
-    /// A peer's source re-grade, applied on `rows` with events in `audit`,
-    /// inside the same transaction as the drawer write.
-    fn regrade(&self, plan: &RegradePlan, rows: &dyn RowStore, audit: &dyn AuditLog) -> StorageResult<()> {
+    fn regrade(&self, plan: &RegradePlan, rows: &dyn RowStore, audit: &dyn AuditLog, now_ms: i64) -> StorageResult<()> {
         let (estate_uuid, raw) = fact_source_regrade::estate_identity(rows)?;
         let merge: fn(i64, i64) -> i64 = if plan.held { fact_source_regrade::regraded } else { fact_source_regrade::arrived };
         let outcome = fact_source_regrade::apply(&plan.source_id, plan.prior, rows, audit, estate_uuid,
             fact_source_regrade::INBOUND_ACTOR, merge, !plan.held,
-            &mut || crate::estate_stamp::estate_stamp(&raw, now_ms()))?;
-        // The demotion count and the count of facts the filed-access floor held
-        // above a relaxation (LOCUSKIT_SPEC § FACT_SOURCE_REGRADE, Count) are
-        // logged together.
+            &mut || crate::estate_stamp::estate_stamp(&raw, now_ms))?;
         if let Some(summary) = outcome.summary() {
             eprintln!("[locus_kit] inbound source re-grade: {summary}");
         }
         Ok(())
     }
 
-    /// The demotion event of an accepted fact the arrival rule filed
-    /// contested, in the write's transaction.
     fn demote_arrival(&self, demotion: &fact_source_regrade::ArrivalDemotion, rows: &dyn RowStore,
-        audit: &dyn AuditLog) -> StorageResult<()> {
+        audit: &dyn AuditLog, now_ms: i64) -> StorageResult<()> {
         let (estate_uuid, raw) = fact_source_regrade::estate_identity(rows)?;
         fact_source_regrade::append_arrival_demotion(demotion, rows, audit, estate_uuid,
-            fact_source_regrade::INBOUND_ACTOR, &mut || crate::estate_stamp::estate_stamp(&raw, now_ms()))?;
+            fact_source_regrade::INBOUND_ACTOR, &mut || crate::estate_stamp::estate_stamp(&raw, now_ms))?;
         eprintln!("[locus_kit] inbound fact filed contested: its held source holds stricter access");
         Ok(())
     }
 
-    /// The writes that follow an inbound row in its transaction: the re-grade
-    /// it carries, and the demotion event of an accepted fact it filed contested.
     pub(super) fn follow(&self, plan: Option<&RegradePlan>, demotion: Option<&fact_source_regrade::ArrivalDemotion>,
-        rows: &dyn RowStore, audit: &dyn AuditLog) -> StorageResult<()> {
-        if let Some(plan) = plan { self.regrade(plan, rows, audit)?; }
-        if let Some(demotion) = demotion { self.demote_arrival(demotion, rows, audit)?; }
+        rows: &dyn RowStore, audit: &dyn AuditLog, now_ms: i64) -> StorageResult<()> {
+        if let Some(plan) = plan { self.regrade(plan, rows, audit, now_ms)?; }
+        if let Some(demotion) = demotion { self.demote_arrival(demotion, rows, audit, now_ms)?; }
         Ok(())
     }
 }

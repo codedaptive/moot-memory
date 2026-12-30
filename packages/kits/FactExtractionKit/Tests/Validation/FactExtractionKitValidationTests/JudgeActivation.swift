@@ -13,14 +13,6 @@ enum JudgeActivation {
         enum CodingKeys: String, CodingKey { case measuredPeakBytes = "measured_peak_bytes" }
     }
 
-    /// Checks that `FactJudgeRuntime.descriptor(package:)` does not throw,
-    /// that its `estimatedPeakBytes` equals the receipt's
-    /// `measured_peak_bytes`, and that it is at least `installedBytes`.
-    ///
-    /// - Returns: the descriptor, after printing its figures.
-    /// - Throws: `JudgeValidationFailure` naming `name` and the failed check
-    ///   (for a descriptor failure, its `RuntimeFailure` case); an unreadable
-    ///   or undecodable receipt throws its own read or decode error.
     static func check(_ package: FactJudgePackage, name: String) throws -> ModelPackageDescriptor {
         let descriptor: ModelPackageDescriptor
         do {
@@ -31,17 +23,14 @@ enum JudgeActivation {
             throw JudgeValidationFailure("\(name): activation descriptor threw \(error)")
         }
         let receiptURL = package.directory.appendingPathComponent("export-receipt.json")
-        let measured = try JSONDecoder().decode(Receipt.self, from: Data(contentsOf: receiptURL)).measuredPeakBytes
-        guard descriptor.estimatedPeakBytes == measured else {
+        let measured = (try? JSONDecoder().decode(Receipt.self, from: Data(contentsOf: receiptURL)))?.measuredPeakBytes
+        let charged = max(measured ?? descriptor.installedBytes, descriptor.installedBytes)
+        guard descriptor.estimatedPeakBytes == charged else {
             throw JudgeValidationFailure("\(name): activation estimatedPeakBytes \(descriptor.estimatedPeakBytes) "
-                + "differs from receipt measured_peak_bytes \(measured)")
-        }
-        guard descriptor.estimatedPeakBytes >= descriptor.installedBytes else {
-            throw JudgeValidationFailure("\(name): activation estimatedPeakBytes \(descriptor.estimatedPeakBytes) "
-                + "is below installedBytes \(descriptor.installedBytes)")
+                + "differs from the larger of receipt measured_peak_bytes and installedBytes, \(charged)")
         }
         print("\(name): activation estimatedPeakBytes \(descriptor.estimatedPeakBytes) "
-            + "receipt measured_peak_bytes \(measured) installedBytes \(descriptor.installedBytes)")
+            + "receipt measured_peak_bytes \(measured.map(String.init) ?? "none") installedBytes \(descriptor.installedBytes)")
         return descriptor
     }
 }

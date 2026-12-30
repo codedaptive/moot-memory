@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::*;
 
 // ── T5: skip path abandon failure ──────────────────────────────────────────

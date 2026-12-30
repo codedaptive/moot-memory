@@ -38,7 +38,7 @@ private func indexEstate(bundleStorage: any Storage, coveredCount: Int) async th
     let estate = DirectEstate(
         vectorStore: try VectorStore.shared(for: vectorStorage),
         bundleStore: BundleStore(storage: bundleStorage),
-        invertedIndex: InvertedIndexStore(storage: bundleStorage))
+        invertedIndex: try await InvertedIndexStore.openForStorage(storage: bundleStorage))
     try await estate.invertedIndex.open()
 
     let now = Date(timeIntervalSinceReferenceDate: 3_000_000)
@@ -93,7 +93,9 @@ struct CorpusErasureDirectRecallTests {
         try await GlobalTestLock.shared.withSharedLock {
             let bundleStorage = try makeScratchStorage()
             let estate = try await indexEstate(bundleStorage: bundleStorage, coveredCount: 33)
-            _ = try await estate.bundleStore.scrubText(sourceID: "source-S")
+            // Cover through the 33rd S chunk, leaving both candidate indexes populated.
+            _ = try await estate.bundleStore.scrubText(
+                sourceID: "source-S", coveredBy: HLC(physicalTime: 1_032, logicalCount: 0, nodeID: 1))
 
             let results = try await HybridRecall.recall(
                 probe: Engram(block0: 0, block1: 0, block2: 0, block3: 0),

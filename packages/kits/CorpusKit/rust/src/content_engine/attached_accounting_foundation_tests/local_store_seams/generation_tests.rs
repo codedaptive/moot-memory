@@ -1,3 +1,4 @@
+// codechi:test rit
 // generation_tests.rs: the basis generation counter and its sweep.
 
 use crate::error::CorpusKitResult;

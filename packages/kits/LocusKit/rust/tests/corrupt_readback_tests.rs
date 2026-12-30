@@ -1,3 +1,4 @@
+// codechi:test rit
 // corrupt_readback_tests.rs
 //
 // Verifies that LocusKit's Rust drawer read-back returns
@@ -9,13 +10,13 @@
 // connection (bypassing the kit's codec), reopen the store, then assert the
 // structured error — not a silently fabricated random UUID.
 //
-// INTENTIONAL CONTRACT (not under test here — those are correct behaviour):
-//   - Empty-string lineageID yields a fresh Uuid::new_v4() (the "unset"
-//     sentinel). Not corruption — the empty-string is a documented default.
-//   - filed_at corruption: declared ColumnType::Timestamp so PersistenceKit's
-//     read_value already throws StorageError::CorruptStoredValue before
-//     drawer_from_row is reached. That path is covered by
-//     PersistenceKit/rust/tests/corrupt_readback_tests.rs.
+// Read-back cases:
+//   - Empty-string lineageID is the "unset" sentinel, not corruption.
+//   - filed_at corruption: this file covers SQLite, where PersistenceKit's
+//     read_value returns StorageError::CorruptStoredValue before drawer_from_row
+//     is reached. On InMemory, drawer_from_row rejects a non-ISO TEXT filedAt;
+//     that path is pinned by
+//     src/drawer_store_inmemory/tests/drawer_from_row_tests.rs.
 
 use crate::scratch::ScratchDir;
 use locus_kit::drawer::Drawer;

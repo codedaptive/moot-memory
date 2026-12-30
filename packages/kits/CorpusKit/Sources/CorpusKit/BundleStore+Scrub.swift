@@ -9,37 +9,14 @@ extension BundleStore {
 
     // MARK: - Hard-delete erasure
 
-    /// Scrub every chunk belonging to `sourceID`: `text` becomes "" and
-    /// `content_hash` becomes NULL, then the source's Merkle root is
-    /// recomputed (a fully scrubbed source's `corpus_metadata.merkle_root` is
-    /// NULL; see `rollupCorpusMerkleRoot`).
+    /// Scrub chunks of `sourceID` stamped at or before `stamp` in full
+    /// (physical_time, logical_count, node_id) order. Later chunks keep their
+    /// text. An unreadable stamp counts as covered: erasure wins when coverage
+    /// cannot be decided.
     ///
-    /// `content_hash` is cleared with the text because a raw hash of destroyed
-    /// text confirms a guess of it (S-218 item 5, ADR-017's erasure principle).
-    /// The update bypasses the `HashingRowStore` wrapper: no hash is computed
-    /// for a scrubbed row. The structural rows stay (chunks are never deleted).
-    ///
-    /// `Corpus.expunge(sourceID:now:)` and the inbound seam use the bounded
-    /// form, `scrubText(sourceID:coveredBy:)`.
-    ///
-    /// - Parameter sourceID: the source to scrub.
-    /// - Returns: the number of chunk rows scrubbed.
-    @discardableResult
-    public func scrubText(sourceID: String) async throws -> Int {
-        try await Self.scrub(
-            where: .eq(Column(table: "chunks", name: "source_id"), .text(sourceID)),
-            sourceID: sourceID, rows: storage.rowStore)
-    }
-
-    /// Scrub the chunks of `sourceID` covered by the erasure stamp `stamp`
-    /// (chunk stamp at or before it, compared on (physical_time,
-    /// logical_count, node_id); equal is covered), clearing `text` and
-    /// `content_hash` as `scrubText(sourceID:)` does, then recompute the
-    /// source's Merkle root. Chunks stamped after `stamp` are later content
-    /// and keep their text (S-218 item 4). A chunk whose stamp columns cannot
-    /// be read (missing, not integers, or logical count or node id outside
-    /// Int32) is covered: erasure wins when coverage cannot be decided, as at
-    /// the inbound seam.
+    /// Keep each covered row but set `text` to "" and `content_hash` to NULL:
+    /// a raw hash would confirm a guess of the destroyed text. Recompute the
+    /// source's Merkle root, which is NULL for a fully scrubbed source.
     ///
     /// Runs on the storage's own row store; Rust twin `scrub_covered`.
     ///
@@ -56,8 +33,8 @@ extension BundleStore {
         try await Self.scrubCovered(sourceID: sourceID, coveredBy: stamp, rows: rowStore)
     }
 
-    /// The bounded scrub on `rows` (shared by the `scrubText(sourceID:coveredBy:)`
-    /// forms and the inbound seam, which has a row store and no `BundleStore`).
+    /// Apply the same coverage rule on the row store supplied by the bounded
+    /// scrub, expunge, ingest or inbound sync.
     ///
     /// Coverage is decided in Swift, not in a SQL predicate: a column compare
     /// cannot see a stamp it cannot read (SQLite keeps non-numeric text in an
@@ -98,13 +75,4 @@ extension BundleStore {
 
     /// The column values a scrub writes: empty text, NULL content hash.
     private static let scrubbedColumns: [String: TypedValue] = ["text": .text(""), "content_hash": .null]
-
-    /// Clear `text` and `content_hash` on the `chunks` rows `predicate`
-    /// matches, then recompute `sourceID`'s root, all on `rows`.
-    private static func scrub(where predicate: StoragePredicate, sourceID: String,
-                              rows: any RowStore) async throws -> Int {
-        let scrubbed = try await rows.update(table: "chunks", values: scrubbedColumns, where: predicate)
-        try await rollupCorpusMerkleRoot(sourceID: sourceID, rows: rows)
-        return scrubbed
-    }
 }

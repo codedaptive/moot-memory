@@ -1,3 +1,4 @@
+// codechi:test zit
 // Past 150 lines: five cases of one rule, the persisted counts and their anchor across ingest, reopen, reindex and re-ingest, each about 40 lines of setup and checks.
 use super::*;
 

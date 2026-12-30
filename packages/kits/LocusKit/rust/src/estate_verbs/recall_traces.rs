@@ -58,6 +58,15 @@ impl Estate {
         )
     }
 
+    /// The recall-trace row with `id`, or `None` when no row has that id.
+    /// Over `DrawerStore::get_recall_trace`.
+    pub fn get_recall_trace(
+        &self,
+        id: &str,
+    ) -> Result<Option<crate::recall_trace_item::RecallTraceItem>, LocusKitError> {
+        self.store.get_recall_trace(id)
+    }
+
     /// Insert recall-trace rows directly: the GLK recall path's trace write
     /// and maintenance/test seeding for the D3 quiet clock. Each `recalled_at`
     /// is stored in the millisecond form ([`canonical_recall_time`]). `now`

@@ -27,8 +27,8 @@ extension InboundErasedDrawerGuardTests {
             _ = try await base.rowStore.insert(table: "drawers",
                 values: ["id": .int(7), "content": .text(""), "tombstonedAt": .timestamp(t(1_700_000_000))])
             let predicate = StoragePredicate.eq(Column(table: "drawers", name: "id"), .int(7))
-            let seam = InboundSyncStorage(wrapping: base)
-            let ceiling = SensitivityFilteredStorage(wrapping: base)
+            let seam = InboundSyncStorage(wrapping: base, now: TestInstant.clock)
+            let ceiling = SensitivityFilteredStorage(wrapping: base, now: TestInstant.clock)
             do {
                 switch entry {
                 case .seamDirect: _ = try await seam.rowStore.deleteSync(table: "drawers", where: predicate)

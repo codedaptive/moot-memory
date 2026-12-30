@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Float-coherence tests: table-scan tie breaks and non-finite distances.
 
 use super::*;

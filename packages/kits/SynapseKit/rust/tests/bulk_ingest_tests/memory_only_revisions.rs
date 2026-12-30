@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Memory-only revisions, immediate, deferred and flushed by back pressure, leave one
 //! live slot.
 

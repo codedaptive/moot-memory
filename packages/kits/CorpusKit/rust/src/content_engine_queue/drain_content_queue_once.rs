@@ -1,12 +1,6 @@
-// drain_content_queue_once.rs: `CorpusContentEngine::drain_content_queue_once`, one
-// explicit drain pass of the mounted encode queue.
-
 use super::*;
 
 impl CorpusContentEngine {
-    /// fire `on_encoded` with the affected content IDs and each drain unit's
-    /// encode-end instant, read once from the drain clock after the unit's batch
-    /// commits. Returns the count.
     pub fn drain_content_queue_once(&self) -> CorpusKitResult<usize> {
         let (queue, terminal_completions) = {
             let guard = self.queue_state().lock().map_err(|_| {
@@ -17,7 +11,10 @@ impl CorpusContentEngine {
                 None => return Ok(0),
             }
         };
-        let pass = self.drain_content_pass(&queue, &terminal_completions)?;
-        Ok(pass.claimed - pass.deferred_busy)
+        match self.drain_content_pass(&queue, &terminal_completions, None) {
+            Ok(pass) => Ok(pass.claimed - pass.deferred_busy),
+            Err(e) if e.is_store_busy() => Ok(0),
+            Err(e) => Err(e),
+        }
     }
 }

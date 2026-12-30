@@ -3,7 +3,8 @@ extension NuExtractQwenTokenizer {
         var bytes: [UInt8] = []
         for id in ids {
             guard let token = idToToken[id] else { continue }
-            if specials.contains(where: { $0.id == id }) {
+            if let added = specials.first(where: { $0.id == id }) {
+                if added.special { continue }
                 bytes.append(contentsOf: token.utf8)
             } else {
                 for character in token {

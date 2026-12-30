@@ -1,3 +1,4 @@
+// codechi:test rit
 // Past 150 lines: the two LSA degenerate-basis cases (§8 ingest does not produce one, §9 reindex recovers one), each ingesting and checking a 20-document corpus.
 use super::*;
 

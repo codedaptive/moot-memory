@@ -1,3 +1,5 @@
+import LocusKitSchemaMigrations
+import PersistenceKitSchemaMigrations
 import Foundation
 import LocusKit
 import PersistenceKit
@@ -23,7 +25,9 @@ struct SchemaV25SnapshotHLCIntegrationTests {
         #expect(before.count == 3)
         #expect(try fixture.sqliteSQL(url, expectedRowsSQL, read: true) == ["a", "b", "c"])
         try await fixture.withStorage(try fixture.sqlite(url)) { storage in
-            try await storage.open(schema: LocusKitSchema.schema)
+            let report = try await upgradeLocusKitSchema(storage: storage, admission: mintSchemaUpgradeAdmission(),
+                resolveForeignKey: LocusKitSchemaUpgradeLadderTests.Resolver())
+            #expect(report.hopsApplied == [25])
             #expect(try await storage.currentSchemaVersion(for: "LocusKit") == 25)
             #expect(try fixture.sqliteSQL(url, rowsSQL, read: true) == before)
             #expect(try fixture.sqliteSQL(url, zerosSQL, read: true) == ["a", "b", "c"])
@@ -33,7 +37,9 @@ struct SchemaV25SnapshotHLCIntegrationTests {
         _ = try fixture.sqliteSQL(url, "UPDATE _storagekit_migrations SET version = 24 WHERE kit_id = 'LocusKit'", read: false)
         try #require(try fixture.sqliteSQL(url, "SELECT CAST(version AS TEXT) FROM _storagekit_migrations WHERE kit_id = 'LocusKit'", read: true) == ["24"])
         try await fixture.withStorage(try fixture.sqlite(url)) { storage in
-            try await storage.open(schema: LocusKitSchema.schema)
+            let report = try await upgradeLocusKitSchema(storage: storage, admission: mintSchemaUpgradeAdmission(),
+                resolveForeignKey: LocusKitSchemaUpgradeLadderTests.Resolver())
+            #expect(report.hopsApplied == [25])
             #expect(try await storage.currentSchemaVersion(for: "LocusKit") == 25)
             #expect(try fixture.sqliteSQL(url, rowsSQL, read: true) == before)
             #expect(try fixture.sqliteSQL(url, "SELECT CAST(physical_time AS TEXT) || '|' || CAST(logical_count AS TEXT) || '|' || CAST(node_id AS TEXT) FROM snapshot_registry WHERE snapshot_id = 'c'", read: true) == ["1700000000123|7|42"])
@@ -51,7 +57,7 @@ struct SchemaV25SnapshotHLCIntegrationTests {
         let url = TestStorage.tempURL()
         let fixture = SchemaV24IndexDropIntegrationTests()
         try await fixture.withStorage(try fixture.sqlite(url)) { storage in
-            try await storage.open(schema: LocusKitSchema.schema)
+            try await LocusKitSchema.openCurrent(storage)
             #expect(try await storage.currentSchemaVersion(for: "LocusKit") == 25)
             #expect(try fixture.sqliteSQL(url, sqliteColumnsSQL, read: true) == sqliteColumns)
         }
@@ -80,7 +86,9 @@ struct SchemaV25SnapshotHLCIntegrationTests {
         #expect(before.count == 3)
         #expect(try await PostgreSQLTestDatabase.strings(postgresSQL(expectedRowsSQL), in: url) == ["a", "b", "c"])
         try await fixture.withStorage(fixture.postgres(url)) { storage in
-            try await storage.open(schema: LocusKitSchema.schema)
+            let report = try await upgradeLocusKitSchema(storage: storage, admission: mintSchemaUpgradeAdmission(),
+                resolveForeignKey: LocusKitSchemaUpgradeLadderTests.Resolver())
+            #expect(report.hopsApplied == [25])
             #expect(try await storage.currentSchemaVersion(for: "LocusKit") == 25)
             #expect(try await PostgreSQLTestDatabase.strings(postgresSQL(rowsSQL), in: url) == before)
             #expect(try await PostgreSQLTestDatabase.strings(postgresSQL(zerosSQL), in: url) == ["a", "b", "c"])
@@ -90,7 +98,9 @@ struct SchemaV25SnapshotHLCIntegrationTests {
         _ = try await PostgreSQLTestDatabase.strings("UPDATE moot._storagekit_meta SET value = '24' WHERE key = 'schema_version:LocusKit'", in: url)
         try #require(try await PostgreSQLTestDatabase.strings("SELECT value FROM moot._storagekit_meta WHERE key = 'schema_version:LocusKit'", in: url) == ["24"])
         try await fixture.withStorage(fixture.postgres(url)) { storage in
-            try await storage.open(schema: LocusKitSchema.schema)
+            let report = try await upgradeLocusKitSchema(storage: storage, admission: mintSchemaUpgradeAdmission(),
+                resolveForeignKey: LocusKitSchemaUpgradeLadderTests.Resolver())
+            #expect(report.hopsApplied == [25])
             #expect(try await storage.currentSchemaVersion(for: "LocusKit") == 25)
             #expect(try await PostgreSQLTestDatabase.strings(postgresSQL(rowsSQL), in: url) == before)
             #expect(try await PostgreSQLTestDatabase.strings(postgresSQL("SELECT CAST(physical_time AS TEXT) || '|' || CAST(logical_count AS TEXT) || '|' || CAST(node_id AS TEXT) FROM snapshot_registry WHERE snapshot_id = 'c'"), in: url) == ["1700000000123|7|42"])
@@ -109,7 +119,7 @@ struct SchemaV25SnapshotHLCIntegrationTests {
         let url = try #require(PostgreSQLTestDatabase.url)
         let fixture = SchemaV24IndexDropIntegrationTests()
         try await fixture.withStorage(fixture.postgres(url)) { storage in
-            try await storage.open(schema: LocusKitSchema.schema)
+            try await LocusKitSchema.openCurrent(storage)
             #expect(try await storage.currentSchemaVersion(for: "LocusKit") == 25)
             #expect(try await PostgreSQLTestDatabase.strings(postgresColumnsSQL, in: url) == postgresColumns)
         }

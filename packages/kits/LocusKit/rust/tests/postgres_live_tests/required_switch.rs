@@ -1,3 +1,4 @@
+// codechi:test zut
 //! The required-switch decision vectors, without PostgreSQL.
 
 use super::support::{RequiredSwitchDecision, required_switch_decision};

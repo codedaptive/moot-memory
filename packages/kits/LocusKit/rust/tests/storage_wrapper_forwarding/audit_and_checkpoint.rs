@@ -1,3 +1,4 @@
+// codechi:test zut
 //! `audit_table_exists` and `checkpoint_wal` give the base's answer.
 
 use std::sync::Arc;

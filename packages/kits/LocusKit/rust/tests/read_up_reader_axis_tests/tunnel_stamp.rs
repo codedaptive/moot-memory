@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Vectors 4 and 5: the tunnel stamp reads endpoint tiers up and refuses an undeclared caller tier.
 
 use locus_kit::error::LocusKitError;

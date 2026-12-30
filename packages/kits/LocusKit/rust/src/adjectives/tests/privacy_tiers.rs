@@ -1,3 +1,4 @@
+// codechi:test zit
 use crate::adjectives::AdjectiveSensitivity;
 
 // --- Privacy-tier predicates: data-movement privacy tiers ---

@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Write-mirror tests: batch writes reaching the resident lanes.
 
 use super::*;
@@ -60,6 +61,34 @@ fn batch_mirror_applies_committed_row_under_interleaved_write() {
     assert_eq!(live_float_count(&store), Some(COUNT as u32));
     assert_serves_b(&store, FloatMetric::Cosine, "batch graph");
     assert_serves_b(&store, FloatMetric::L2, "batch exact");
+}
+
+#[test]
+fn rows_with_a_non_integer_generation_are_skipped_by_the_batch_mirror() {
+    let (_scratch, store, _) = seed_graph();
+    let mut batch = input(VectorPayload::from_f32(&vector_a()));
+    batch.item_id = "batch-row".into();
+    store.arm_write_mirror_interleave(WriteMirrorSite::Committed, |s| {
+        s.add_payload(KEY, 0, &VectorPayload::from_f32(&vector_b()), MODEL, "1", FILED_AT).unwrap();
+        s.storage.row_store().insert("vectors", BTreeMap::from([
+            ("id".into(), TypedValue::Uuid(Uuid::new_v4())),
+            ("item_id".into(), TypedValue::Text("batch-row".into())),
+            ("vector_index".into(), TypedValue::Int(0)),
+            ("model_id".into(), TypedValue::Text(MODEL.into())),
+            ("model_version".into(), TypedValue::Text("1".into())),
+            ("kind".into(), TypedValue::Int(1)),
+            ("dim".into(), TypedValue::Int(8)),
+            ("payload".into(), TypedValue::Blob(VectorPayload::from_f32(&vector_b()).bytes)),
+            ("scale".into(), TypedValue::Null),
+            ("filed_at".into(), TypedValue::Timestamp(FILED_AT)),
+            ("generation".into(), TypedValue::Text("not an integer".into())),
+        ])).unwrap();
+    });
+    assert!(store.add_payloads(&[batch]).is_ok());
+    for metric in [FloatMetric::Cosine, FloatMetric::L2] {
+        let hits = store.find_nearest_float(&vector_a(), MODEL, COUNT + 1, metric).unwrap();
+        assert!(hits.iter().any(|hit| hit.item_id == "batch-row" && hit.distance == 0));
+    }
 }
 
 #[test]

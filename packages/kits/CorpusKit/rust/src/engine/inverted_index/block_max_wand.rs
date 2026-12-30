@@ -8,8 +8,11 @@ use super::InvertedIndex;
 impl InvertedIndex {
     // MARK: — Block-Max WAND (§2.7)
 
-    pub(super) fn run_bmw(&self, cursors: &mut Vec<PostingCursor<'_>>, k: usize) -> Vec<(ItemOrdinal, i64)> {
-        let mut heap = TopKHeap::new(k, self.item_ids.len());
+    pub(crate) fn run_bmw(
+        population: usize, cursors: &mut Vec<PostingCursor<'_>>, k: usize,
+        is_live: impl Fn(ItemOrdinal) -> bool,
+    ) -> Vec<(ItemOrdinal, i64)> {
+        let mut heap = TopKHeap::new(k, population);
         let mut threshold: i64 = 0;
 
         // Ordered, exhausted dropped, order kept incrementally (same as WAND).
@@ -58,7 +61,9 @@ impl InvertedIndex {
             if cursors[0].current_ordinal() == Some(pivot_ordinal) {
                 let aligned = Self::aligned_count(cursors, pivot_ordinal);
                 let score = Self::score_aligned(cursors, pivot_ordinal);
-                heap.offer(pivot_ordinal, score, &mut threshold);
+                if is_live(pivot_ordinal) {
+                    heap.offer(pivot_ordinal, score, &mut threshold);
+                }
                 Self::reorder_prefix(cursors, aligned);
             } else {
                 let pick = Self::choose_advance(cursors, pivot_idx, pivot_ordinal);

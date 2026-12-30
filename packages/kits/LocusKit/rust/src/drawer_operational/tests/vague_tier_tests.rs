@@ -1,3 +1,4 @@
+// codechi:test zit
 // Vague tier tests (cookbook §2.4.2).
 
 use super::sample;

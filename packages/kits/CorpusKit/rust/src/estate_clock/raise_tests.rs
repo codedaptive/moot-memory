@@ -1,3 +1,4 @@
+// codechi:test rit
 // raise_tests.rs: the chunk-clock raise tests, per clock state and across the seed install.
 
 use super::test_support::clock;

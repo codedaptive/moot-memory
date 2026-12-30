@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Manifest defaults and estate meta on `SqliteDrawerStore`.
 
 use locus_kit::drawer_store::DrawerStore;

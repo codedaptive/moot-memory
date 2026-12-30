@@ -56,10 +56,7 @@ extension Corpus {
     /// Format-version skew is the one exception, handled BEFORE decoding: when
     /// the persisted blob carries this provider's magic under another format
     /// version (`BasisBlobFrame.isStaleVersion`), the estate was written by an
-    /// earlier codec. That basis is neither decoded nor served — the slot opens
-    /// UNTRAINED (`servedBasis == nil`, an error-level log names both versions)
-    /// so the ordinary open-time reconcile and `mootx01 upgrade` retrain publish
-    /// a current basis over it. The stale-basis vectors are never matched
+    /// earlier codec. The stale-basis vectors are never matched
     /// against queries pooled the new way.
     ///
     /// Returns, besides the slot fields, `servedBasis`: the persisted blob the

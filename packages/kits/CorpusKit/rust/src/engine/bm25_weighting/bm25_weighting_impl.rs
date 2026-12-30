@@ -1,6 +1,6 @@
 // bm25_weighting_impl.rs: `impl BM25Weighting`, the index build, the term-id map and the query pairs.
 
-use super::{quantize_impact, BM25Parameters, BM25Weighting, TermFreqTable};
+use super::{BM25Parameters, BM25Weighting, TermFreqTable};
 use crate::engine::inverted_index::{InvertedIndex, QUANT_SCALE};
 use crate::engine::sparse_types::ImpactPosting;
 use std::collections::HashMap;
@@ -9,7 +9,6 @@ impl BM25Weighting {
     /// Build an `InvertedIndex` from BM25-weighted impacts.
     ///
     /// Returns the built index and the term→u32 mapping used.
-    /// Float BM25 math happens once here; the output index is integer-only.
     pub fn build(
         term_freqs: &TermFreqTable,
         doc_lengths: &HashMap<String, usize>,
@@ -31,16 +30,12 @@ impl BM25Weighting {
         let mut postings: HashMap<u32, Vec<ImpactPosting>> = HashMap::new();
         for (term, doc_tfs) in term_freqs {
             let Some(&term_id) = term_mapping.get(term) else { continue };
-            let df = doc_tfs.len() as f64;
-            let idf = (1.0 + ((num_docs as f64) - df + 0.5) / (df + 0.5)).ln();
+            let idf = Self::idf(num_docs, doc_tfs.len());
 
             let mut term_postings = Vec::with_capacity(doc_tfs.len());
             for (item_id, &tf) in doc_tfs {
                 let dl = *doc_lengths.get(item_id).unwrap_or(&0) as f64;
-                let denom = (tf as f64)
-                    + parameters.k1 * (1.0 - parameters.b + parameters.b * dl / avgdl.max(1.0));
-                let raw = idf * (tf as f64 * (parameters.k1 + 1.0)) / denom.max(0.0001);
-                let impact = quantize_impact(raw);
+                let impact = Self::score(tf as f64, dl, idf, avgdl, parameters);
                 term_postings.push(ImpactPosting {
                     item_id: item_id.clone(),
                     impact,

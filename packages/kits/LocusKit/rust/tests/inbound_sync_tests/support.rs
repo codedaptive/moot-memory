@@ -26,7 +26,7 @@ pub(super) fn minimal() -> Minimal {
             vec![ColumnDeclaration::text("id"), ColumnDeclaration::bitmap("operationalBitmap")],
             vec!["id".to_string()]),
     ])).expect("schema");
-    Minimal { seam: InboundSyncStorage::new(base.clone()), base, _scratch: scratch }
+    Minimal { seam: InboundSyncStorage::new(base.clone(), crate::support::fixed_clock::fixed_clock()), base, _scratch: scratch }
 }
 pub(super) fn row(content: Option<&str>, bits: Option<TypedValue>) -> BTreeMap<String, TypedValue> {
     let mut values = BTreeMap::from([("id".to_string(), TypedValue::Text("d1".into()))]);

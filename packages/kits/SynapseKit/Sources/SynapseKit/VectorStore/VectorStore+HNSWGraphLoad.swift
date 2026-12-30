@@ -32,6 +32,7 @@ extension VectorStore {
     /// The topology and vectors share one fetched generation; a newer cached
     /// serving selection also abandons the install.
     func _loadHNSWGraphIfPresent(for modelID: String) async throws {
+        try await _observeCommittedChangesWithAddresses()
         // The epoch taken first tells whether a publish flip overlapped the
         // serving-generation read below.
         let epoch = registryFlipEpoch

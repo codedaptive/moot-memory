@@ -1,7 +1,6 @@
 // Corpus+ingestBatchImportSharded.swift
 //
 // The sharded body of the import-only batch ingest (`ingestBatchImportSharded`).
-// One function of 208 lines; it stays whole under the small-files conversion's no-logic-change rule.
 
 import ConvergenceKit
 import ConvergenceKitFederation
@@ -163,10 +162,11 @@ extension Corpus {
             // (PERSISTENCEKIT_SPEC B-2a). The block is @Sendable and runs off
             // this actor, so it only writes; the actor's source map and counts
             // are folded after it commits.
-            let canonical: (inserted: [[Chunk]], indexed: [[Chunk]])
-            // After commit or rollback, discard any index built while the transaction was open.
+            let canonical: (inserted: [[Chunk]], indexed: [[Chunk]], changes: [KeywordPostingsChange])
+            await invertedIndex.beginWrites()
             do {
                 canonical = try await storage.transaction { txn in
+                    var changes = [KeywordPostingsChange]()
                     var inserted: [[Chunk]] = []
                     var indexed: [[Chunk]] = []
                     for (sourceID, now, chunks) in window {
@@ -176,54 +176,32 @@ extension Corpus {
                         indexed.append(canonical.indexed)
                         let newIDs = Set(canonical.inserted.map(\.id))
                         for chunk in canonical.indexed where !newIDs.contains(chunk.id) {
-                            try await invertedIndex.index(itemID: chunk.id.uuidString,
-                                tokens: CorpusDefaultTokenizer().keywordTokens(chunk.text), into: txn.rowStore)
+                            changes.append(try await invertedIndex.index(itemID: chunk.id.uuidString,
+                                tokens: CorpusDefaultTokenizer().keywordTokens(chunk.text), into: txn.rowStore))
                         }
                     }
-                    return (inserted: inserted, indexed: indexed)
+                    return (inserted, indexed, changes)
                 }
             } catch {
-                await invertedIndex.invalidate()
+                await invertedIndex.abandonWrites()
                 throw error
             }
-            await invertedIndex.invalidate()
+            await invertedIndex.commitWrites(canonical.changes)
             indexedIDs.formUnion(canonical.inserted.joined().map(\.id))
             recordCommittedWindow(canonical.indexed, inserted: canonical.inserted)
             offset = end
         }
 
-        // Shard merges, after the last bundle window has committed: one attach +
-        // sorted INSERT..SELECT per shard (durable tables), then one in-memory
-        // fold of the worker-computed postings. A bundle window that fails leaves
-        // the windows before it committed without their keyword postings, which
-        // the shard files still hold until the next import sweeps them.
         var mergedIDs = Set<UUID>()
         for out in outs {
             let postings = out.postings.filter { posting in
                 guard let id = UUID(uuidString: posting.itemID), indexedIDs.contains(id) else { return false }
                 return mergedIDs.insert(id).inserted
             }
-            // Only canonical new keys enter the shard merge. These SQL literals
-            // are UUIDs emitted by the chunk constructor, never submitted text.
-            let admittedKeys = Set(postings.map(\.itemID)).sorted().map { "'\($0)'" }.joined(separator: ",")
             if let shardURL = out.shardURL, !postings.isEmpty {
-                try await sqlite.mergeShard(url: shardURL, copySQL: [
-                    """
-                    INSERT OR REPLACE INTO iix_termfreqs (term, item_id, freq)
-                      SELECT term, item_id, freq FROM shard.iix_termfreqs
-                      WHERE item_id IN (\(admittedKeys))
-                      ORDER BY term, item_id
-                    """,
-                    """
-                    INSERT OR REPLACE INTO iix_doclens (item_id, length)
-                      SELECT item_id, length FROM shard.iix_doclens
-                      WHERE item_id IN (\(admittedKeys))
-                      ORDER BY item_id
-                    """
-                ])
+                try await invertedIndex.mergeShard(url: shardURL, items: postings, using: sqlite)
             }
             if let shardURL = out.shardURL { SQLiteShard.removeFile(at: shardURL) }
-            await invertedIndex.foldPostings(postings)
         }
         // NO bootstrap train, NO embed — `reindex` trains on the full corpus and
         // embeds every chunk ONCE after coverage completes.

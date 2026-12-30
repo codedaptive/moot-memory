@@ -1,3 +1,4 @@
+// codechi:test zit
 //! delete_vector tombstones exactly one resident slot.
 
 use super::*;

@@ -1,3 +1,4 @@
+// codechi:test rit
 // Past 150 lines: two cases of one rule, a duplicate reference batch or a remove and re-add folds into the counts once, each about 90 lines of engine setup and checks.
 use super::*;
 
@@ -7,9 +8,7 @@ fn duplicate_reference_batch_commits_counts_and_checkpoint_once() {
     use corpus_kit_providers::RandomIndexingProvider;
 
     let (storage, _temp_dir, _sqlite_path) = make_scratch_storage();
-    storage
-        .migrate(&corpus_kit::standalone_declaration(false))
-        .expect("standalone content schema");
+    crate::common::schema_store::migrate_standalone_profile(storage.as_ref(), false);
     let source = Arc::new(CorpusDocumentStore::new(Arc::clone(&storage)));
     source
         .put("training anchor vocabulary", "drawer-anchor", NOW_MILLIS)
@@ -98,9 +97,7 @@ fn queue_remove_readd_does_not_double_fold_counts_reference() {
     use corpus_kit_providers::RandomIndexingProvider;
 
     let (storage, _temp_dir, _sqlite_path) = make_scratch_storage();
-    storage
-        .migrate(&corpus_kit::standalone_declaration(false))
-        .expect("standalone content schema");
+    crate::common::schema_store::migrate_standalone_profile(storage.as_ref(), false);
     let source = Arc::new(CorpusDocumentStore::new(Arc::clone(&storage)));
     source
         .put("training anchor", "anchor", NOW_MILLIS)

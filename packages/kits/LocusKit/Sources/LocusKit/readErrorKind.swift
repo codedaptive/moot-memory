@@ -4,12 +4,13 @@ import MootProductIdentity
 import PersistenceKit
 import SubstrateTypes
 
-/// Error descriptions can carry stored values; only fixed case names may be logged.
 func readErrorKind(_ error: any Error) -> String {
     switch error {
     case StorageError.backendUnavailable: return "backendUnavailable"
     case StorageError.schemaMismatch: return "schemaMismatch"
     case StorageError.migrationFailed: return "migrationFailed"
+    case StorageError.storageLayoutRequiresMigration: return "storageLayoutRequiresMigration"
+    case StorageError.frozenSchemaRequiresMigration: return "frozenSchemaRequiresMigration"
     case StorageError.constraintViolation: return "constraintViolation"
     case StorageError.poolExhausted: return "poolExhausted"
     case StorageError.transactionConflict: return "transactionConflict"
@@ -26,6 +27,7 @@ func readErrorKind(_ error: any Error) -> String {
     case StorageError.invalidIdentifier: return "invalidIdentifier"
     case StorageError.undeclaredColumn: return "undeclaredColumn"
     case StorageError.sqliteInitializeFailed: return "sqliteInitializeFailed"
+    case StorageError.notAPersistenceKitStore: return "notAPersistenceKitStore"
     default: return "unknown"
     }
 }

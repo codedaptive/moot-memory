@@ -93,12 +93,14 @@ extension VectorStore {
             try await _ensureIndexBuilt()
             await _acquirePublicationTurn()
             defer { _releasePublicationTurn() }
+            _drainParkedReceipts()
             if residentRevision.value == mirrorRevision {
                 try await _mirrorBinaryWriteBehind(resident)
                 // A binary replacement removes the model's old float lane.
                 floatIndices.removeValue(forKey: modelID)
                 _invalidateHNSWLane(for: modelID)
             }
+            _drainParkedReceipts()
             if residentRevision.value != mirrorRevision {
                 _markPublicationOwed()
                 try await _recoverResidentState()

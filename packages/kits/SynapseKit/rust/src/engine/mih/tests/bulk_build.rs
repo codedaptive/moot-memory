@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Bulk `build()` conformance against `BruteForceIndex`.
 
 use super::*;

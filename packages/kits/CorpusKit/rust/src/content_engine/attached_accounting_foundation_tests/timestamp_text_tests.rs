@@ -1,3 +1,4 @@
+// codechi:test rit
 // timestamp_text_tests.rs: work and checkpoint rows refuse non-canonical timestamp texts.
 
 use crate::engine::ingest_accounting_schema::{bootstrap_needed, validate_work_row};

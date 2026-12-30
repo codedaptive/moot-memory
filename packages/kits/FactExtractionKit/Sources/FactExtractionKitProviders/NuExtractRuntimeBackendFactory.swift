@@ -39,8 +39,8 @@ private actor NuExtractRuntimeBackend: ModelRuntimeBackend {
     private var requests: [UUID: Task<Data, Error>] = [:]
     /// The extractor's load count when its files were last verified.
     private var verifiedGeneration: UInt64 = 0
-    /// Set when the files differed after a load; every later request fails.
-    private var assetsChanged = false
+    /// The refusal the check after a load found; every later request throws it.
+    private var refusal: RuntimeFailure?
     init(extractor: any FactExtractor, descriptor: ModelPackageDescriptor,
          unload: @escaping @Sendable (any FactExtractor) async -> Void,
          measure: @escaping @Sendable (any FactExtractor, Date) async -> RuntimeMemorySample) {
@@ -48,18 +48,25 @@ private actor NuExtractRuntimeBackend: ModelRuntimeBackend {
     }
 
     /// After the extractor reports a new model load, including a load in the
-    /// mootai child, verify the package's files against the descriptor:
+    /// mootai child, verify the descriptor's identity and the package's files:
     /// the manager checked them before its load, and this is the
-    /// check after the model actually read them. A difference unloads the
-    /// extractor and fails this and every later request.
+    /// check after the model actually read them. An invalid identity is refused
+    /// as `unsupportedPackage`, a file difference as `assetMismatch`. Either one
+    /// unloads the extractor and fails this and every later request the same way.
     private func verifyAfterLoad() async throws {
         guard let counting = extractor as? any RuntimeLoadCounting else { return }
         let generation = await counting.loadGeneration()
         guard generation != verifiedGeneration else { return }
         do { try descriptor.validateAssets() } catch {
-            assetsChanged = true
+            // Any error but the identity refusal is assetMismatch, including a JSON
+            // error from deriving the package ID, so both ports report the same set.
+            // Rust twin: verify_after_load in
+            // rust-providers/src/runtime_fact_extractor/nu_extract_runtime_backend.rs.
+            let failure: RuntimeFailure = (error as? RuntimeFailure) == .unsupportedPackage
+                ? .unsupportedPackage : .assetMismatch
+            refusal = failure
             await unloading(extractor)
-            throw RuntimeFailure.assetMismatch
+            throw failure
         }
         verifiedGeneration = generation
     }
@@ -67,7 +74,7 @@ private actor NuExtractRuntimeBackend: ModelRuntimeBackend {
         throw RuntimeFailure.unsupportedPackage
     }
     func generate(_ request: StructuredGenerationRequest) async throws -> RuntimeGeneration {
-        guard !assetsChanged else { throw RuntimeFailure.assetMismatch }
+        if let refusal { throw refusal }
         let task = Task<Data, Error> {
             if let shaped = try? JSONDecoder().decode(RuntimeFactPrompt.self, from: request.renderedInput) {
                 guard let native = extractor as? any NativeFactPromptGenerator else {

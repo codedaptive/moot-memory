@@ -1,3 +1,4 @@
+// codechi:test rit
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -30,7 +31,7 @@ fn indexed_engine() -> (CorpusContentEngine, Connection, ScratchDir) {
     (engine, raw, scratch)
 }
 
-fn indexed_store() -> (InvertedIndexStore, Connection, ScratchDir) {
+fn indexed_store() -> (Arc<InvertedIndexStore>, Connection, ScratchDir) {
     let scratch = ScratchDir::new("bm25-store-read-errors");
     let path = scratch.file("estate.sqlite");
     let config = EstateConfiguration::new(

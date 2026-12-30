@@ -9,6 +9,15 @@ import ModelRuntimeKit
 import CorpusKitTestSupport
 
 extension EncoderPlacementReportingTests {
+    struct DeadReasonInference: SpanInference, PairInference {
+        let deadReason: String?
+        var backend: String { "test" }
+        func pooledBatch(_ texts: [String]) async throws -> [[Float]] { [] }
+        func logits(query: String, spans: [String]) async throws -> [Float] { [] }
+        func computePlacement() async -> ComputePlacement? { nil }
+        func reattemptEngine() async {}
+    }
+
     /// A seam that reports a placement and counts re-attempts.
     final class PlacedInference: SpanInference, @unchecked Sendable {
         let placement: ComputePlacement

@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Tunnel reads order by filing time, then tunnel id, in both ports
 //! (LOCUSKIT_SPEC § ID binding, tunnel read order). A lens walks the tunnels in
 //! this order, so ties at one filing time must break the same way in both ports.

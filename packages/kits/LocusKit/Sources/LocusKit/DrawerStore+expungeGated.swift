@@ -199,7 +199,7 @@ extension DrawerStore {
             // Materialized projection: write the merged adjective
             // snapshot, zero the content blob, stamp tombstonedAt. The
             // content-derived columns (ssc_facts, subject trio) are NULLed
-            // and the content-derived bits (19, 27, 28, 29) cleared
+            // and the content-derived bits cleared
             // in the same statement (destruction contract, cookbook §2.4.1).
             let clearedOp = priorOperational & ~DrawerFeatureFlags.clearedOnContentWrite
             _ = try await txn.rowStore.update(
@@ -393,7 +393,7 @@ extension DrawerStore {
                     )
                     if case .success(let sibEventWithReason) = sibResult {
                         // Gate accepted: update state bitmap, zero content, stamp.
-                        // The content-derived bits (19, 27, 28, 29) clear
+                        // The content-derived bits clear
                         // alongside the content-derived columns (cookbook §2.4.1).
                         let sibClearedOp = sibOperational & ~DrawerFeatureFlags.clearedOnContentWrite
                         _ = try await txn.rowStore.update(

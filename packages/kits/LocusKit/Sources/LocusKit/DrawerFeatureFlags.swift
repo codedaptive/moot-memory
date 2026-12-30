@@ -24,7 +24,7 @@ import SubstrateLib
 /// directly into the 64-bit operational bitmap with `|` and decode
 /// with `&` against the field mask.
 ///
-/// The bits above the feature region (26–31) are in
+/// The bits above the feature region (26–32) are in
 /// DrawerFeatureFlags+UpperBits.swift; `captureMask` and
 /// `clearedOnContentWrite` in DrawerFeatureFlags+Masks.swift.
 public struct DrawerFeatureFlags: OptionSet, Sendable, Codable {

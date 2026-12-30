@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Rust reachability for the twenty-row plaintext estate fixture.
 //!
 //! ## Why a checked-in artifact instead of a Rust port of the generator

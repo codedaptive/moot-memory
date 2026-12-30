@@ -39,39 +39,27 @@ extension CorpusProviderCountsStore {
             ]))
     }
 
-    /// Delete every counts row. Used by `Corpus.destroyRecallIndex()` so a
-    /// destroyed corpus leaves no orphaned counts behind.
+    static let resetOrder = [
+        "corpus_provider_count_references",
+        "corpus_provider_counts",
+        "corpus_provider_vocab",
+        "corpus_provider_term_dictionary",
+        "corpus_provider_term_payload",
+    ]
+
+    /// Clear counts and every present term table. Stores below v4 have fewer term tables.
     public func deleteAll() async throws {
-        try await deleteAll(into: storage.rowStore)
+        var presentTables = Set<String>()
+        for table in Self.resetOrder where try await storage.tableExists(table) {
+            presentTables.insert(table)
+        }
+        try await deleteAll(into: storage.rowStore, presentTables: presentTables)
     }
 
-    /// Clear every counts layout through one supplied handle, without opening a transaction.
-    func deleteAll(into rowStore: any RowStore) async throws {
-        _ = try await rowStore.delete(
-            table: "corpus_provider_count_references",
-            where: .isTrue
-        )
-        _ = try await rowStore.delete(
-            table: "corpus_provider_counts",
-            where: .isTrue
-        )
-        // ALL term tables — v3 vocab AND the v4 dictionary/payload pair — are
-        // this store's state, so a wholesale clear must include every one.
-        // Missing any would leave a previous generation's vocabulary behind
-        // after destroyRecallIndex or the shared-content migration's
-        // derived-state wipe — worse for the v4 pair, which the restore path
-        // PREFERS over the blob.
-        _ = try await rowStore.delete(
-            table: "corpus_provider_vocab",
-            where: .isTrue
-        )
-        _ = try await rowStore.delete(
-            table: "corpus_provider_term_dictionary",
-            where: .isTrue
-        )
-        _ = try await rowStore.delete(
-            table: "corpus_provider_term_payload",
-            where: .isTrue
-        )
+    /// Use only the supplied handle inside a caller's transaction.
+    func deleteAll(into rowStore: any RowStore, presentTables: Set<String>) async throws {
+        for table in Self.resetOrder where presentTables.contains(table) {
+            _ = try await rowStore.delete(table: table, where: .isTrue)
+        }
     }
 }

@@ -102,7 +102,7 @@ struct SensitivityCeilingConformanceTests {
         try await base.open(schema: Self.probeSchema(vector.tables))
         for (index, item) in vector.cases.enumerated() {
             let ceilingTier = try #require(AdjectiveSensitivity(rawValue: item.ceiling), "\(item.name)")
-            let ceiling = SensitivityFilteredStorage(wrapping: base, ceiling: ceilingTier)
+            let ceiling = SensitivityFilteredStorage(wrapping: base, ceiling: ceilingTier, now: TestInstant.clock)
             for table in vector.tables {
                 for path in ["insertSync", "upsertSync", "transaction"] {
                     let label = "\(item.name) / \(table) / \(path)"
@@ -144,7 +144,7 @@ struct SensitivityCeilingConformanceTests {
         #expect(vector.tables.count == 6)
         let base = TestStorage.sqlite(TestStorage.tempURL())
         try await base.open(schema: Self.probeSchema(vector.tables))
-        let ceiling = SensitivityFilteredStorage(wrapping: base, ceiling: .elevated)
+        let ceiling = SensitivityFilteredStorage(wrapping: base, ceiling: .elevated, now: TestInstant.clock)
         for table in vector.tables {
             for path in ["insertSync", "upsertSync", "transaction"] {
                 let label = "\(table) / \(path)"
@@ -182,7 +182,7 @@ struct SensitivityCeilingConformanceTests {
         try await base.open(schema: Self.probeSchema(vector.tables))
         for (index, item) in vector.tombstones.enumerated() {
             let ceiling = SensitivityFilteredStorage(wrapping: base,
-                ceiling: try #require(AdjectiveSensitivity(rawValue: item.ceiling)))
+                ceiling: try #require(AdjectiveSensitivity(rawValue: item.ceiling)), now: TestInstant.clock)
             for table in vector.tables {
                 let predicate: StoragePredicate
                 let held: Int

@@ -1,3 +1,4 @@
+// codechi:test rit
 //! A peer's delete of a gone drawer that cannot be ledgered writes nothing.
 
 use locus_kit::inbound_sync::ERASE_LEDGER_NO_ESTATE_REFUSAL;

@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Recall quality against the brute-force oracle.
 
 use super::*;

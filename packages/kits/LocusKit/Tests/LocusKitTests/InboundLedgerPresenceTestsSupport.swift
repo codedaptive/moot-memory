@@ -142,5 +142,7 @@ extension InboundLedgerPresenceTests {
             log.note("end")
             return result
         }
+        func openExistingForUpgrade(schema: SchemaDeclaration) async throws { try await base.openExistingForUpgrade(schema: schema) }
+        func databaseHasUserTables() async throws -> Bool { try await base.databaseHasUserTables() }
     }
 }

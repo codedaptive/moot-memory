@@ -1,3 +1,4 @@
+// codechi:test zit
 //! An open shadow after reopen: writes land in it, and it is listed as building.
 
 use super::*;

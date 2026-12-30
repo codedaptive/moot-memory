@@ -52,6 +52,13 @@ pub(super) fn spec(dim: usize, query_prefix: &str, doc_prefix: &str) -> EncoderM
     }
 }
 
+pub(super) struct DeadReasonSpanInference(pub(super) Option<String>);
+
+impl corpus_kit::encoder::SpanInference for DeadReasonSpanInference {
+    fn pooled_batch(&self, _: &[&str]) -> Result<Vec<Vec<f32>>, EncoderError> { Ok(vec![]) }
+    fn dead_reason(&self) -> Option<String> { self.0.clone() }
+}
+
 pub(super) fn norm(v: &[f32]) -> f32 {
     v.iter().map(|x| x * x).sum::<f32>().sqrt()
 }

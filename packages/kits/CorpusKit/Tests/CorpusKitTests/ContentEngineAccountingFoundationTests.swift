@@ -118,7 +118,7 @@ struct ContentEngineAccountingFoundationTests {
     }
 
     @Test func attached_profile_declares_no_accounting_table() {
-        let names = Set(CorpusSchemaProfile.attachedDeclaration.tables.map(\.name))
+        let names = Set(CorpusSchemaProfile.attachedComponentDeclarations.flatMap(\.tables).map(\.name))
         #expect(names.isDisjoint(with: Self.accountingTables))
         #expect(names.isDisjoint(with: CorpusSchemaProfile.attachedExcludedTables))
     }

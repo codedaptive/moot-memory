@@ -142,9 +142,7 @@ pub(super) fn sqlite_queue_fixture(
 
     let storage: Arc<dyn Storage> =
         Arc::new(InMemoryStorage::with_estate(uuid::Uuid::new_v4()));
-    storage
-        .migrate(&crate::standalone_declaration(false))
-        .expect("content schema");
+    crate::schema_profile::test_profile_store::migrate_standalone_profile(storage.as_ref(), false);
     let source = Arc::new(CorpusDocumentStore::new(Arc::clone(&storage)));
     let engine = Arc::new(
         CorpusContentEngine::open(

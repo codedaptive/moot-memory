@@ -21,7 +21,7 @@ struct CorpusContentEngineSQLiteTests {
         let storage = try makeScratchStorage()
         let configuration = try CorpusContentConfiguration(
             mode: .standalone, indexUnit: .wholeContent)
-        try await storage.migrate(to: CorpusSchemaProfile.standaloneDeclaration())
+        try await migrateStandaloneProfile(storage)
         let store = CorpusDocumentStore(storage: storage)
         let engine = try await CorpusContentEngine(
             storage: storage, configuration: configuration, source: store,
@@ -88,7 +88,7 @@ struct CorpusContentEngineSQLiteTests {
         let storage = InMemoryStorage(configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
         let configuration = try CorpusContentConfiguration(
             mode: .standalone, indexUnit: .wholeContent)
-        try await storage.migrate(to: CorpusSchemaProfile.standaloneDeclaration())
+        try await migrateStandaloneProfile(storage)
         let store = CorpusDocumentStore(storage: storage)
         let engine = try await CorpusContentEngine(
             storage: storage, configuration: configuration, source: store,
@@ -131,6 +131,7 @@ struct CorpusContentEngineSQLiteTests {
             storage: storage, configuration: configuration, source: store,
             models: [.deterministic, .randomIndexing(provider: RandomIndexingProvider())])
         try await engine.reconcileConfiguredProviders(now: now)
+        try await engine.reindex(now: now, budget: .unbounded)
         #expect(try await engine.coveredCount(modelID: "random-indexing-v1") == 2)
 
         let claims = VectorRepresentationClaims(storage: storage)

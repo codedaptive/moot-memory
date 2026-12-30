@@ -1,3 +1,4 @@
+// codechi:test zit
 // EncoderModelSpec::floor: the floor spec round-trips as a registry row.
 use corpus_kit::encoder::EncoderModelSpec;
 

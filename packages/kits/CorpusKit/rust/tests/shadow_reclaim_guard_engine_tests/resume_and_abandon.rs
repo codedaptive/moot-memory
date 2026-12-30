@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::*;
 
 // ── T1: engine resume ──────────────────────────────────────────────────────

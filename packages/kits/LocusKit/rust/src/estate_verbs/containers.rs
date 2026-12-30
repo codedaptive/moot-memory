@@ -3,6 +3,7 @@ use crate::error::LocusKitError;
 use crate::estate::Estate;
 use engram_lib::morton_key::MortonKey;
 use super::ChestRange;
+mod live_container_counts;
 
 impl Estate {
     /// The room's containers with live drawer counts, in key order: its
@@ -33,7 +34,7 @@ impl Estate {
             .map_err(LocusKitError::Storage)?;
         let mut ranges = Vec::new();
         if direct > 0 {
-            ranges.push(ChestRange { chest_node_id: room_node.id.to_string(), low_key: MortonKey { words: [0; 8] }, count: direct });
+            ranges.push(ChestRange { chest_node_id: crate::drawer_fingerprint::uuid_text(&room_node.id), low_key: MortonKey { words: [0; 8] }, count: direct });
         }
         ranges.extend(self.chests_in(wing, room)?);
         Ok(ranges)

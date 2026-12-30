@@ -4,29 +4,6 @@ import FactExtractionKit
 import Foundation
 import ModelRuntimeKitProviders
 
-/// The Core AI form of a `cross-encoder-judge-v2` package's `model` asset:
-/// for every rung R, `embed_l<R>` (token ids → `embeddings` float16
-/// [1, R, H]) and `encode_l<R>` (`embeddings`, `attention_mask` float16
-/// [1, R] → `scores` float16 [1, scores_columns]), H read from the asset.
-/// `embed_l<R>` takes its ids in one of two forms, read from its inputs
-/// (mapped by `GraphInput.inputs(of:)`, chosen by `CrossEncoderV2IDForm`),
-/// the same on every rung: `input_ids` int32 [1, R] (the int4 packages), or
-/// `input_hi` and `input_lo` float16 [1, R] (the fp16 packages, whose Neural
-/// Engine graph refuses int32), id = hi * 256 + lo.
-/// A pair runs on the rung its padded length names; P(true) is the host
-/// softmax of its scores (`CrossEncoderJudgeMath.probability`). The asset is
-/// asked for on the compute ladder as `cross-encoder judge`, preferring the
-/// manifest's start chip (`FactJudgeStartChip`), and compiles once, on the
-/// first call (a failed load is kept, `BonsaiModelLoad`).
-///
-/// The form choice and the hi/lo planes are unit-tested in
-/// `CrossEncoderJudgeV2Tests.swift`, the softmax in `CrossEncoderJudgeMathTests.swift`.
-/// The scorer itself needs Core AI and a real asset: it is exercised in
-/// `Tests/Integration/FactExtractionKitIntegrationTests/CrossEncoderJudgeV2IntegrationTests.swift`
-/// (integration group) by `realPackage` (int4: `MOOT_CROSS_ENCODER_JUDGE_V23_COREAI`
-/// or `MOOT_CROSS_ENCODER_JUDGE_V30_COREAI`) and `fp16Package`
-/// (`MOOT_CROSS_ENCODER_JUDGE_V23_FP16_COREAI` or `MOOT_CROSS_ENCODER_JUDGE_V24_FP16_COREAI`),
-/// each returning early, covering nothing, unless its variable names a package.
 struct CoreAICrossEncoderV2Scorer: CrossEncoderPairScorer {
     private struct Rung: Sendable {
         let form: CrossEncoderV2IDForm
@@ -51,22 +28,32 @@ struct CoreAICrossEncoderV2Scorer: CrossEncoderPairScorer {
     init(asset: URL, fields: CrossEncoderV2Manifest, preferring unit: FactComputeUnit) {
         self.fields = fields
         load = BonsaiModelLoad {
-            let model = try await CoreAIModelLoad.model(contentsOf: asset, preferring: unit.modelComputeUnit,
-                                                         name: "cross-encoder judge")
+            let (model, functions) = try await CoreAIModelLoad.model(
+                contentsOf: asset, preferring: unit.modelComputeUnit, name: "cross-encoder judge"
+            ) { model -> (AIModel, [Int: (embed: InferenceFunction, encode: InferenceFunction)]) in
+                var functions: [Int: (embed: InferenceFunction, encode: InferenceFunction)] = [:]
+                for length in fields.rungs {
+                    guard let embed = try model.loadFunction(named: "embed_l\(length)"),
+                          let encode = try model.loadFunction(named: "encode_l\(length)") else {
+                        throw Self.signatureRefusal
+                    }
+                    functions[length] = (embed, encode)
+                }
+                return (model, functions)
+            }
             var rungs: [Int: Rung] = [:]
-            for length in fields.rungs { rungs[length] = try Self.rung(model, length: length, scoresColumns: fields.scoresColumns) }
+            for (length, pair) in functions {
+                rungs[length] = try Self.rung(embed: pair.embed, encode: pair.encode, length: length,
+                                              scoresColumns: fields.scoresColumns)
+            }
             guard Set(rungs.values.map(\.form)).count == 1 else { throw Self.signatureRefusal }
             return Loaded(model: model, rungs: rungs)
         }
     }
 
-    /// `model`'s two functions at `length`, checked against the signature above.
-    ///
-    /// - Throws: `signatureRefusal` for a missing function or any other signature.
-    private static func rung(_ model: AIModel, length: Int, scoresColumns: Int) throws -> Rung {
-        guard let embed = try model.loadFunction(named: "embed_l\(length)"),
-              let encode = try model.loadFunction(named: "encode_l\(length)"),
-              let form = CrossEncoderV2IDForm.detect(GraphInput.inputs(of: embed), length: length),
+    private static func rung(embed: InferenceFunction, encode: InferenceFunction, length: Int,
+                             scoresColumns: Int) throws -> Rung {
+        guard let form = CrossEncoderV2IDForm.detect(CoreAIFunctionDescriber.inputs(of: embed), length: length),
               Set(encode.descriptor.inputNames) == ["embeddings", "attention_mask"],
               case .ndArray(let embedded)? = embed.descriptor.outputDescriptor(of: "embeddings"),
               embedded.shape.count == 3, embedded.shape[0] == 1, embedded.shape[1] == length, embedded.shape[2] > 0,

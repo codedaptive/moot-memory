@@ -1,3 +1,4 @@
+// codechi:test rit
 use substrate_kernel::bit_field;
 
 #[test]

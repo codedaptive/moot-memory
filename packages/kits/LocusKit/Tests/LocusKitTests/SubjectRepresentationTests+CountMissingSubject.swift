@@ -14,15 +14,16 @@ extension SubjectRepresentationTests {
     @Test("countMissingSubject counts NULL and version-mismatched rows only")
     func countMissingSubjectSemantics() async throws {
         let (store, url) = try await makeStore()
-        // d1: no subject (counts). d2: current-contract subject (does not
-        // count). d3: stale-contract subject (counts — regeneration
-        // candidate). d4: tombstoned via expunge (does not count — its
-        // content is scrubbed empty, which the predicate excludes).
         let d1 = sampleDrawer(id: "m1")
         let d2 = sampleDrawer(id: "m2")
         let d3 = sampleDrawer(id: "m3")
         let d4 = sampleDrawer(id: "m4")
-        for d in [d1, d2, d3, d4] { try await store.addDrawer(d, now: TestInstant.now) }
+        let d5 = sampleDrawer(id: "m5")
+        for d in [d1, d2, d3, d4, d5] { try await store.addDrawer(d, now: TestInstant.now) }
+        let flaggedBits = try #require(try await store.getDrawer(id: d5.id)).operationalBitmap | (Int64(1) << 32)
+        _ = try await store.storage.rowStore.update(
+            table: "drawers", values: ["operationalBitmap": .bitmap(flaggedBits)],
+            where: .eq(Column(table: "drawers", name: "id"), .text(d5.id)))
         _ = try await store.setSubjectRepresentation(
             drawerId: d2.id, subject: "Current-contract subject.",
             pipelineVersion: "minillm-v1", at: t(1_700_000_200))

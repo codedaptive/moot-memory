@@ -39,9 +39,9 @@ use persistence_kit::sqlite::SqliteStorage;
 use persistence_kit::storage::BackendConfiguration;
 
 use crate::content_engine::epoch_millis;
-use crate::content_engine_queue::sleep_unless_stopped;
 use crate::corpus::Corpus;
 use crate::error::{CorpusKitError, CorpusKitResult};
+use crate::sleep_unless_stopped;
 
 // One item, or one group of `impl Corpus` methods, per file in `corpus_ingest_queue/`.
 mod entered_holding;
@@ -100,6 +100,7 @@ use run_ingest_drain_loop::run_ingest_drain_loop;
 
 // `impl Corpus` methods, one method or behaviour per file, and `impl Drop`.
 mod await_ingest_drain;
+mod await_ingest_drain_within;
 mod corpus_drop;
 mod drain_import_with_queue;
 mod drain_ingest_queue_once;

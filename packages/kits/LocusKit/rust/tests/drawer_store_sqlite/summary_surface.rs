@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Wing, room and taxonomy summaries on `SqliteDrawerStore`.
 
 use locus_kit::drawer_store::DrawerStore;

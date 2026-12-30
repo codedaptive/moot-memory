@@ -28,7 +28,7 @@ struct CoreAICallGateConstrainedPoolTests {
     @Test("a prediction overrun is delivered while the constrained pool is used up", .timeLimit(.minutes(1)))
     func overrunIsDeliveredWithTheConstrainedPoolUsedUp() async {
         let bounds = CoreAICallBounds(
-            load: .seconds(180), lookup: .seconds(45), run: .milliseconds(200),
+            run: .milliseconds(200),
             sleep: { try await CoreAICallBounds.dispatchSleep($0) })
         let gate = CoreAICallGate(modelID: "model-pool", bounds: bounds)
         let stuck = DispatchSemaphore(value: 0)

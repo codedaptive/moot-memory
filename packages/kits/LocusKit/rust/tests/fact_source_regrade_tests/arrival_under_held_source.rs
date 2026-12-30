@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Facts that arrive under a held source, or before their drawer, take the source's access.
 //!
 //! The demotion passes the table check (LOCUSKIT_SPEC § FACT_SOURCE_REGRADE, Scope, Accepted facts)
@@ -43,7 +44,7 @@ fn a_late_fact_arrives_under_the_held_sources_access_with_no_event() {
     late.insert("id".into(), TypedValue::Text(late_id.into()));
     f.estate.mutate_at(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Elevated), None, MUTATE_NOW).unwrap();
     let source = row(&f.storage, "drawers", &f.source.id);
-    InboundSyncStorage::new(f.storage.clone()).row_store().insert_sync("kg_facts", late.clone()).unwrap();
+    InboundSyncStorage::new(f.storage.clone(), crate::support::fixed_clock::fixed_clock()).row_store().insert_sync("kg_facts", late.clone()).unwrap();
     let arrived = row(&f.storage, "kg_facts", late_id);
     assert_eq!(bits(&arrived, "adjectiveBitmap") & ACCESS, bits(&source, "adjectiveBitmap") & ACCESS);
     assert_eq!(bits(&arrived, "adjectiveBitmap") & !ACCESS, bits(&late, "adjectiveBitmap") & !ACCESS);
@@ -60,7 +61,7 @@ fn facts_that_arrive_before_their_drawer_are_regraded_when_it_arrives_on_both_pa
         let elevated = bits(&drawer, "adjectiveBitmap");
         // Device B holds the estate's other rows but not this drawer yet.
         let b = fixture_named("b");
-        let seam = InboundSyncStorage::new(b.storage.clone());
+        let seam = InboundSyncStorage::new(b.storage.clone(), crate::support::fixed_clock::fixed_clock());
         for fact in &facts {
             let mut fact = fact.clone();
             // B's fixture already holds these ids; file them under fresh ids.

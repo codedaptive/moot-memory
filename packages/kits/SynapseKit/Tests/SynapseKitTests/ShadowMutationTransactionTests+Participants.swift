@@ -80,6 +80,7 @@ extension ShadowMutationTransactionTests {
         try await addOrdinary(store, "shadow-row", seed: 19)
         _ = try await store.abandonShadowGeneration(modelIDs: [Fixture.model])
         #expect(try await registry(tap) == RegistryRow(serving: 0, shadow: 1, state: "abandoned"))
+        #expect(await settle(store))
         try await store.withShadowMutationTransaction { rows in
             try await store.publishShadowRegistry(modelIDs: [Fixture.model, Fixture.other], into: rows)
         }

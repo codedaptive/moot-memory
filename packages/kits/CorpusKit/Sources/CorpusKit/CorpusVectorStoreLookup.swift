@@ -18,22 +18,12 @@ import SynapseKit
 /// storage instance must therefore hold the same store.
 enum CorpusVectorStoreLookup {
 
-    /// The VectorStore for `storage` at `sidecarURL`, shared with every other holder
-    /// of the same storage instance. `sidecarURL` is the sidecar this opener wants the
-    /// store bound to: the first opener over a storage binds it, and a later opener
-    /// that passes a different one is refused (see Throws).
-    ///
-    /// - Throws: `CorpusKitError.invalidConfiguration` when `storage` is not a class
-    ///   instance (the shared key is the instance identity), or when the storage
-    ///   already holds a store opened with a different sidecar. The second case is
-    ///   SynapseKit's `storeConfigurationMismatch`, mapped one-to-one; its message is
-    ///   carried through unchanged.
     static func shared(storage: any Storage, sidecarURL: URL?) throws -> VectorStore {
         let classStorage = try corpusStorageInstance(storage)
         do {
             return try VectorStore.shared(for: classStorage, sidecarURL: sidecarURL)
-        } catch SynapseKitError.storeConfigurationMismatch(let message) {
-            throw CorpusKitError.invalidConfiguration(message)
+        } catch let error as SynapseKitError {
+            throw sharedStoreOpenError(error)
         }
     }
 }

@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::*;
 
 /// The public chunker, with one caller-owned generator, carries past the 16-bit logical field. A

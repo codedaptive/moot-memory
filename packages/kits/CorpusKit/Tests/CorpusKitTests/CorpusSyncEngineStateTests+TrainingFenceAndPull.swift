@@ -119,7 +119,7 @@ extension CorpusSyncEngineStateTests {
 
             let outboxExists = try await device.storage.tableExists(CKSideSchema.outboxTable)
             #expect(outboxExists, "the CloudKit schema was not initialised by the normal enable")
-            let store = CorpusSyncEngineStateStore(storage: device.storage)
+            let store = try await CorpusSyncEngineStateStore.openForStorage(storage: device.storage)
             let recorded = try await store.state(for: .cloudKit)
             #expect(recorded == .initialized, "the cloudKit kind was not recorded as initialised: \(String(describing: recorded))")
 

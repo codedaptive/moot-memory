@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Container batch writes: equal to single calls, refused when the generation is
 //! retired elsewhere.
 

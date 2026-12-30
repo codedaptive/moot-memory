@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::*;
 
 /// G4: a drained upsert files its vector rows at the record's filed date. Its queue stamp is

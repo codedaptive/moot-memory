@@ -1,11 +1,10 @@
+// codechi:test rit
 use super::*;
 
 #[test]
 fn whole_content_reindex_uses_bounded_parallel_embedding_preparation() {
     let storage = in_memory_storage();
-    storage
-        .migrate(&corpus_kit::standalone_declaration(false))
-        .expect("content schema");
+    crate::common::schema_store::migrate_standalone_profile(storage.as_ref(), false);
     let source = Arc::new(CorpusDocumentStore::new(Arc::clone(&storage)));
     for index in 0..12 {
         source
@@ -25,9 +24,7 @@ fn whole_content_reindex_uses_bounded_parallel_embedding_preparation() {
         )
         .expect("configuration"),
         source as Arc<dyn CorpusContentSource>,
-        // CandleNL carries any EmbeddingProvider without a trainable basis,
-        // a non-trainable host-supplied provider.
-        vec![EmbeddingModelConfig::CandleNL {
+        vec![EmbeddingModelConfig::Pretrained {
             provider: Box::new(ReindexConcurrencyProvider {
                 probe: Arc::clone(&probe),
             }),

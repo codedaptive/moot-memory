@@ -1,3 +1,4 @@
+// codechi:test rit
 /// The table-written hex is the per-byte formatted hex every stored digest was taken with.
 #[test]
 fn digest_hex_matches_the_formatter() {

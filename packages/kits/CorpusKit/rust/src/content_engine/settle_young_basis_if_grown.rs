@@ -20,8 +20,7 @@ impl CorpusContentEngine {
     /// restricted to the young, grown models, with its staged publication:
     /// those models' new vectors go to a
     /// shadow generation, and one publish commits the new basis rows with the
-    /// flip of the serving generation, so a reader or a reopen sees the old
-    /// basis with the old vectors or the new basis with the new vectors. A pass
+    /// flip of the serving generation. A pass
     /// killed or failing before that publish leaves the old basis and the old
     /// vectors serving, and the growth still owed, so the next settle retrains
     /// again. A settle that finds another reindex pass or settle running on the
@@ -34,28 +33,11 @@ impl CorpusContentEngine {
     /// basis means < 50 trained chunks; each settle retrains once and the
     /// threshold caps how long the corpus stays young), and idempotent (no
     /// growth → no work).
-    ///
-    /// CALL SITES + the counts-idempotence guard: training scans
-    /// `source.active_content_ids()`, so it must never run while queued
-    /// documents are awaiting their batch commit (their subsumed references
-    /// would be deleted by `commit_queue_batch` instead of becoming delta
-    /// references — the double-count hazard). Therefore:
-    ///   - the batch drain calls this AFTER `commit_queue_batch` (its own
-    ///     documents are checkpointed) and only when nothing further is
-    ///     PENDING (`require_idle_in_flight: false` — the current batch is
-    ///     still in-flight until its terminal reply, which is fine: it is
-    ///     already committed);
-    ///   - the direct ingest paths (`index_content`, `apply_change` upsert)
-    ///     call it only when the queue is fully idle
-    ///     (`require_idle_in_flight: true`), so a per-job drain invocation
-    ///     of `apply_change` can never fire it mid-batch.
     pub(crate) fn settle_young_basis_if_grown(
         &self,
         now_millis: i64,
         require_idle_in_flight: bool,
     ) -> CorpusKitResult<bool> {
-        // Queue guard — see the doc-comment. `ingest_queue_depth` is (0, 0)
-        // when no queue is mounted.
         let (pending, in_flight) = self.ingest_queue_depth()?;
         if pending > 0 || (require_idle_in_flight && in_flight > 0) {
             return Ok(false);

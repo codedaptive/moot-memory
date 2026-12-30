@@ -1,3 +1,4 @@
+// codechi:test rit
 //! A peer erase under either letter case, and each erase marker alone, is ledgered.
 
 use locus_kit::adjectives::State;

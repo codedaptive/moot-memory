@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::*;
 
 // ── §4 Upsert replaces all parts (no orphans from smaller new basis) ──

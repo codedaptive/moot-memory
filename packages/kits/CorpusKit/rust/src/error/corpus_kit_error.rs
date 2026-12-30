@@ -8,14 +8,9 @@ pub enum CorpusKitError {
     ModelUnavailable(String),
     EmbeddingFailed(String),
     StoreUnavailable(String),
+    MigrationRequired { stored: i32, required: i32 },
     /// The store is busy, not unavailable; the progress counter is per process.
     DrainTimeout { pending: usize, in_flight: usize },
-    /// The selected embedding model cannot be reconstructed from a trained
-    /// basis because it does not implement `TrainableEmbeddingBasis` — the
-    /// deterministic provider and the stateless `CandleNL` provider have no
-    /// trained basis to restore. Returned by
-    /// `EmbeddingModelConfig::reconstruct` for those cases rather than
-    /// panicking or returning a wrong provider.
     NotTrainable(String),
     /// An attached-mode Corpus was asked to do something only standalone mode
     /// permits: mutate canonical content through CorpusKit, or configure passage
@@ -45,6 +40,10 @@ impl std::fmt::Display for CorpusKitError {
             CorpusKitError::TokenizerUnavailable(s) => write!(f, "tokenizer unavailable: {}", s),
             CorpusKitError::ModelUnavailable(s) => write!(f, "model unavailable: {}", s),
             CorpusKitError::EmbeddingFailed(s) => write!(f, "embedding failed: {}", s),
+            CorpusKitError::MigrationRequired { stored, required } => write!(
+                f,
+                "CorpusKit store is at schema version {stored}, below the required {required}; run mootx01 upgrade"
+            ),
             CorpusKitError::StoreUnavailable(s) => write!(f, "store unavailable: {}", s),
             CorpusKitError::DrainTimeout { pending, in_flight } => write!(
                 f,

@@ -1,3 +1,4 @@
+// codechi:test zit
 use super::*;
 use crate::diary_entry::DiaryEntry;
 

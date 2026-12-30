@@ -17,7 +17,7 @@ extension SensitivityOutboundTests {
 
     @Test func aLocalUpsertOfAnAboveCeilingRowReachesTheFilteredStreamAsATombstoneOnly() async throws {
         let base = try await sqliteProbe(sixTables(try OutboundVector.load().tables))
-        let ceiling = SensitivityFilteredStorage(wrapping: base, ceiling: .elevated)
+        let ceiling = SensitivityFilteredStorage(wrapping: base, ceiling: .elevated, now: TestInstant.clock)
         let output = observe(ceiling, "drawers")
         let (above, at) = (UUID(), UUID())
         try await ceiling.rowStore.upsert(table: "drawers", values: row(above, restricted), conflictColumns: ["id"])
@@ -36,7 +36,7 @@ extension SensitivityOutboundTests {
         let (raised, touched) = (UUID(), UUID())
         try await store(base, "drawers", raised, elevated)
         try await store(base, "drawers", touched, elevated)
-        let ceiling = SensitivityFilteredStorage(wrapping: base, ceiling: .elevated)
+        let ceiling = SensitivityFilteredStorage(wrapping: base, ceiling: .elevated, now: TestInstant.clock)
         let output = observe(ceiling, "drawers", [.update])
         let byID = { (key: UUID) in StoragePredicate.eq(Column(table: "drawers", name: "id"), .text(key.uuidString.lowercased())) }
         let rows = ceiling.rowStore
@@ -59,7 +59,7 @@ extension SensitivityOutboundTests {
         let base = try await sqliteProbe(sixTables(try OutboundVector.load().tables))
         let key = UUID()
         try await store(base, "drawers", key, restricted)
-        let ceiling = SensitivityFilteredStorage(wrapping: base, ceiling: .secret)
+        let ceiling = SensitivityFilteredStorage(wrapping: base, ceiling: .secret, now: TestInstant.clock)
         let output = observe(ceiling, "drawers", [.delete])
         try await ceiling.retractAndLowerCeiling(to: .elevated, tables: ["drawers"])
         let tombstone = await output.next("the retraction")

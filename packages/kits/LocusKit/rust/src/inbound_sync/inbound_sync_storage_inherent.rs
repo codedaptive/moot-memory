@@ -1,8 +1,7 @@
 use super::*;
 
 impl InboundSyncStorage {
-    /// Wrap `base`, the estate storage a sync engine applies into.
-    pub fn new(base: Arc<dyn Storage>) -> Self {
-        Self { base }
+    pub fn new(base: Arc<dyn Storage>, now: Arc<dyn Fn() -> i64 + Send + Sync>) -> Self {
+        Self { base, now }
     }
 }

@@ -1,4 +1,6 @@
+// codechi:test zit
 use super::super::{EstateError, IdentityKeyUnavailableReason};
+use persistence_kit::StorageError;
 
 #[test]
 fn estate_error_text_matches_swift() {
@@ -8,6 +10,8 @@ fn estate_error_text_matches_swift() {
          "SubstrateUnavailable: disk full"),
         ("substrate quotes", EstateError::SubstrateUnavailable("say \"hi\"".into()),
          "SubstrateUnavailable: say \"hi\""),
+        ("storage", EstateError::Storage(StorageError::BackendUnavailable { reason: "disk gone".into() }),
+         "backend unavailable: disk gone"),
         ("manifest mismatch", EstateError::ManifestMismatch {
             key: "bitmap_layout_version".into(), found: "2".into(), expected: "1".into(),
         }, "ManifestMismatch: key='bitmap_layout_version' found='2' expected='1'"),

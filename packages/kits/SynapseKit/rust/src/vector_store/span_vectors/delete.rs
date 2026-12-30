@@ -58,6 +58,7 @@ impl VectorStore {
         let graph_rows = row_store
             .delete("hnsw_graph", &StoragePredicate::IsTrue)
             .map_err(store_err)?;
+        self.ensure_commit_observer()?;
         let mut state = self.state.lock().map_err(|_| {
             SynapseKitError::StoreUnavailable("VectorStore: index mutex poisoned".into())
         })?;

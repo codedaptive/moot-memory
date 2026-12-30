@@ -71,6 +71,23 @@ pub(super) fn opt_int_value_of(v: Option<&TypedValue>) -> Option<i64> {
     }
 }
 
+pub(super) fn stored_date_ms(
+    table: &str,
+    column: &str,
+    v: Option<&TypedValue>,
+) -> Result<i64, LocusKitError> {
+    match v {
+        Some(TypedValue::Timestamp(ms)) | Some(TypedValue::Int(ms)) => Ok(*ms),
+        Some(TypedValue::Text(s)) if !s.is_empty() => persistence_kit::timestamp::parse_iso8601(s)
+            .ok_or_else(|| LocusKitError::CorruptStoredValue {
+                table: table.to_string(),
+                column: column.to_string(),
+                stored_text: s.clone(),
+            }),
+        _ => Ok(0),
+    }
+}
+
 pub(super) fn opt_float_value_of(v: Option<&TypedValue>) -> Option<f64> {
     match v {
         Some(TypedValue::Float(f)) => Some(*f),

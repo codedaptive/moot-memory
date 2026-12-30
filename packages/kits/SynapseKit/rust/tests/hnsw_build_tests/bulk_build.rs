@@ -1,3 +1,4 @@
+// codechi:test zit
 //! The parallel bulk build: identical across runs and thread counts, recall no
 //! worse than sequential, duplicates and wrong dimensions.
 

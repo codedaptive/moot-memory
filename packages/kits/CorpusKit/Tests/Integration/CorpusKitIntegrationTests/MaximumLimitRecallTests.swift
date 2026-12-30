@@ -70,7 +70,7 @@ struct MaximumLimitRecallTests {
             try await db.migrate(to: InvertedIndexStore.schemaDeclaration)
             let vectors = VectorStore(storage: db, mihThreshold: threshold)
             let bundles = BundleStore(storage: db)
-            let index = InvertedIndexStore(storage: db)
+            let index = try await InvertedIndexStore.openForStorage(storage: db)
             try await index.open()
             for offset in 0..<population {
                 let text = texts[offset]

@@ -1,3 +1,4 @@
+// codechi:test rit
 // Corpus::ingest: the verbatim text copy in `chunks` and the unconditional Chunker split.
 use persistence_kit::TypedValue;
 use std::collections::BTreeSet;

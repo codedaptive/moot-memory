@@ -9,6 +9,8 @@ mod late_busy_support;
 mod terminal_commit_support;
 /// Queue backend whose barrier poll runs a script, and its SQLite fixture.
 mod scripted_poll_support;
+mod owed_settle_support;
+mod owed_settle_fakes;
 
 /// Drain lease handoff: drop while a peer holds it, and reclaim on re-entry.
 mod drain_lease;
@@ -36,3 +38,5 @@ mod terminal_commits_rearm;
 mod committed_depth;
 /// A busy claim invalidates progress made before it.
 mod busy_claim;
+mod drain_once_busy;
+mod owed_settle_busy;

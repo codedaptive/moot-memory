@@ -1,8 +1,7 @@
 use super::*;
 
-/// Distilled Fact Extraction provider/model registry. One row per recipe;
-/// `FactExtractorModelStore` is the only activation writer.
-pub(super) fn fact_extractor_models_table() -> TableDeclaration {
+#[doc(hidden)]
+pub fn fact_extractor_models_table() -> TableDeclaration {
     TableDeclaration {
         name: "fact_extractor_models".to_string(),
         columns: vec![

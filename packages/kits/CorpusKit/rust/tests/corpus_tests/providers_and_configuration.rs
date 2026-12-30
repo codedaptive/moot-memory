@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::*;
 
 // MARK: - Deduplication
@@ -21,41 +22,35 @@ fn dedup_reingest_is_idempotent() {
 //
 // These tests live in float_lane_tests/.
 
-// MARK: - CandleNL provider round-trip
-//
-// `CandleNL` is the host-supplied `EmbeddingProvider` case. These tests use
-// a stub provider to prove the facade wires the provider correctly: ingest +
-// recall succeed and the float lane is AVAILABLE.
-
 #[test]
-fn candle_nl_round_trip_ingest_and_recall() {
+fn pretrained_round_trip_ingest_and_recall() {
     let _guard = shared_lock();
-    let corpus = make_corpus_candle_nl();
+    let corpus = make_corpus_pretrained();
     corpus
         .ingest(
             "Swift and Rust both ship from one substrate with shared test vectors.",
             "doc-parity",
             NOW_MILLIS,
         )
-        .expect("ingest must succeed under a CandleNL provider");
+        .expect("ingest must succeed under a Pretrained provider");
     let results = corpus
         .recall("shared substrate", 5, NOW_MILLIS)
         .expect("recall must succeed");
-    assert!(!results.is_empty(), "CandleNL provider recall must return results");
+    assert!(!results.is_empty(), "Pretrained provider recall must return results");
 }
 
 // ── Farthest (anti-similarity) ─────────────────
 
 #[test]
-fn candle_nl_provider_constructs_and_indexes_content() {
+fn pretrained_provider_constructs_and_indexes_content() {
     let _guard = shared_lock();
     let config = EstateConfiguration::new(Uuid::new_v4(), BackendConfiguration::InMemory);
     let storage: Arc<dyn Storage> = Arc::new(InMemoryStorage::new(config));
     let corpus = Corpus::open(
         storage,
-        EmbeddingModelConfig::CandleNL { provider: Box::new(FakeVectorProvider { dim: 384 }) },
+        EmbeddingModelConfig::Pretrained { provider: Box::new(FakeVectorProvider { dim: 384 }) },
     )
-    .expect("CandleNL config must open");
+    .expect("Pretrained config must open");
     corpus.ingest("content", "src", NOW_MILLIS).expect("ingest must succeed");
     assert_eq!(corpus.count().expect("count must succeed"), 1);
 }

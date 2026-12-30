@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Install-guard tests: gates 11 and 12, swap retries under the flip epoch.
 
 use super::*;

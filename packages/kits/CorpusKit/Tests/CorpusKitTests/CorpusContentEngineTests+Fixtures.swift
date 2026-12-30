@@ -39,7 +39,7 @@ extension CorpusContentEngineTests {
         -> (CorpusContentEngine, CorpusDocumentStore, SQLiteStorage, CorpusContentConfiguration)
     {
         let storage = try makeScratchStorage()
-        try await storage.migrate(to: CorpusSchemaProfile.standaloneDeclaration())
+        try await migrateStandaloneProfile(storage)
         let source = CorpusDocumentStore(storage: storage)
         try await source.put("direct training anchor", id: "anchor", now: now)
         let configuration = try CorpusContentConfiguration(mode: .attached, indexUnit: .wholeContent)
@@ -140,7 +140,7 @@ extension CorpusContentEngineTests {
         -> (CorpusContentEngine, CorpusDocumentStore, InMemoryStorage)
     {
         let storage = InMemoryStorage(configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-        try await storage.migrate(to: CorpusSchemaProfile.standaloneDeclaration())
+        try await migrateStandaloneProfile(storage)
         let store = CorpusDocumentStore(storage: storage)
         let configuration = try CorpusContentConfiguration(mode: .standalone, indexUnit: .wholeContent)
         let engine = try await CorpusContentEngine(
@@ -175,7 +175,7 @@ extension CorpusContentEngineTests {
         let storage = try makeScratchStorage()
         let configuration = try CorpusContentConfiguration(
             mode: .standalone, indexUnit: .wholeContent)
-        try await storage.migrate(to: CorpusSchemaProfile.standaloneDeclaration())
+        try await migrateStandaloneProfile(storage)
         let store = CorpusDocumentStore(storage: storage)
         let engine = try await CorpusContentEngine(
             storage: storage, configuration: configuration, source: store,

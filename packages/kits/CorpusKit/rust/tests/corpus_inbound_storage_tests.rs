@@ -1,11 +1,14 @@
-//! The inbound sync seam `CorpusInboundSyncStorage` over a base storage: one test per forwarded `Storage` method that has a trait default
-//! (table presence, bulk writes and options, index-drop windows, audit probe, maintenance and the rest).
+// codechi:test rit
 //! Past 150 lines: forwarding tests share the same wrapper and recorder setup.
 
 use super::forward_recording_storage::ForwardRecordingStorage;
 use corpus_kit::CorpusInboundSyncStorage;
 use persistence_kit::inmemory::InMemoryStorage;
-use persistence_kit::{BackendConfiguration, BulkWriteOptions, EstateConfiguration, SchemaDeclaration, Storage, StorageError, WalCheckpointMode, WalCheckpointResult};
+use persistence_kit::{
+    BackendConfiguration, BulkWriteOptions, Column, ColumnDeclaration, EstateConfiguration, GroupKey,
+    RowGroupCount, SchemaDeclaration, Storage, StorageError, StoragePredicate, TableDeclaration, TypedValue,
+    WalCheckpointMode, WalCheckpointResult,
+};
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -24,6 +27,29 @@ fn inbound_storage_forwards_has_no_tables() {
     base.open(&SchemaDeclaration::new("tx", 1, vec![])).unwrap();
     assert_eq!(base.has_no_tables(), Ok(false));
     assert_eq!(wrapper.has_no_tables(), Ok(false));
+}
+
+#[test]
+fn inbound_storage_forwards_count_grouped() {
+    let base: Arc<dyn Storage> = Arc::new(InMemoryStorage::new(EstateConfiguration::new(
+        Uuid::nil(),
+        BackendConfiguration::InMemory,
+    )));
+    let wrapper = CorpusInboundSyncStorage::new(Arc::clone(&base));
+    base.open(&SchemaDeclaration::new("sample", 1, vec![
+        TableDeclaration::new("items", vec![ColumnDeclaration::text("label")], vec!["label".into()]),
+    ])).unwrap();
+    for label in ["A", "a", "b"] {
+        base.row_store().insert("items", [("label".into(), TypedValue::Text(label.into()))].into()).unwrap();
+    }
+    assert_eq!(
+        wrapper.row_store().count_grouped(
+            "items",
+            &GroupKey::AsciiLowercased("label".into()),
+            Some(&StoragePredicate::Neq(Column::new("items", "label"), TypedValue::Text("b".into()))),
+        ),
+        Ok(vec![RowGroupCount { key: Some("a".into()), count: 2 }])
+    );
 }
 
 #[test]

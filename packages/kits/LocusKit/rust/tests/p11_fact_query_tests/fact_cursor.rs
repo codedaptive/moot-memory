@@ -1,3 +1,4 @@
+// codechi:test zit
 //! The fact cursor is filter-bound and expires when the snapshot changes.
 
 use locus_kit::drawer_store::DrawerStore;

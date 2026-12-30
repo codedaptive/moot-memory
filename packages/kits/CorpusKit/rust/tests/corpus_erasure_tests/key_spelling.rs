@@ -1,3 +1,4 @@
+// codechi:test rit
 // Past 150 lines: the § 10 R4-R6 and § 11 K1 cases, how the seam reads key and source spellings; R4 alone covers every UUID spelling on both tables.
 use super::*;
 

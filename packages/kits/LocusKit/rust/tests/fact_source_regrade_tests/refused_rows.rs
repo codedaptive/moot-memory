@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The inbound seam refuses malformed drawer and kg_facts rows and writes nothing.
 //!
 //! The demotion passes the table check (LOCUSKIT_SPEC § FACT_SOURCE_REGRADE, Scope, Accepted facts)
@@ -19,7 +20,7 @@ fn a_kg_facts_row_whose_id_or_source_is_not_text_is_refused_naming_the_column() 
         sent.insert("id".into(), TypedValue::Text("00000000-0000-4000-8000-00000000f0aa".into()));
         sent.insert(column.into(), TypedValue::Int(424_242));
         let before = f.storage.row_store().count("kg_facts", None).unwrap();
-        match InboundSyncStorage::new(f.storage.clone()).row_store().insert_sync("kg_facts", sent) {
+        match InboundSyncStorage::new(f.storage.clone(), crate::support::fixed_clock::fixed_clock()).row_store().insert_sync("kg_facts", sent) {
             Err(StorageError::TypeMismatch { column: named, .. }) => assert_eq!(named, column),
             other => panic!("{column}: expected a type mismatch, got {other:?}"),
         }
@@ -33,7 +34,7 @@ fn a_governed_column_sent_under_another_letter_case_is_refused_and_nothing_is_wr
     f.estate.mutate_at(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Restricted), None, MUTATE_NOW).unwrap();
     let fact = record(&f.storage, "kg_facts", ACTIVE);
     let drawer = record(&f.storage, "drawers", &f.source.id);
-    let seam = InboundSyncStorage::new(f.storage.clone());
+    let seam = InboundSyncStorage::new(f.storage.clone(), crate::support::fixed_clock::fixed_clock());
     // Each variant carries a value that would change what is stored, so an
     // admitted row would show: a new fact id, a lowered sensitivity, other
     // content or operational bits.
@@ -65,7 +66,7 @@ fn a_governed_column_sent_under_another_letter_case_is_refused_and_nothing_is_wr
 #[test]
 fn an_unreadable_adjective_bitmap_is_refused_on_drawers_and_kg_facts_naming_no_value() {
     let f = fixture();
-    let seam = InboundSyncStorage::new(f.storage.clone());
+    let seam = InboundSyncStorage::new(f.storage.clone(), crate::support::fixed_clock::fixed_clock());
     for (table, id) in [("drawers", f.source.id.as_str()), ("kg_facts", ACTIVE)] {
         let mut values = record(&f.storage, table, id);
         values.insert("adjectiveBitmap".into(), TypedValue::Text("3072-peer-value".into()));
@@ -81,7 +82,7 @@ fn a_drawer_or_fact_with_a_sensitivity_that_is_not_a_tier_is_refused_naming_no_v
     for raw in [8i64, 17, 50] {
         for path in ["insert_sync", "upsert_sync", "transaction"] {
             let f = fixture();
-            let seam = InboundSyncStorage::new(f.storage.clone());
+            let seam = InboundSyncStorage::new(f.storage.clone(), crate::support::fixed_clock::fixed_clock());
             // A held drawer and a held fact (the write would update them), and
             // a new drawer and a new fact (the write would insert them).
             let new_drawer = "00000000-0000-4000-8000-00000000d0aa";

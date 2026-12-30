@@ -85,7 +85,7 @@ public extension CorpusContentEngine {
     /// committed reader's, or without one, `own` when no engine queue write was
     /// open across the read. Otherwise it is nil, and that poll can neither empty
     /// the wait nor set a low.
-    private nonisolated func pollIngestDepth(
+    internal nonisolated func pollIngestDepth(
         queue: QueueKit, committed: PersistenceKitBackend?
     ) async throws -> (own: Int, committed: Int?) {
         if let committed {

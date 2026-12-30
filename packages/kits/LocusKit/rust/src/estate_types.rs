@@ -5,6 +5,7 @@
 
 mod estate_error;
 mod estate_error_display;
+mod estate_error_eq;
 mod estate_error_error;
 mod identity_key_unavailable_reason;
 mod lattice_anchor;

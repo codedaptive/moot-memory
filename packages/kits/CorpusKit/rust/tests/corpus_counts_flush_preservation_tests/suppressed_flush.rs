@@ -1,3 +1,4 @@
+// codechi:test rit
 // Past 150 lines: FP2, the guard does not swallow a flush that has vocabulary, and FP3, a suppressed flush keeps the migration's anchors, each with the scenario it pins.
 use super::*;
 

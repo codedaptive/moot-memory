@@ -69,7 +69,7 @@ extension FactSourceRegradeTests {
         sent["id"] = .text(arriving)
         let sentBits = bits(StorageRow(values: sent), "adjectiveBitmap")
         try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.elevated), now: filedAt)
-        _ = try await SensitivityFilteredStorage(wrapping: f.storage).rowStore.insertSync(table: "kg_facts", values: sent)
+        _ = try await SensitivityFilteredStorage(wrapping: f.storage, now: TestInstant.clock).rowStore.insertSync(table: "kg_facts", values: sent)
         let source = try await row(f.storage, "drawers", f.source.id)
         let stored = try await row(f.storage, "kg_facts", arriving)
         let demotion = try await demotionEvents(f.estate, arriving)

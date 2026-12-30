@@ -89,23 +89,6 @@ actor CoreAIEntrypointActor<Model: Sendable, Function: Sendable> {
     /// Where the model was loaded to run.
     func computePlacement() -> ComputePlacement { placement }
 
-    /// Load the asset again when the model asked for the engine, is on a
-    /// fallback, and the last re-attempt is at least `reattemptInterval` old
-    /// (`EngineLoadPolicy.reattemptDue`): the engine only, never the GPU
-    /// (`EngineLoadPolicy.dueReattempt`). A load that succeeds replaces the
-    /// model and puts it back on the engine; otherwise the fallback stays, its
-    /// reason updated when the attempt failed and kept when the re-attempt
-    /// ends by cancellation or death. Each attempt is bounded by the load bound
-    /// (`CoreAICallGate.reattemptLoad`). A model dead before the re-attempt
-    /// starts no load and nothing changes (dead is final for this model); the
-    /// same once a re-attempt load has overrun its bound. A model that dies
-    /// during the re-attempt (a concurrent call marks it) starts no further
-    /// load, and when the death is recorded before `dueReattempt`'s end check
-    /// nothing is installed: model, generation, functions and placement stay
-    /// as they were. A death the gate records after that check, before the
-    /// install, is not caught: the loaded model is installed (or the reason
-    /// updated), the gate keeps the dead mark, and the next run throws
-    /// `EncoderError.modelDead`.
     func reattemptEngine() async {
         guard let outcome = await policy.dueReattempt(
             requested: requestedUnit, placement: placement, last: lastReattempt, gate: gate,

@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The projection above the HNSW threshold is refused at the 40M ceiling.
 
 use super::*;

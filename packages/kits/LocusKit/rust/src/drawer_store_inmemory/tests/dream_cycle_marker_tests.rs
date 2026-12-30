@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Dream-cycle audit markers: the shared session bracket and the verb check.
 use super::*;
 
@@ -7,7 +8,7 @@ use super::*;
 fn dream_brackets_share_session() {
     let estate_uuid = Uuid::new_v4();
     let storage = Arc::new(InMemoryStorage::with_estate(estate_uuid));
-    let store = DrawerStoreCore::new(storage, NOW, None).unwrap();
+    let store = DrawerStoreCore::open_over(storage, NOW, None, false).unwrap();
 
     store
         .append_dream_cycle_marker("dreamStart", "cycle-7", NOW + 1_000)
@@ -38,7 +39,7 @@ fn dream_brackets_share_session() {
 #[test]
 fn dream_cycle_marker_rejects_arbitrary_verb() {
     let storage = Arc::new(InMemoryStorage::with_estate(Uuid::new_v4()));
-    let store = DrawerStoreCore::new(storage, NOW, None).unwrap();
+    let store = DrawerStoreCore::open_over(storage, NOW, None, false).unwrap();
 
     let err = store
         .append_dream_cycle_marker("dreamHijacked", "cycle-evil", NOW + 1_000)
@@ -62,7 +63,7 @@ fn dream_cycle_marker_rejects_arbitrary_verb() {
 #[test]
 fn dream_cycle_marker_accepts_every_defined_verb() {
     let storage = Arc::new(InMemoryStorage::with_estate(Uuid::new_v4()));
-    let store = DrawerStoreCore::new(storage, NOW, None).unwrap();
+    let store = DrawerStoreCore::open_over(storage, NOW, None, false).unwrap();
     for verb in crate::estate_verbs::audit_verbs::DREAM_CYCLE {
         store
             .append_dream_cycle_marker(verb, "cycle-defined", NOW + 1_000)

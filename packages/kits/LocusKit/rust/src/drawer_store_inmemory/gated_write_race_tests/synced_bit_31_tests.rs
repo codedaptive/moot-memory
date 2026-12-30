@@ -1,3 +1,4 @@
+// codechi:test zit
 //! A synced bit 31 survives every operational-bitmap writer.
 use super::*;
 

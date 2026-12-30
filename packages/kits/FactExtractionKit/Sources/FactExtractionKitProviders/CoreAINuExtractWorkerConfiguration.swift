@@ -9,10 +9,7 @@ public struct CoreAINuExtractWorkerConfiguration: Sendable, Equatable {
     public let maximumInputCharacters: Int
     public let maximumFactsPerSource: Int
     public let maximumNewTokens: Int
-    /// The export receipt's fixed prefill shape; the engine pads every prompt
-    /// to it. Passed in (and to `mootai serve` as `--prefill-tokens`) so no
-    /// host re-reads the receipt file after the package was charged.
-    public let prefillTokens: Int
+    public let prefillTokens: Int?
     /// The unit the Tiny prefers (`fact_extraction.extractor_unit`): the GPU
     /// by default, the Neural Engine for the trial. The compute ladder moves
     /// down from it. Passed to `mootai serve` as `--extractor-unit`.
@@ -22,7 +19,7 @@ public struct CoreAINuExtractWorkerConfiguration: Sendable, Equatable {
         assetURL: URL,
         tokenizerURL: URL,
         modelVersion: String,
-        prefillTokens: Int,
+        prefillTokens: Int?,
         engine: CoreAINuExtractEngineKind = .tiny,
         maximumInputCharacters: Int = 12_000,
         maximumFactsPerSource: Int = 16,
@@ -34,7 +31,7 @@ public struct CoreAINuExtractWorkerConfiguration: Sendable, Equatable {
               maximumInputCharacters > 0,
               maximumFactsPerSource > 0,
               maximumNewTokens > 0,
-              prefillTokens > 0 else {
+              prefillTokens.map({ $0 > 0 }) ?? true else {
             throw FactExtractionError.invalidRequest(
                 "NuExtract worker configuration contains an invalid path, empty identity, or zero bound")
         }
@@ -45,12 +42,10 @@ public struct CoreAINuExtractWorkerConfiguration: Sendable, Equatable {
         self.maximumInputCharacters = maximumInputCharacters
         self.maximumFactsPerSource = maximumFactsPerSource
         self.maximumNewTokens = maximumNewTokens
-        self.prefillTokens = prefillTokens
+        self.prefillTokens = prefillTokens ?? NuExtractPrefillShape.fixedWidth(assetURL: assetURL)
         self.preferredUnit = preferredUnit
     }
 
-    /// The options that host this extractor: `mootai serve`'s arguments
-    /// after `--` (`MootAIHosting.arguments(gpuFirst:)`).
     public var workerArguments: [String] {
         ["--asset", assetURL.path,
          "--tokenizer", tokenizerURL.path,
@@ -59,7 +54,7 @@ public struct CoreAINuExtractWorkerConfiguration: Sendable, Equatable {
          "--maximum-input-characters", String(maximumInputCharacters),
          "--maximum-facts", String(maximumFactsPerSource),
          "--maximum-new-tokens", String(maximumNewTokens),
-         "--prefill-tokens", String(prefillTokens),
+         "--prefill-tokens", String(prefillTokens ?? NuExtractPrefillShape.defaultTokens),
          "--extractor-unit", preferredUnit.rawValue]
     }
 
@@ -77,7 +72,8 @@ public struct CoreAINuExtractWorkerConfiguration: Sendable, Equatable {
         var fields = ["engine": engine.rawValue, "modelVersion": modelVersion,
             "asset": assetURL.standardizedFileURL.path, "tokenizer": tokenizerURL.standardizedFileURL.path,
             "input": String(maximumInputCharacters), "facts": String(maximumFactsPerSource),
-            "output": String(maximumNewTokens), "prefill": String(prefillTokens)]
+            "output": String(maximumNewTokens)]
+        if let prefillTokens { fields["prefill"] = String(prefillTokens) }
         if preferredUnit != .gpu { fields["unit"] = preferredUnit.rawValue }
         return String(decoding: (try? JSONSerialization.data(withJSONObject: fields, options: [.sortedKeys, .withoutEscapingSlashes])) ?? Data(), as: UTF8.self)
     }

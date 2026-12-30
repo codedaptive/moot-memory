@@ -27,21 +27,27 @@ struct CoreAICrossEncoderScorer: CrossEncoderPairScorer {
     init(asset: URL, maxTokens: Int, preferring unit: FactComputeUnit) {
         self.maxTokens = maxTokens
         load = BonsaiModelLoad {
-            let model = try await CoreAIModelLoad.model(contentsOf: asset, preferring: unit.modelComputeUnit,
-                                                         name: "cross-encoder judge")
-            return try Self.loaded(model, maxTokens: maxTokens)
+            let (model, embed, encode) = try await CoreAIModelLoad.model(
+                contentsOf: asset, preferring: unit.modelComputeUnit, name: "cross-encoder judge"
+            ) { model -> (AIModel, InferenceFunction, InferenceFunction) in
+                guard let embed = try model.loadFunction(named: "embed_l\(maxTokens)"),
+                      let encode = try model.loadFunction(named: "encode_l\(maxTokens)") else {
+                    throw Self.refusal(maxTokens: maxTokens)
+                }
+                return (model, embed, encode)
+            }
+            return try Self.loaded(model, embed: embed, encode: encode, maxTokens: maxTokens)
         }
     }
 
-    /// `model`'s two functions, checked against the signature above.
-    ///
-    /// - Throws: `FactExtractionError.invalidRequest` for any other signature or length.
-    private static func loaded(_ model: AIModel, maxTokens: Int) throws -> Loaded {
-        let refusal = FactExtractionError.invalidRequest("cross-encoder judge asset is not embed_l\(maxTokens) input_ids -> embeddings, "
+    private static func refusal(maxTokens: Int) -> FactExtractionError {
+        .invalidRequest("cross-encoder judge asset is not embed_l\(maxTokens) input_ids -> embeddings, "
             + "encode_l\(maxTokens) embeddings, attention_mask -> p_true")
-        guard let embed = try model.loadFunction(named: "embed_l\(maxTokens)"),
-              let encode = try model.loadFunction(named: "encode_l\(maxTokens)"),
-              Set(embed.descriptor.inputNames) == ["input_ids"],
+    }
+
+    private static func loaded(_ model: AIModel, embed: InferenceFunction, encode: InferenceFunction,
+                               maxTokens: Int) throws -> Loaded {
+        guard Set(embed.descriptor.inputNames) == ["input_ids"],
               Set(encode.descriptor.inputNames) == ["embeddings", "attention_mask"],
               case .ndArray(let ids)? = embed.descriptor.inputDescriptor(of: "input_ids"),
               ids.shape == [1, maxTokens], ids.scalarType == .int32,
@@ -52,7 +58,7 @@ struct CoreAICrossEncoderScorer: CrossEncoderPairScorer {
               case .ndArray(let mask)? = encode.descriptor.inputDescriptor(of: "attention_mask"),
               mask.shape == [1, maxTokens], mask.scalarType == .float16,
               case .ndArray(let p)? = encode.descriptor.outputDescriptor(of: "p_true"), p.shape == [1], p.scalarType == .float32 else {
-            throw refusal
+            throw refusal(maxTokens: maxTokens)
         }
         return Loaded(model: model, embed: embed, encode: encode, mask: mask)
     }

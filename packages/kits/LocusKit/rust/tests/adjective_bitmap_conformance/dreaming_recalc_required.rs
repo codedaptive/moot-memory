@@ -1,3 +1,4 @@
+// codechi:test zit
 //! The dreaming-recalc-required flag at adjective bit 26.
 //!
 //! Dreaming_recalc_required (cookbook §2.3 bit 26)

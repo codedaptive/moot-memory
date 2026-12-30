@@ -1,3 +1,4 @@
+// codechi:test zit
 // index_read_tests.rs: index-state reads and lifecycle filters.
 
 use crate::error::CorpusKitResult;

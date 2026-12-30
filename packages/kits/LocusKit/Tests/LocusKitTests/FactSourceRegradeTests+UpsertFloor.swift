@@ -14,7 +14,7 @@ extension FactSourceRegradeTests {
         try await file(f, Self.secretID, adjective: with(source & ~63, sensitivity: 48))
         var lowered = try await record(f.storage, "kg_facts", Self.secretID)
         lowered["adjectiveBitmap"] = .bitmap(source & ~63)
-        _ = try await SensitivityFilteredStorage(wrapping: f.storage, ceiling: .secret).rowStore.upsertSync(
+        _ = try await SensitivityFilteredStorage(wrapping: f.storage, ceiling: .secret, now: TestInstant.clock).rowStore.upsertSync(
             table: "kg_facts", values: lowered, conflictColumns: ["id"])
         let secret = try await row(f.storage, "kg_facts", Self.secretID)
         #expect((bits(secret, "adjectiveBitmap") >> 6) & 63 == 48, "still secret")
@@ -23,7 +23,7 @@ extension FactSourceRegradeTests {
         // A floorless fact filed normal: a peer's tightened upsert, then its
         // relaxed one, leave it back at normal with the floor recorded.
         try await file(f, Self.acceptedID, adjective: source & ~63)
-        let seam = SensitivityFilteredStorage(wrapping: f.storage, ceiling: .secret)
+        let seam = SensitivityFilteredStorage(wrapping: f.storage, ceiling: .secret, now: TestInstant.clock)
         for sensitivity in [Int64(16), 0] {
             var upsert = try await record(f.storage, "kg_facts", Self.acceptedID)
             upsert["adjectiveBitmap"] = .bitmap(with(source & ~63, sensitivity: sensitivity))
@@ -38,7 +38,7 @@ extension FactSourceRegradeTests {
     @Test("an upsert of a held fact row never lowers it below its held source, whatever its floor: neither its exportability nor a sensitivity its source was tightened to")
     func aHeldRowUpsertNeverLowersItBelowItsSource() async throws {
         let f = try await fixture()
-        let seam = SensitivityFilteredStorage(wrapping: f.storage, ceiling: .secret)
+        let seam = SensitivityFilteredStorage(wrapping: f.storage, ceiling: .secret, now: TestInstant.clock)
         let held = bits(try await row(f.storage, "kg_facts", Self.active), "adjectiveBitmap")
         // At its source's access, no floor recorded: a re-delivery sends it public.
         var upsert = try await record(f.storage, "kg_facts", Self.active)

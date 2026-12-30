@@ -1,3 +1,4 @@
+// codechi:test rit
 //! `add_kg_fact`, `kg_facts_for_drawer` and `all_kg_facts` emit metrics.
 //!
 //! §4 KGFact emissions

@@ -1,5 +1,6 @@
 import FactExtractionKit
 @testable import FactExtractionKitProviders
+import FactExtractionKitTestSupport
 import Foundation
 import Testing
 
@@ -9,7 +10,7 @@ import Testing
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let url = root.appendingPathComponent("tokenizer.json")
-        try Data(CrossEncoderJudgeTestSupport.tokenizer.utf8).write(to: url)
+        try Data(CrossEncoderJudgeV2Package.tokenizer.utf8).write(to: url)
         let tokenizer = try CrossEncoderTokenizer(url: url)
         let scorer = CrossEncoderJudgeTestSupport.Scorer()
         let judge = CrossEncoderJudge(tokenizer: tokenizer, scorer: scorer, maxTokens: 512, format: .chunkmaxV2, rungs: [64, 128, 256, 512])

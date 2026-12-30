@@ -1,3 +1,4 @@
+// codechi:test zit
 use crate::adjectives::State;
 
 // --- State raw values (bits 0–5, cookbook §2.3 scale-gapped) ---

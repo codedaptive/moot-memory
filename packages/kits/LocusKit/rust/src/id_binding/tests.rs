@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::*;
 use persistence_kit::predicate::StoragePredicate;
 use persistence_kit::types::{Column, TypedValue};

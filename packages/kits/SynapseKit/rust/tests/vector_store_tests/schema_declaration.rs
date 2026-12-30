@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The schema declaration: its version, indexes, tables and migrations.
 
 use super::*;

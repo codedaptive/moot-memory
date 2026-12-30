@@ -1,3 +1,4 @@
+// codechi:test zut
 use super::*;
 
 // ─── I-4 sentinel with surviving v3 vocab rows ───────────────────────────────

@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The content-derived `ssc_facts` column and the span-index bit (27): written, read back and cleared with content.
 use super::*;
 

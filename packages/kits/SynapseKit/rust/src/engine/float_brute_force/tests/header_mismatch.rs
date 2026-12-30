@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Regression: a header/storage mismatch must not panic.
 
 use super::*;

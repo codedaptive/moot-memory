@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Float-coherence tests: each metric's ordering and the bounded tie edge.
 
 use super::*;

@@ -1,3 +1,4 @@
+// codechi:test zit
 use locus_kit::fact_extractor_model_store::FactExtractorModelRow;
 
 fn row(active: bool) -> FactExtractorModelRow {

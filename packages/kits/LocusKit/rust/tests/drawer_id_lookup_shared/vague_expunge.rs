@@ -1,3 +1,4 @@
+// codechi:test rit
 //! A vague expunge clears every constituent spelling.
 
 use locus_kit::adjectives::AdjectiveSensitivity;

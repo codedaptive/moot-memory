@@ -1,22 +1,7 @@
+// codechi:test rit
 extern crate sqlcipher;
 
-use std::path::Path;
-
 use rusqlite::Connection;
-
-fn vendored_define(rel: &str, name: &str) -> String {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../libs/SQLCipher/Sources/SQLCipher")
-        .join(rel);
-    let text = std::fs::read_to_string(&path)
-        .unwrap_or_else(|err| panic!("read {}: {err}", path.display()));
-    text.lines()
-        .find_map(|line| match line.split_whitespace().collect::<Vec<_>>()[..] {
-            ["#define", found, value] if found == name => Some(value.trim_matches('"').to_string()),
-            _ => None,
-        })
-        .unwrap_or_else(|| panic!("no #define {name} in {}", path.display()))
-}
 
 fn open_linked_engine() -> Connection {
     persistence_kit::sqlite_open_v2(":memory:", rusqlite::OpenFlags::default())
@@ -27,9 +12,7 @@ fn open_linked_engine() -> Connection {
 #[test]
 fn linked_sqlite_version_number_matches_vendored_amalgamation() {
     let _engine = open_linked_engine();
-    let expected: i32 = vendored_define("include/sqlite3.h", "SQLITE_VERSION_NUMBER")
-        .parse()
-        .expect("SQLITE_VERSION_NUMBER is an integer");
+    let expected = sqlcipher::vendored_engine_version().sqlite_version_number;
     assert_eq!(
         rusqlite::version_number(),
         expected,
@@ -45,11 +28,7 @@ fn linked_sqlcipher_cipher_version_matches_vendored_amalgamation() {
         .query_row("PRAGMA cipher_version", [], |row| row.get(0))
         .expect("PRAGMA cipher_version must return a row: the linked engine is not SQLCipher");
     let cipher_version = cipher_version.expect("PRAGMA cipher_version returned NULL");
-    let expected = format!(
-        "{} {}",
-        vendored_define("sqlite3.c", "CIPHER_VERSION_NUMBER"),
-        vendored_define("sqlite3.c", "CIPHER_VERSION_BUILD")
-    );
+    let expected = sqlcipher::vendored_engine_version().cipher_version;
     assert_eq!(
         cipher_version, expected,
         "the linked SQLCipher is not the vendored amalgamation's: a bundled-sqlcipher* rusqlite \

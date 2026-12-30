@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Installing reports whether a source is installed, and `None` clears it.
 
 use std::collections::{BTreeMap, BTreeSet};

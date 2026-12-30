@@ -1,3 +1,4 @@
+// codechi:test rit
 //! An attacker's row joined to an accepted row's lineage cannot get that row scrubbed by expunge.
 
 use std::sync::Arc;

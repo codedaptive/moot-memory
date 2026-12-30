@@ -1,3 +1,4 @@
+// codechi:test zit
 use super::*;
 
 // ── §6a: CorpusContentEngine::score_sub_spans delegation ─────────────────────
@@ -50,11 +51,9 @@ fn engine_score_sub_spans_absent_candidate_omitted() {
 fn corpus_score_sub_spans_chunk_path_returns_results() {
     let _guard = shared_lock();
     let storage = in_memory_storage();
-    // CandleNL carries any EmbeddingProvider.
-    // DirectionalProvider maps text to a one-hot 384-d slot.
     let corpus = Corpus::open(
         Arc::clone(&storage),
-        EmbeddingModelConfig::CandleNL {
+        EmbeddingModelConfig::Pretrained {
             provider: Box::new(DirectionalProvider),
         },
     )

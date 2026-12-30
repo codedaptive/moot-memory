@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Every literal in the shared vector `../Tests/Conformance/json_float_parse_v1.json`
 //! parses to the vector's binary64 bits through serde_json (built with
 //! `float_roundtrip` in every workspace member) and through the canonical

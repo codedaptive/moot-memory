@@ -18,11 +18,6 @@ extension FactSourceRegrade {
         adjective & stateField == Int64(RowState.accepted.rawValue)
     }
 
-    /// The `RowState` that `adjective` names in its state field (bits 0-5), or
-    /// `nil` when that raw is not a declared state (the gaps 4-15, 20-31 and
-    /// 34-63). Reads no other bit. A `nil` is never mapped to `.active`: a
-    /// caller that must refuse an undeclared state tests for it. The mask keeps
-    /// the value in 0...63, so the `UInt8` conversion cannot trap.
     static func declaredState(_ adjective: Int64) -> RowState? {
         RowState(rawValue: UInt8(adjective & stateField))
     }

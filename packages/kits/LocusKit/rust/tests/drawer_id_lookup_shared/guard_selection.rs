@@ -1,3 +1,4 @@
+// codechi:test rit
 //! A guard decided on the exact copy never selects another spelling that would pass it.
 
 use locus_kit::error::LocusKitError;

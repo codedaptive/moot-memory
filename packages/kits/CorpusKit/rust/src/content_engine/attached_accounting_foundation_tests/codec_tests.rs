@@ -1,3 +1,4 @@
+// codechi:test zit
 // codec_tests.rs: the binding and snapshot codecs: wire vectors, raw UTF-8 identity and malformed frames.
 
 use crate::engine::ingest_accounting_schema::{

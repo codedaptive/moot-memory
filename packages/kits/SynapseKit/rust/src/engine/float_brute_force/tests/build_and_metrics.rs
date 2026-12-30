@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Build, and the cosine, L2 and dot metrics.
 
 use super::*;

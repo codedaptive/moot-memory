@@ -2,6 +2,7 @@
 // drain worker, with the production lease timers or given ones.
 
 use super::*;
+use crate::carried_claim_window::CarriedClaimWindow;
 
 impl CorpusContentEngine {
     /// Mount the engine's ingest queue and start its drain worker.
@@ -11,7 +12,6 @@ impl CorpusContentEngine {
         self.mount_ingest_queue_with(DrainTimers::default())
     }
 
-    /// `mount_ingest_queue` with the drain worker's lease timers given.
     pub(super) fn mount_ingest_queue_with(self: &Arc<Self>, timers: DrainTimers) -> CorpusKitResult<()> {
         let mut guard = self
             .queue_state()
@@ -22,8 +22,8 @@ impl CorpusContentEngine {
         }
 
         let mut drain_lease: Option<DrainLease> = None;
-        let backend: Box<dyn QueueBackend> = match &self.storage_ref().configuration().backend {
-            BackendConfiguration::Sqlite { path, .. } => {
+        let backend: Box<dyn QueueBackend> = match self.encode_lease_dir() {
+            Some(estate_dir) => {
                 let sibling_cfg = self
                     .storage_ref()
                     .configuration()
@@ -31,10 +31,6 @@ impl CorpusContentEngine {
                     .map_err(|e| {
                         CorpusKitError::StoreUnavailable(format!("queue_sibling: {e:?}"))
                     })?;
-                let estate_dir = std::path::Path::new(path)
-                    .parent()
-                    .map(|p| p.to_path_buf())
-                    .unwrap_or_else(|| std::path::PathBuf::from("."));
                 let owner = format!("pid-{}-{:p}", std::process::id(), Arc::as_ptr(self));
                 drain_lease = Some(DrainLease::new(&estate_dir, "encode", owner));
                 let qs = SqliteStorage::new(sibling_cfg).map_err(|e| {
@@ -46,7 +42,7 @@ impl CorpusContentEngine {
                 })?;
                 Box::new(PersistenceKitBackend::new(qs))
             }
-            _ => {
+            None => {
                 let storage = Arc::new(InMemoryStorage::with_estate(content_queue_store_id()));
                 PersistenceKitBackend::open_schema(storage.as_ref()).map_err(|e| {
                     CorpusKitError::StoreUnavailable(format!("content queue open_schema: {e:?}"))
@@ -76,31 +72,39 @@ impl CorpusContentEngine {
         // pass ends. Only `drop_ingest_queue` guarantees the worker's exit: it
         // awaits it before returning.
         let worker_engine = Arc::downgrade(self);
-        #[cfg(test)]
-        let lease_trace = Arc::new(DrainLeaseTrace::default());
-        #[cfg(test)]
-        let worker_lease_trace = Arc::clone(&lease_trace);
-        // The claim limit in force here governs this queue's worker for its life.
+        let claim_gate = self.claim_gate.clone();
+        #[cfg(any(test, feature = "test-seams"))]
+        let worker_lease_trace = {
+            *self.lease_trace.snapshot.lock().unwrap_or_else(std::sync::PoisonError::into_inner) =
+                ContentDrainLeaseObservation::default();
+            Arc::clone(&self.lease_trace)
+        };
         let claim_limit = CarriedClaimLimit::capture();
+        let claim_window = CarriedClaimWindow::capture();
         let handle = std::thread::Builder::new()
             .name("corpus-content-drain".to_string())
             .spawn(move || {
-                claim_limit.run(|| run_content_drain_loop(
+                claim_limit.run(|| claim_window.run(|| run_content_drain_loop(
                     worker_engine, worker_queue, worker_terminal_completions,
-                    worker_stop, drain_lease, timers,
-                    #[cfg(test)]
+                    worker_stop, drain_lease, claim_gate, timers,
+                    #[cfg(any(test, feature = "test-seams"))]
                     worker_lease_trace,
-                ));
+                )));
             })
             .map_err(|e| CorpusKitError::StoreUnavailable(format!("content drain spawn: {e}")))?;
 
+        *self.rebuild_duty.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(
+            crate::bm25_rebuild_duty::BM25RebuildDuty::start(
+                queue.clone(), self.claim_gate.clone(), self.inverted_index.clone(),
+            ),
+        );
         *guard = Some(ContentQueueState {
             queue,
             terminal_completions,
             stop,
             worker: Some(handle),
             #[cfg(test)]
-            lease_trace,
+            lease_trace: Arc::clone(&self.lease_trace),
         });
         Ok(())
     }

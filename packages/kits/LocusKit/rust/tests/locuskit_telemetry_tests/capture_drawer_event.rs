@@ -1,3 +1,4 @@
+// codechi:test rit
 //! `Estate::capture` emits one capture event and epoch-seconds metrics.
 //!
 //! §7 Event emission — Estate::capture / capture_tunnel / capture_batch

@@ -113,11 +113,10 @@ impl Corpus {
             self.record_committed_window(&derived, &inserted)?;
             canonical.extend(derived.into_iter().flatten());
         }
-        // Each shard contains only actual canonical changes. Chunk IDs are unique across
-        // these results, even when several submitted items name the same incarnation.
-        let shard_paths = std::thread::scope(|scope| -> CorpusKitResult<Vec<String>> {
+        let shards = std::thread::scope(|scope| -> CorpusKitResult<Vec<_>> {
             let handles: Vec<_> = canonical.chunks(canonical.len().div_ceil(workers).max(1)).enumerate().map(|(i, chunks)| {
-                scope.spawn(move || -> CorpusKitResult<String> {
+                scope.spawn(move || -> CorpusKitResult<_> {
+                    let mut postings = Vec::with_capacity(chunks.len());
                     let path = shard_dir.join(format!("import-shard-{estate_stem}-w{i}.sqlite")).to_string_lossy().to_string();
                     let mut shard = IngestPostingsShard::create(&path, self.storage.configuration())
                         .map_err(|e| CorpusKitError::StoreUnavailable(e.to_string()))?;
@@ -125,18 +124,22 @@ impl Corpus {
                         let tokens = default_keyword_tokens(&chunk.text);
                         let mut tf = std::collections::HashMap::new();
                         for token in &tokens { *tf.entry(token.clone()).or_insert(0) += 1; }
-                        if !tokens.is_empty() { shard.add(&chunk.id.to_string(), &tf, tokens.len()); }
+                        if tokens.is_empty() { continue; }
+                        let id = chunk.id.to_string();
+                        shard.add(&id, &tf, tokens.len());
+                        postings.push((id, tf, tokens.len()));
                     }
-                    shard.finish().map_err(|e| CorpusKitError::StoreUnavailable(e.to_string()))
+                    let path = shard.finish().map_err(|e| CorpusKitError::StoreUnavailable(e.to_string()))?;
+                    Ok((path, postings))
                 })
             }).collect();
             handles.into_iter().map(|handle| handle.join()
                 .map_err(|_| CorpusKitError::StoreUnavailable("import shard worker panicked".into()))?).collect()
         })?;
-        for path in &shard_paths {
-            self.inverted_index.merge_shard(path)
+        for (path, postings) in shards {
+            self.inverted_index.merge_shard(&path, &postings)
                 .map_err(|e| CorpusKitError::StoreUnavailable(format!("shard merge: {e:?}")))?;
-            IngestPostingsShard::remove_file(path);
+            IngestPostingsShard::remove_file(&path);
         }
         // NO bootstrap train, NO embed — Corpus::reindex trains on the full
         // corpus and embeds every chunk ONCE after coverage completes.

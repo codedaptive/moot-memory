@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Tombstone skips targets and siblings above the unlock or outside the exportable-only posture.
 //! It stays over 150 lines: one behaviour's tests, under 300 (small-files rule 4).
 use super::*;

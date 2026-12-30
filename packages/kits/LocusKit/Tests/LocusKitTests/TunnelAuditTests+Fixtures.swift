@@ -202,4 +202,6 @@ final class TunnelAuditStorage: Storage, @unchecked Sendable {
     func migrate(to schema: SchemaDeclaration) async throws {
         try await inner.migrate(to: schema)
     }
+    func openExistingForUpgrade(schema: SchemaDeclaration) async throws { try await inner.openExistingForUpgrade(schema: schema) }
+    func databaseHasUserTables() async throws -> Bool { try await inner.databaseHasUserTables() }
 }

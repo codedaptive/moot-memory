@@ -1,5 +1,26 @@
+// codechi:test zut
 // Past 150 lines: nine short InvertedIndex edge cases (k bounds, empty and unknown queries, tie-break, rounding, BM25 routing), one table of boundaries.
 use super::*;
+
+#[test]
+fn zero_score_hits_are_not_returned() {
+    let index = make_index(vec![(0, vec![
+        ("aardvark", 0), ("alpha", 300), ("bravo", 100), ("excluded", 200),
+    ])], 4);
+    let query = bm25_query(&[0]);
+    let rows = [
+        ("wand", index.top_k(&query, 10, Algorithm::Wand), &["alpha", "excluded", "bravo"][..]),
+        ("block_max_wand", index.top_k(&query, 10, Algorithm::BlockMaxWand), &["alpha", "excluded", "bravo"][..]),
+        ("exhaustive_scan", index.exhaustive_scan(&query, 10), &["alpha", "excluded", "bravo"][..]),
+        ("scoped_top_k", index.scoped_top_k(&query, 10, &|id| id != "excluded"), &["alpha", "bravo"][..]),
+    ];
+    let mut failures = Vec::new();
+    for (name, hits, expected) in rows {
+        let ids: Vec<_> = hits.iter().map(|hit| hit.item_id.as_str()).collect();
+        if ids != expected { failures.push(format!("{name}: expected {expected:?}, got {ids:?}")); }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
 
 // MARK: — InvertedIndex edge cases
 

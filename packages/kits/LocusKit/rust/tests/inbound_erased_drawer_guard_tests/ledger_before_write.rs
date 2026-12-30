@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The ledger entry is inserted before the write.
 
 use locus_kit::inbound_sync::InboundSyncStorage;
@@ -22,7 +23,7 @@ fn a_peer_erase_whose_write_fails_inside_a_caught_block_stays_ledgered() {
         file(&e, ID);
         let peer_copy = sent_row(e.raw.as_ref(), ID);
         let held = drawer_rows(e.raw.as_ref(), ID);
-        let seam = InboundSyncStorage::new(e.raw.clone());
+        let seam = InboundSyncStorage::new(e.raw.clone(), crate::support::fixed_clock::fixed_clock());
         let mut caught = Ok(());
         seam.transaction(IsolationLevel::Serializable, &mut |txn| {
             caught = txn.row_store().insert_sync("drawers", erase_marker(&peer_copy)).map(|_| ());

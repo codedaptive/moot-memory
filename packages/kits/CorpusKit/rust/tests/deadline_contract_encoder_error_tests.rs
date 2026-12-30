@@ -1,3 +1,4 @@
+// codechi:test zit
 use corpus_kit::encoder::EncoderError;
 
 #[test]

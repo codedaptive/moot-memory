@@ -2,10 +2,6 @@
 // (HF `tokenizers` over the same vocab.txt, `truncation="longest_first"`):
 // ids, segment ids and the truncation boundary.
 //
-// The id arrays live in the shared fixture
-// (SynapseKit/Tests/Fixtures/encoder/cross_encoder_tokenizer_parity.json),
-// which the Rust candle test also reads. Do not duplicate the arrays here.
-//
 // Failure modes: a missing middle `[SEP]`, segment ids that start at the
 // wrong position, truncation that trims the shorter sequence or the wrong
 // side of a tie.

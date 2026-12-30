@@ -41,13 +41,21 @@ pub(super) struct IngestFixture {
 
 impl IngestFixture {
     pub(super) fn new(tag: &str, at_top: bool) -> Self {
+        Self::with_peer_leases(tag, at_top, true)
+    }
+
+    pub(super) fn with_live_drainer(tag: &str) -> Self {
+        Self::with_peer_leases(tag, false, false)
+    }
+
+    fn with_peer_leases(tag: &str, at_top: bool, hold_leases: bool) -> Self {
         use persistence_kit::EstateConfiguration;
 
         let scratch = crate::test_scratch::ScratchDir::new(tag);
         let path = scratch.file("estate.sqlite3");
         let estate_dir = std::path::Path::new(&path).parent().expect("estate parent").to_path_buf();
         let peer = format!("pid-{}-{tag}-peer", std::process::id());
-        let leases: Vec<DrainLease> = ["encode", "import"].into_iter().map(|stream| {
+        let leases: Vec<DrainLease> = ["encode", "import"].into_iter().filter(|_| hold_leases).map(|stream| {
             let lease = DrainLease::new(&estate_dir, stream, peer.clone());
             assert!(lease.try_acquire(1e20));
             lease

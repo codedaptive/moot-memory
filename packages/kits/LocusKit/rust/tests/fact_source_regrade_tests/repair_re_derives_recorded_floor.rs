@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The upgrade repair re-derives a recorded all-field floor per field and keeps a
 //! demoted fact's floor whole, once.
 //!

@@ -1,3 +1,4 @@
+// codechi:test rit
 // Past 150 lines: two cases of the reference-only encode queue, reclaim after a restart and the pending upserts a live peer leaves, each with its own setup.
 use super::*;
 
@@ -11,9 +12,7 @@ fn orphaned_content_reference_is_reclaimed_and_hydrated_after_restart() {
     use queuekit::{Job, JobId, QueueBackend, HLC};
 
     let (storage, _temp_dir, sqlite_path) = make_scratch_storage();
-    storage
-        .migrate(&corpus_kit::standalone_declaration(false))
-        .expect("standalone content schema");
+    crate::common::schema_store::migrate_standalone_profile(storage.as_ref(), false);
     let source = Arc::new(CorpusDocumentStore::new(Arc::clone(&storage)));
     let record = source
         .put(
@@ -106,9 +105,7 @@ fn orphaned_content_reference_is_reclaimed_and_hydrated_after_restart() {
 #[test]
 fn live_encode_content_ids_lists_pending_upserts() {
     let (storage, _temp_dir, sqlite_path) = make_scratch_storage();
-    storage
-        .migrate(&corpus_kit::standalone_declaration(false))
-        .expect("standalone content schema");
+    crate::common::schema_store::migrate_standalone_profile(storage.as_ref(), false);
     let source = Arc::new(CorpusDocumentStore::new(Arc::clone(&storage)));
     let estate_dir = std::path::Path::new(&sqlite_path)
         .parent()

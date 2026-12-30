@@ -4,61 +4,56 @@ import CorpusKitProviders
 import Darwin
 import FactExtractionKit
 @testable import FactExtractionKitProviders
+import FactExtractionKitTestSupport
 import Foundation
 import ModelRuntimeKit
 import ModelRuntimeKitProviders
 import Testing
 
 @Suite struct ArcticFP16LiveIntegrationTests {
-    private struct Reference: Decodable {
-        struct Length: Decodable {
-            struct Span: Decodable {
-                let rowID: String
-                let spanIndex: Int
-                let text: String
-                let inputIDs: [Int32]
-                let probabilities: [Double]
-                enum CodingKeys: String, CodingKey {
-                    case rowID = "row_id", spanIndex = "span_index", text, inputIDs = "input_ids", probabilities
-                }
-            }
-            let length: Int
-            let spans: [Span]
-        }
-        let labels: [String]
-        let temperature: Double
-        let lengths: [Length]
-    }
-
     @Test(.enabled(if: ProcessInfo.processInfo.environment["MOOT_ARCTIC_FP16_MEMBER"]?.isEmpty == false,
                    "set MOOT_ARCTIC_FP16_MEMBER to the member folder"))
-    func scoresFP16Member() async throws {
+    func fp16MemberMatchesReferenceAtEveryLength() async throws {
         let folder = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["MOOT_ARCTIC_FP16_MEMBER"]),
                          isDirectory: true)
         let member = folder.lastPathComponent
         try reportReceipt(folder: folder)
         let manifest = try ArcticMemberManifest(directory: folder)
-        let reference = try JSONDecoder().decode(Reference.self, from: Data(contentsOf: folder.appendingPathComponent("reference.json")))
+        let reference = try ArcticLengthsReference(contentsOf: folder)
         try #require(reference.labels == manifest.labels)
         let file = try ArcticMemberTokenizer.File.present(in: folder)
         let tokenizer = try ArcticMemberTokenizer(directory: folder, file: file, vocabID: "arctic-fp16-live")
         let padTokenID = tokenizer.padTokenID
         let placements = ModelPlacements()
         let name = "arctic finder member \(member)"
-        let model = try await CoreAIModelLoad.model(contentsOf: folder.appendingPathComponent("selector.aimodel"),
-                                                    preferring: .neuralEngine, name: name, recordingIn: placements)
+        let descriptor = try arcticMemberDescriptor(folder)
+        let compiles = await ModelCompileAhead.compile(
+            descriptor,
+            loaders: ModelHostLoaders(backendRegistrations: [FactExtractionHostRegistration.registration]),
+            units: [.neuralEngine], announce: { _, _ in })
+        for compile in compiles {
+            print("Arctic FP16 live \(member) compile_ahead \(compile.unit.rawValue): \(compile.outcome)")
+        }
+        let (model, functions) = try await CoreAIModelLoad.model(
+            contentsOf: folder.appendingPathComponent("selector.aimodel"), preferring: .neuralEngine, name: name,
+            recordingIn: placements
+        ) { model in
+            (model, try ArcticGraphForm.finderMember.functions(lengths: manifest.sequenceLengths,
+                                                               load: { try model.loadFunction(named: $0) }))
+        }
         let placement = try #require(placements.all().first { $0.model == name })
         #expect(placement.unit == .neuralEngine)
+        let fallback = placement.fallbackReason.map { " fallback_reason \($0)" } ?? ""
         let graphs = try ArcticGraphForm.finderMember.graphs(
-            lengths: manifest.sequenceLengths, headOrder: ["categories"], tokenizer: file,
-            outputs: { Array($0.descriptor.outputNames) }, inputs: { GraphInput.inputs(of: $0) },
-            load: { try model.loadFunction(named: $0) })
+            functions, headOrder: ["categories"], tokenizer: file,
+            outputs: { Array($0.descriptor.outputNames) }, inputs: { CoreAIFunctionDescriber.inputs(of: $0) })
         for length in manifest.sequenceLengths {
             let entry = try #require(graphs[length])
             let lengthReference = try #require(reference.lengths.first { $0.length == length })
             let spans = lengthReference.spans.prefix(64)
             try #require(!spans.isEmpty)
             var maximum = 0.0
+            var over: [String] = []
             for span in spans {
                 try #require(span.probabilities.count == manifest.labels.count)
                 var tokens = span.inputIDs
@@ -70,16 +65,18 @@ import Testing
                 let removed = outputs.remove("categories")?.ndArray
                 let array = try #require(removed)
                 let logits = try ArcticGraphForm.finderMember.logits(array, count: manifest.labels.count)
-                for (logit, expected) in zip(logits, span.probabilities) {
+                for (label, (logit, expected)) in zip(manifest.labels, zip(logits, span.probabilities)) {
                     let probability = 1 / (1 + exp(-Double(logit) / manifest.temperature))
                     let difference = abs(probability - expected)
                     #expect(difference.isFinite)
                     maximum = max(maximum, difference)
+                    if difference > 0.01 { over.append("\(span.rowID)#\(span.spanIndex)/\(label): product \(probability), lab \(expected)") }
                 }
             }
             let peak = try Self.peakFootprint()
-            print("Arctic FP16 live \(member) main_l\(length): loaded_on \(placement.unit.rawValue) measured_peak_bytes \(peak) max_abs_dp \(String(format: "%.6f", maximum)) spans \(spans.count)")
-            #expect(maximum <= 0.01)
+            print("Arctic FP16 live \(member) main_l\(length): loaded_on \(placement.unit.rawValue) measured_peak_bytes \(peak) max_abs_dp \(String(format: "%.6f", maximum)) spans \(spans.count) over_tolerance \(over.count)\(fallback)")
+            for line in over { print("Arctic FP16 live \(member) main_l\(length) over_tolerance \(line)") }
+            #expect(over.isEmpty, "\(over)")
         }
         let largest = try #require(manifest.sequenceLengths.last)
         var counts: [Int] = []
@@ -96,14 +93,14 @@ import Testing
         print("Arctic FP16 live \(member) overflow: spans \(counts.count) over_largest_L \(counts.filter { $0 > largest }.count) largest_L \(largest) max_t \(counts.max() ?? 0)")
     }
 
-    @Test func referenceIgnoresFP32Comparison() throws {
+    @Test func referenceDecodesTheShippedLengthsForm() throws {
         let json = """
         {"labels":["alpha","beta"],"temperature":1.5,
          "lengths":[{"length":512,"spans":[{"row_id":"row-7","span_index":2,"text":"sample",
            "input_ids":[101,42,102,0],"probabilities":[0.25,0.75],"probabilities_fp32":[0.24,0.76]}]}],
          "fp16_vs_fp32":{"max_abs_dp":0.01}}
         """
-        let reference = try JSONDecoder().decode(Reference.self, from: Data(json.utf8))
+        let reference = try JSONDecoder().decode(ArcticLengthsReference.self, from: Data(json.utf8))
         #expect(reference.labels == ["alpha", "beta"])
         #expect(reference.temperature == 1.5)
         let length = try #require(reference.lengths.first)

@@ -86,6 +86,7 @@ use std::sync::Arc;
 // the opaque bytes. It computes nothing.
 // ─────────────────────────────────────────────────────────────────
 
+pub(crate) mod basis_meta_table;
 mod chunk_size_limit;
 mod constructors;
 mod decode_trained_at_secs;
@@ -97,6 +98,7 @@ mod schema_declaration;
 mod trained_chunk_count;
 mod upsert;
 
+use basis_meta_table::basis_meta_table;
 pub use chunk_size_limit::CHUNK_SIZE_LIMIT;
 use decode_trained_at_secs::decode_trained_at_secs;
 pub(crate) use parse_iso8601_utc::parse_iso8601_utc;

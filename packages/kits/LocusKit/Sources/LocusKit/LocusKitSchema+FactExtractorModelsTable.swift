@@ -23,7 +23,7 @@ extension LocusKitSchema {
         primaryKey: ["recipe_id"]
     )
 
-    static let factExtractorModelsDDL = """
+    package static let factExtractorModelsDDL = """
         CREATE TABLE IF NOT EXISTS "fact_extractor_models" (
             "recipe_id"                 TEXT NOT NULL,
             "provider_id"               TEXT NOT NULL,

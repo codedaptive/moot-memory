@@ -1,3 +1,4 @@
+// codechi:test zit
 //! A binary result read during a flip carries the generation of its rows.
 
 use super::*;

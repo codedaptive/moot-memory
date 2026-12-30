@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Tests for `FloatDiscriminationSignal` and `float_nearest_per_signal_with_discrimination`.
 //! Saturation-aware discrimination signal, CorpusKit measurement half.
 //!
@@ -69,10 +70,8 @@ impl EmbeddingProvider for UniformProvider {
     }
 }
 
-/// `CandleNL` is the pass-through slot for a host-supplied, non-trainable
-/// provider, which is exactly what a planted test provider is.
 fn open_corpus(provider: Box<dyn EmbeddingProvider>) -> Corpus {
-    Corpus::open(new_storage(), EmbeddingModelConfig::CandleNL { provider })
+    Corpus::open(new_storage(), EmbeddingModelConfig::Pretrained { provider })
         .expect("Corpus::open must succeed with a host provider")
 }
 

@@ -1,3 +1,4 @@
+// codechi:test rit
 // Past 150 lines: two cases of one race, provider publication against an admission pending from before the snapshot, each 80 to 130 lines of engine setup and checks.
 use super::*;
 

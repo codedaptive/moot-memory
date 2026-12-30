@@ -16,12 +16,12 @@ import PersistenceKitTestSupport
 
 enum RowOp: Sendable, Equatable {
     case insert, upsert, update, delete, insertSync, upsertSync, deleteSync
-    case query, queryColumns, querySkipCorrupt, count
+    case query, queryColumns, querySkipCorrupt, count, countGrouped
 
     var isWrite: Bool {
         switch self {
         case .insert, .upsert, .update, .delete, .insertSync, .upsertSync, .deleteSync: true
-        case .query, .queryColumns, .querySkipCorrupt, .count: false
+        case .query, .queryColumns, .querySkipCorrupt, .count, .countGrouped: false
         }
     }
 }
@@ -69,6 +69,10 @@ final class RowTap: Sendable {
     }
 
     var count: Int { state.withLock { $0.calls.count } }
+
+    func calls(_ op: RowOp, table: String) -> Int {
+        state.withLock { $0.calls.filter { $0.op == op && $0.table == table }.count }
+    }
 
     func writes(to table: String? = nil) -> Int {
         state.withLock { s in s.calls.filter { $0.op.isWrite && (table == nil || $0.table == table) }.count }

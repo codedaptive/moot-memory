@@ -1,3 +1,4 @@
+// codechi:test rit
 // Ownership-scoped legacy teardown.
 //
 // `Corpus::destroy_recall_index()` on SHARED storage must delete exactly

@@ -57,7 +57,7 @@ extension CorpusContentEngineDualTextSourceProtocolTests {
         // CorpusContentConfiguration.init throws when the mode/indexUnit
         // combination is invalid — standalone+wholeContent is always valid.
         let config = try CorpusContentConfiguration(mode: .standalone, indexUnit: .wholeContent)
-        try await storage.migrate(to: CorpusSchemaProfile.standaloneDeclaration())
+        try await migrateStandaloneProfile(storage)
         return try await CorpusContentEngine(
             storage: storage, configuration: config, source: source,
             models: [.default])

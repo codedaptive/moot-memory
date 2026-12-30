@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::*;
 
 // ── Scoped dense reads (scope before top-k, SPEC 2.45.0) ────────────────────

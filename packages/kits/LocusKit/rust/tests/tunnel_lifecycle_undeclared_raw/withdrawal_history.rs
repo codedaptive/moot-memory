@@ -1,3 +1,4 @@
+// codechi:test zit
 //! A non-replay contradiction at an undeclared raw joins the withdrawal history
 //! the decline policy sees. `CAPTURED_HISTORY` records only this test's calls, so it
 //! stays here, not in support.rs.

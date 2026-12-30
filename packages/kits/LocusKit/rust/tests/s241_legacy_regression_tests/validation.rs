@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Empty identities and out-of-range timestamps are `InvalidContent`, writing nothing.
 
 use std::collections::BTreeMap;

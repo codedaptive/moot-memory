@@ -1,3 +1,4 @@
+// codechi:test rit
 //! A store match's distance is the rounded decoded distance.
 
 use super::*;

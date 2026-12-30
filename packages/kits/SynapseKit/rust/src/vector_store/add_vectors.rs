@@ -51,6 +51,7 @@ impl VectorStore {
             ));
         }
         if !resident.is_empty() {
+            self.ensure_commit_observer()?;
             let mut state = self.state.lock().map_err(|_| {
                 SynapseKitError::StoreUnavailable("VectorStore: index mutex poisoned".into())
             })?;

@@ -1,3 +1,4 @@
+// codechi:test zit
 //! A local correction of a source's sensitivity or trust re-grades its facts with
 //! one event each, and a repeat is a no-op.
 

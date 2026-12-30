@@ -1,3 +1,4 @@
+// codechi:test zut
 // The fixed-text checks of the DrawerStore source scanner; the real-tree checks are
 // in tests/integration/store_impls_define_trait_defaults.rs.
 use std::collections::BTreeSet;

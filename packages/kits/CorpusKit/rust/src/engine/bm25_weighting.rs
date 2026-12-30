@@ -1,9 +1,8 @@
-//! BM25 as one impact weighting for the inverted index.
-//!
-//! The float BM25 math runs once at index build time; the resulting impacts
-//! are quantized (round-half-to-even, QUANT_SCALE=100) and stored as i32.
-//! The query path is pure integer thereafter.
-
+mod bounds_are_exact;
+mod score;
+mod idf;
+mod impact;
+mod impact_bound;
 mod bm25_parameters;
 mod bm25_weighting_impl;
 mod quantize_impact;

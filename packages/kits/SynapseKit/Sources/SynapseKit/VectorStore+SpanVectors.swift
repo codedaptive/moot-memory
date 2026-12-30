@@ -91,6 +91,7 @@ extension VectorStore {
         for write in writes { try Self.validateSpanSet(write.spans, itemID: write.itemID) }
         try shadowAdmission?.enterOrdinary()
         defer { shadowAdmission?.leaveOrdinary() }
+        try await _recordCommitAddressesIfObserving()
         var generations: [String: Int64] = [:]
         for model in Set(writes.map(\.modelID)) { generations[model] = try await _servingGeneration(for: model) }
         let servingGenerations = generations

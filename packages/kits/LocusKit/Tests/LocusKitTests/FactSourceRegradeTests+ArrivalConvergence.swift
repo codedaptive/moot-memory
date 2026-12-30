@@ -28,7 +28,7 @@ extension FactSourceRegradeTests {
             let storageB = TestStorage.sqlite(url)
             _ = try await Estate.create(storage: storageB, owner: OwnerCredentials(ownerIdentifier: "test-owner"),
                 now: filedAt)
-            let seam = SensitivityFilteredStorage(wrapping: storageB, ceiling: .secret)
+            let seam = SensitivityFilteredStorage(wrapping: storageB, ceiling: .secret, now: TestInstant.clock)
             if drawerFirst { _ = try await seam.rowStore.upsertSync(table: "drawers", values: tightened, conflictColumns: ["id"]) }
             _ = try await seam.rowStore.insertSync(table: "kg_facts", values: sent)
             if !drawerFirst { _ = try await seam.rowStore.upsertSync(table: "drawers", values: tightened, conflictColumns: ["id"]) }
@@ -46,7 +46,7 @@ extension FactSourceRegradeTests {
         let storageC = TestStorage.sqlite(url)
         _ = try await Estate.create(storage: storageC, owner: OwnerCredentials(ownerIdentifier: "test-owner"),
             now: filedAt)
-        let seam = SensitivityFilteredStorage(wrapping: storageC, ceiling: .secret)
+        let seam = SensitivityFilteredStorage(wrapping: storageC, ceiling: .secret, now: TestInstant.clock)
         _ = try await seam.rowStore.upsertSync(table: "drawers", values: relaxed, conflictColumns: ["id"])
         _ = try await seam.rowStore.insertSync(table: "kg_facts", values: unfloored)
         _ = try await seam.rowStore.upsertSync(table: "drawers", values: tightened, conflictColumns: ["id"])
@@ -63,7 +63,7 @@ extension FactSourceRegradeTests {
         sent["id"] = .text(Self.secretID)
         sent["adjectiveBitmap"] = .bitmap(with(source & ~63, sensitivity: 48))
         sent["operationalBitmap"] = .bitmap(0)
-        _ = try await SensitivityFilteredStorage(wrapping: f.storage, ceiling: .secret).rowStore.insertSync(table: "kg_facts", values: sent)
+        _ = try await SensitivityFilteredStorage(wrapping: f.storage, ceiling: .secret, now: TestInstant.clock).rowStore.insertSync(table: "kg_facts", values: sent)
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         _ = try await LaxFactRegrade.backfill(storage: f.storage, now: now)
         try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.secret), now: filedAt)
@@ -90,7 +90,7 @@ extension FactSourceRegradeTests {
             let storageB = TestStorage.sqlite(url)
             _ = try await Estate.create(storage: storageB, owner: OwnerCredentials(ownerIdentifier: "test-owner"),
                 now: filedAt)
-            let seam = SensitivityFilteredStorage(wrapping: storageB, ceiling: .secret)
+            let seam = SensitivityFilteredStorage(wrapping: storageB, ceiling: .secret, now: TestInstant.clock)
             if drawerFirst { _ = try await seam.rowStore.upsertSync(table: "drawers", values: drawer, conflictColumns: ["id"]) }
             _ = try await seam.rowStore.insertSync(table: "kg_facts", values: fact)
             if !drawerFirst { _ = try await seam.rowStore.upsertSync(table: "drawers", values: drawer, conflictColumns: ["id"]) }

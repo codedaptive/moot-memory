@@ -30,23 +30,18 @@ struct CrossEncoderProfileTests {
         #expect(CrossEncoderProfile.minilmL6.artifactName == "MsMarcoMinilmL6CrossV1")
     }
 
-    /// The code profile carries the full 40-char HF revision; both manifests must
-    /// record the same string so a version bump is caught in one place.
     @Test("model_version matches both cross-encoder manifests")
     func modelVersionMatchesManifests() throws {
-        // Locate the two manifest files relative to this source file.
-        // #filePath = …/packages/kits/CorpusKit/Tests/CorpusKitTests/<file>
-        // Walk up six components to reach the repo root.
         let here = URL(fileURLWithPath: #filePath)
         let repoRoot = here
-            .deletingLastPathComponent()  // CorpusKitTests/
-            .deletingLastPathComponent()  // Tests/
-            .deletingLastPathComponent()  // CorpusKit/
-            .deletingLastPathComponent()  // kits/
-            .deletingLastPathComponent()  // packages/
-            .deletingLastPathComponent()  // repo root
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
         let manifestDir = repoRoot.appendingPathComponent("tools/encoder-models", isDirectory: true)
-        for name in ["cross-encoder-models-linux.json", "cross-encoder-models-apple.json"] {
+        for name in ["cross-encoder-models-onnx.json", "cross-encoder-models-apple.json"] {
             let url = manifestDir.appendingPathComponent(name)
             let data = try Data(contentsOf: url)
             let json = try JSONSerialization.jsonObject(with: data) as? [String: Any]

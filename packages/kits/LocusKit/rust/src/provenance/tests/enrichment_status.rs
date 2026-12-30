@@ -1,3 +1,4 @@
+// codechi:test zit
 use crate::provenance::EnrichmentStatus;
 
 // --- EnrichmentStatus (cookbook §2.5 bits 36-41) ---

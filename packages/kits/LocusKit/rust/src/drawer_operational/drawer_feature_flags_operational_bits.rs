@@ -95,6 +95,8 @@ impl DrawerFeatureFlags {
     /// Wire value: 1 << 31 = 2147483648 (0x80000000).
     pub const EVER_ACCEPTED: i64 = 1 << 31;
 
+    pub const SUBJECT_NOT_SUBJECT: i64 = 1 << 32;
+
     /// The operational bits the capture seam keeps from a frame's
     /// `feature_flags`, and that every drawer copy (branch, promote, merge)
     /// carries: the 12-bit feature region (`FIELD_MASK`) plus the vault-class
@@ -102,11 +104,6 @@ impl DrawerFeatureFlags {
     /// frame never sets them.
     pub const CAPTURE_MASK: i64 = Self::FIELD_MASK | Self::IS_VAULT_CLASS;
 
-    /// The bits every content write clears in the same UPDATE that changes
-    /// `content`: bit 19 (retained, always cleared), bit 27 (the span rows
-    /// describe the previous content), and bits 28 and 29 (the extraction
-    /// outcome described the previous content, so the drawer owes a fresh
-    /// extraction attempt). Applied as `operational_bitmap & !CLEARED_ON_CONTENT_WRITE`.
     pub const CLEARED_ON_CONTENT_WRITE: i64 = Self::HAS_CURRENT_REPRESENTATION
-        | Self::SPAN_INDEXED | Self::FACTS_EXTRACTED | Self::FACTS_REJECTED;
+        | Self::SPAN_INDEXED | Self::FACTS_EXTRACTED | Self::FACTS_REJECTED | Self::SUBJECT_NOT_SUBJECT;
 }

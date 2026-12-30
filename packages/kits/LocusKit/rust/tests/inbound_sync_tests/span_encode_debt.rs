@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Bit 27 from a peer leaves span-encode debt here, on both stores.
 
 use locus_kit::drawer::Drawer;
@@ -47,7 +48,7 @@ fn a_drawer_arriving_with_the_peers_bit_27_is_owed_span_encoding_here_on_both_pa
         let memory = InMemoryDrawerStore::new(NOW, None).expect("in-memory store");
         for b in [&sqlite as &dyn DrawerStore, &memory as &dyn DrawerStore] {
             assert!(b.span_index_debt_batch(10, None).unwrap().is_empty());
-            let seam = InboundSyncStorage::new(b.storage().expect("storage"));
+            let seam = InboundSyncStorage::new(b.storage().expect("storage"), crate::support::fixed_clock::fixed_clock());
             if path == "upsert_sync" { seam.row_store().upsert_sync("drawers", synced.clone(), &["id".into()]).unwrap(); }
             else { seam.row_store().insert_sync("drawers", synced.clone()).unwrap(); }
             let arrived = b.get_drawer(id).unwrap().expect("arrived");

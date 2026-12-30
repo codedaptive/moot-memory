@@ -1,3 +1,4 @@
+// codechi:test zit
 //! A rolled-back flip keeps no binary index or HNSW graph rebuilt during it.
 
 use super::*;

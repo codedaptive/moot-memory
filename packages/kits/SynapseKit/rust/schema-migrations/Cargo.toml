@@ -1,0 +1,27 @@
+[package]
+name = "synapse-kit-schema-migrations"
+autotests = false
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lib]
+name = "synapse_kit_schema_migrations"
+path = "src/lib.rs"
+
+[[test]]
+name = "integration"
+path = "tests/integration/main.rs"
+test = false
+
+[dependencies]
+synapsekit = { path = ".." }
+persistence-kit = { package = "persistence-kit", git = "https://github.com/codedaptive/moot-system", tag = "v1.2.0" }
+persistence-kit-schema-migrations = { package = "persistence-kit-schema-migrations", git = "https://github.com/codedaptive/moot-system", tag = "v1.2.0" }
+
+[dev-dependencies]
+persistence-kit = { package = "persistence-kit", git = "https://github.com/codedaptive/moot-system", tag = "v1.2.0", features = ["pg-test-support"] }
+tempfile = "3"
+uuid = { version = "1", features = ["v4"] }

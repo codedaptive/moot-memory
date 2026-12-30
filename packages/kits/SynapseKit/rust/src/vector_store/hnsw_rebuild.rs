@@ -57,6 +57,8 @@ impl VectorStore {
     /// This call makes one attempt and does not retry.
     pub fn rebuild_hnsw_index(&self, model_id: &str) -> Result<(), SynapseKitError> {
         let _permit = self.admission.ordinary()?;
+        self.ensure_commit_observer()?;
+        self.apply_commit_notifications(true)?;
         self.rebuild_hnsw_index_attempt(model_id).map(|_| ())
     }
 

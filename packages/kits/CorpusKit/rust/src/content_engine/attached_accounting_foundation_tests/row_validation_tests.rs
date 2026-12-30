@@ -1,3 +1,4 @@
+// codechi:test rit
 // row_validation_tests.rs: work and model-work row validation.
 
 use crate::engine::ingest_accounting_schema::{validate_model_work_row, validate_work_row};

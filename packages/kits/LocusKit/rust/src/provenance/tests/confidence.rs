@@ -1,3 +1,4 @@
+// codechi:test zit
 use crate::provenance::Confidence;
 
 // --- Confidence raw values (cookbook §2.5 bits 24-29, scale-gapped) ---

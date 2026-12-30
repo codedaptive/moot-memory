@@ -4,7 +4,8 @@
 
 use super::ShadowSession;
 use persistence_kit::{
-    OrderClause, RowHandle, RowStore, StoragePredicate, StorageResult, StorageRow, TypedValue,
+    GroupKey, OrderClause, RowGroupCount, RowHandle, RowStore, StoragePredicate, StorageResult,
+    StorageRow, TypedValue,
 };
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -59,6 +60,16 @@ impl RowStore for ShadowMutationRows {
     fn count(&self, table: &str, predicate: Option<&StoragePredicate>) -> StorageResult<usize> {
         let _operation = self.session.enter()?;
         self.session.rows.count(table, predicate)
+    }
+
+    fn count_grouped(
+        &self,
+        table: &str,
+        group_by: &GroupKey,
+        predicate: Option<&StoragePredicate>,
+    ) -> StorageResult<Vec<RowGroupCount>> {
+        let _operation = self.session.enter()?;
+        self.session.rows.count_grouped(table, group_by, predicate)
     }
 
     fn query(&self, table: &str, predicate: Option<&StoragePredicate>, order_by: &[OrderClause], limit: Option<usize>, offset: Option<usize>) -> StorageResult<Vec<StorageRow>> {

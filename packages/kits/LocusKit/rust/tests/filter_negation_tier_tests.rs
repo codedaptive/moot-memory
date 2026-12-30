@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Boolean truth tables for NOT, AND and OR across the bitmap, content and structural tiers.
 use std::collections::{BTreeMap, HashSet};
 use locus_kit::bitmap_evaluator::BitmapEvaluator;

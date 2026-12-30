@@ -1,3 +1,4 @@
+// codechi:test zit
 //! § 6: a chain without a prunable filter returns every matching row.
 
 use locus_kit::drawer_operational::DrawerFeatureFlags;

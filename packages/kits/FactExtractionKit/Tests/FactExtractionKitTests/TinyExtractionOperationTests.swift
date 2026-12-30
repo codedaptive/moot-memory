@@ -64,14 +64,6 @@ import Testing
         #expect(placements.takeUnsent().isEmpty)
     }
 
-    @Test("an engine refusal leaves the model waiting")
-    func anEngineRefusalWaits() async throws {
-        let host = try await Self.host { _ in throw ModelEngineRefusal(model: "tiny", reason: "no ANE resources") }
-        let response = try await Self.answer(try Self.extraction(2), host)
-        #expect(response.error != nil)
-        #expect(await host.loadStates().map(\.state) == [.waiting])
-    }
-
     @Test("a shaped prompt with a zero bound, or a payload that is no request, is refused as invalid",
           arguments: [#"{"prompt":"p","maximumInputTokens":64,"maximumChunks":0,"maximumFacts":4}"#,
                       #"{"prompt":"","maximumInputTokens":64,"maximumChunks":1,"maximumFacts":4}"#,
@@ -83,10 +75,108 @@ import Testing
         #expect(response.errorCode == "invalidRequest")
     }
 
-    @Test("an engine failure keeps its code")
-    func anEngineFailureKeepsItsCode() async throws {
-        let host = try await Self.host { _ in throw FactExtractionError.needsSubdivision("long") }
-        #expect(try await Self.answer(try Self.extraction(4), host).errorCode == "needsSubdivision")
+    @Test("load failures and run refusals record their state, while cancellation and other run failures do not", arguments: [
+        ("asset mismatch", RuntimeFailure.assetMismatch as (any Error)?,
+         [ModelLoadStatus(model: "nuextract", state: .off, reason: "assetMismatch")], "modelOff" as String?),
+        ("compiled entry missing", nil as (any Error)?,
+         [ModelLoadStatus(model: "nuextract", state: .waiting, reason: "compiled entry missing; compiling ahead")],
+         "waiting" as String?),
+        ("uncaptured missing entry", nil as (any Error)?,
+         [ModelLoadStatus(model: "nuextract", state: .off, reason: "assetMismatch")], "modelOff" as String?),
+        ("captured cpu asset failure", RuntimeFailure.assetMismatch as (any Error)?,
+         [ModelLoadStatus(model: "nuextract", state: .off, reason: "assetMismatch")], "modelOff" as String?),
+        ("captured cpu runtime failure", RuntimeFailure.inferenceFailed as (any Error)?,
+         [ModelLoadStatus(model: "nuextract", state: .waiting,
+                          reason: "gpu: compiled entry missing; compiling ahead; cpu: inferenceFailed")], "waiting" as String?),
+        ("engine refusal", ModelEngineRefusal(model: "tiny", reason: "no ANE resources") as (any Error)?,
+         [ModelLoadStatus(model: "nuextract", state: .waiting,
+                          reason: "no ANE resources; restart mootai with --gpu-first \"tiny\"")], "waiting" as String?),
+        ("cancellation", CancellationError() as (any Error)?, [], nil as String?),
+        ("run failure", nil as (any Error)?, [], "needsSubdivision" as String?),
+        ("run refusal", nil as (any Error)?,
+         [ModelLoadStatus(model: "nuextract", state: .waiting,
+                          reason: "no ANE resources; restart mootai with --gpu-first \"tiny\"")], "waiting" as String?),
+    ])
+    func loadAndRunFailures(_ name: String, _ failure: (any Error)?, _ expectedStates: [ModelLoadStatus],
+                            _ expectedCode: String?) async throws {
+        let host = ModelHost(loaders: ModelHostLoaders())
+        let configuration = try Self.configuration()
+        let claim = CoreAITinyLoadClaim()
+        let walk = name.hasPrefix("captured") || name == "compiled entry missing" || name == "uncaptured missing entry"
+        _ = try await host.hostedModel(TinyExtractionOperation.model) {
+            TinyHostedEngine(extractor: CoreAINuExtractInlineFactExtractor(configuration: configuration,
+                aroundLoad: nil, placements: ModelPlacements(), claim: claim, load: { config, placements in
+                    if let failure, !walk { throw failure }
+                    if walk {
+                        let result: (value: CoreAINuExtractRuntime, placement: ModelPlacement) =
+                            try await ModelComputeLadder.load(model: "nuextract", preferring: .gpu,
+                                recordingIn: placements, entry: { unit in
+                                    name == "compiled entry missing" || unit == .gpu ? .missing : .inPlace
+                                }) { _ in throw failure ?? RuntimeFailure.assetMismatch }
+                        return result.value
+                    }
+                    return CoreAINuExtractRuntime(spec: config.spec, generate: { _, _ in
+                        if name == "run refusal" { throw ModelEngineRefusal(model: "tiny", reason: "no ANE resources") }
+                        throw FactExtractionError.needsSubdivision("long")
+                    })
+                }), placements: ModelPlacements(), compileAhead: walk && name != "uncaptured missing entry"
+                    ? TinyCompileAhead(configuration: configuration, queue: ModelCompileAheadQueue(), claim: claim,
+                        load: { config, _ in CoreAINuExtractRuntime(spec: config.spec, generate: { _, _ in "raw" }) })
+                    : nil)
+        }
+        let shaped = try JSONDecoder().decode(MootAIPayload.self, from: Data(
+            #"{"prompt":"p","maximumInputTokens":64,"maximumChunks":1,"maximumFacts":4}"#.utf8))
+        let response = try await Self.answer(.init(protocolVersion: 6, requestID: 4, shapedPrompt: shaped), host)
+        #expect(await host.loadStates() == expectedStates, "\(name)")
+        if let expectedCode { #expect(response.errorCode == expectedCode, "\(name)") }
+    }
+
+    @Test("an uncaptured missing gpu entry falls to cpu with its reason, answers, and queues no compile")
+    func uncapturedMissingEntryFallsToCPU() async throws {
+        let host = ModelHost(loaders: ModelHostLoaders())
+        let configuration = try Self.configuration()
+        let placements = ModelPlacements()
+        _ = try await host.hostedModel(TinyExtractionOperation.model) {
+            TinyHostedEngine(extractor: CoreAINuExtractInlineFactExtractor(configuration: configuration,
+                aroundLoad: nil, placements: placements, claim: CoreAITinyLoadClaim(), load: { config, placements in
+                    try await ModelComputeLadder.load(model: "nuextract", preferring: .gpu, recordingIn: placements,
+                        entry: { $0 == .gpu ? .missing : .inPlace }) { _ in
+                            CoreAINuExtractRuntime(spec: config.spec, generate: { _, _ in "raw" })
+                        }.value
+                }), placements: placements, compileAhead: nil)
+        }
+        let shaped = try JSONDecoder().decode(MootAIPayload.self, from: Data(
+            #"{"prompt":"p","maximumInputTokens":64,"maximumChunks":1,"maximumFacts":4}"#.utf8))
+        let response = try await Self.answer(.init(protocolVersion: 6, requestID: 6, shapedPrompt: shaped), host)
+        #expect(response.error == nil && response.rawOutput == "raw")
+        #expect(await host.loadStates() == [ModelLoadStatus(model: "nuextract", state: .runningLower, unit: .cpu,
+            reason: "gpu: compiled entry missing; not compiled at use")])
+        #expect(await ModelCompileAheadQueue.shared.holdsJob(for: TinyExtractionOperation.model) == false)
+    }
+
+    @Test("a held claim answers waiting with no runtime failure, records no load and stays held; once released it loads")
+    func aHeldLoadClaimAnswersWaiting() async throws {
+        let claim = CoreAITinyLoadClaim()
+        let host = ModelHost(loaders: ModelHostLoaders())
+        _ = try await host.hostedModel(TinyExtractionOperation.model) {
+            TinyHostedEngine(extractor: CoreAINuExtractInlineFactExtractor(configuration: try Self.configuration(),
+                aroundLoad: nil, placements: ModelPlacements(), claim: claim,
+                load: { config, _ in CoreAINuExtractRuntime(spec: config.spec, generate: { _, _ in "raw" }) }),
+                placements: ModelPlacements())
+        }
+        let shaped = try JSONDecoder().decode(MootAIPayload.self, from: Data(
+            #"{"prompt":"p","maximumInputTokens":64,"maximumChunks":1,"maximumFacts":4}"#.utf8))
+        let request = MootAIProtocol.Request(protocolVersion: 6, requestID: 5, shapedPrompt: shaped)
+        try claim.claim()
+        let held = try await Self.answer(request, host)
+        #expect(held.errorCode == "waiting")
+        #expect(held.runtimeFailure == nil)
+        #expect(await host.loadStates() == [])
+        #expect((try? claim.claim()) == nil)
+        claim.release()
+        let loaded = try await Self.answer(request, host)
+        #expect(loaded.error == nil && loaded.rawOutput == "raw")
+        #expect((try? claim.claim()) == nil)
     }
 }
 #endif

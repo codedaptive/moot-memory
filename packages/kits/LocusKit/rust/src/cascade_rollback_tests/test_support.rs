@@ -180,6 +180,15 @@ pub(super) fn run_backends(op: impl Fn(bool) + std::panic::RefUnwindSafe) {
         fn current_schema_version(&self) -> persistence_kit::error::StorageResult<i32> {
             self.inner.current_schema_version()
         }
+        fn current_schema_version_for(&self, kit_id: &str) -> persistence_kit::error::StorageResult<i32> {
+            self.inner.current_schema_version_for(kit_id)
+        }
+        fn open_existing(
+            &self,
+            schema: &persistence_kit::schema::SchemaDeclaration,
+        ) -> persistence_kit::error::StorageResult<()> {
+            self.inner.open_existing(schema)
+        }
         fn rename_schema_kit(
             &self,
             old_kit_id: &str,
@@ -204,6 +213,8 @@ pub(super) fn run_backends(op: impl Fn(bool) + std::panic::RefUnwindSafe) {
             self.inner
                 .transaction(isolation, &mut |txn| block(&FailingTxnView { inner: txn }))
         }
+        fn open_existing_for_upgrade(&self, schema: &persistence_kit::schema::SchemaDeclaration) -> persistence_kit::error::StorageResult<()> { self.inner.open_existing_for_upgrade(schema) }
+        fn database_has_user_tables(&self) -> persistence_kit::error::StorageResult<bool> { self.inner.database_has_user_tables() }
     }
 
 

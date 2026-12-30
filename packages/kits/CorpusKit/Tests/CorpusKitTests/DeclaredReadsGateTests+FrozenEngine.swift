@@ -37,45 +37,6 @@ extension DeclaredReadsGateTests {
         await fresh.close()
     }
 
-    /// C2 pin, Swift twin of Rust `readonly_open_over_a_behind_profile_ledger_is_store_unavailable`.
-    /// A frozen attached engine opened on a fresh instance of an estate whose
-    /// `CorpusKitAttached` ledger row is one version behind the declaration throws the
-    /// storage's `openExisting` refusal, which the engine rethrows unchanged:
-    /// `StorageError.constraintViolation("frozen schema requires migration: CorpusKitAttached")`.
-    /// Rust maps the same refusal to `StoreUnavailable`. The ledger is lowered on a raw
-    /// connection, as an estate last written by an older build would carry it, and is
-    /// left lowered afterwards: the frozen open upgrades nothing.
-    @Test func frozenOpenOverABehindProfileLedgerIsRefused() async throws {
-        let url = Self.scratchURL("declared-reads-behind")
-        let source = attachedSource()
-        let configuration = try CorpusContentConfiguration(mode: .attached, indexUnit: .wholeContent)
-        _ = try await indexAttachedEstate(
-            url, source: source, configuration: configuration, query: "harbour anchor lantern")
-
-        let kitID = CorpusSchemaProfile.attachedDeclaration.kitID
-        let lowered = try await runBlockingTestWork {
-            try rawExecute(url,
-                "UPDATE _storagekit_migrations SET version = version - 1 WHERE kit_id = '\(kitID)'")
-        }
-        #expect(lowered == 1, "precondition: the attached profile has one ledger row")
-
-        let fresh = try await runBlockingTestWork { try Self.sqliteInstance(url) }
-        do {
-            _ = try await CorpusContentEngine(
-                storage: fresh, configuration: configuration, source: source,
-                models: [.deterministic], frozen: true)
-            Issue.record("a frozen open over a behind profile ledger returned an engine")
-        } catch let error as StorageError {
-            #expect(error == .constraintViolation(detail: "frozen schema requires migration: \(kitID)"))
-        } catch {
-            Issue.record("frozen open threw \(type(of: error)): \(error); expected StorageError.constraintViolation")
-        }
-        let ledger = try await fresh.currentSchemaVersion(for: kitID)
-        #expect(ledger == CorpusSchemaProfile.attachedDeclaration.version - 1,
-                "the refused frozen open must not upgrade the ledger")
-        await fresh.close()
-    }
-
     // MARK: C3
     /// C3 pin. When the queue's pending count fails, `reindexRequired(queue:storage:now:)`
     /// throws that error instead of reporting a deferral, and leaves the manifest flag clear.

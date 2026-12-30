@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::*;
 
 const TERM: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";

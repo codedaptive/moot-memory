@@ -1,3 +1,4 @@
+// codechi:test rit
 //! An arrival only tightens, and receivers agree on the adjective triple.
 //!
 //! Tighten-only arrival and the receiver agreement
@@ -23,7 +24,7 @@ fn arrival_only_tightens_a_private_fact_stays_private_under_a_held_public_source
     let mut fact = record(&f.storage, "kg_facts", ACTIVE);
     fact.insert("id".into(), TypedValue::Text(id.into()));
     fact.insert("adjectiveBitmap".into(), TypedValue::Bitmap(held & !(63 << 12) & !63));
-    let seam = InboundSyncStorage::new(f.storage.clone());
+    let seam = InboundSyncStorage::new(f.storage.clone(), crate::support::fixed_clock::fixed_clock());
     seam.row_store().insert_sync("kg_facts", fact).unwrap();
     assert_eq!(bits(&row(&f.storage, "kg_facts", id), "adjectiveBitmap") >> 12 & 63, 0, "the fact arrives private");
     seam.transaction(IsolationLevel::Serializable, &mut |txn| {
@@ -40,7 +41,7 @@ fn arrival_only_tightens_a_fact_sent_secret_stays_secret_when_the_drawer_never_a
     fact.insert("id".into(), TypedValue::Text(id.into()));
     let sent = (bits(&fact, "adjectiveBitmap") & !(63 << 6)) | (48 << 6);
     fact.insert("adjectiveBitmap".into(), TypedValue::Bitmap(sent));
-    InboundSyncStorage::new(f.storage.clone()).row_store().insert_sync("kg_facts", fact).unwrap();
+    InboundSyncStorage::new(f.storage.clone(), crate::support::fixed_clock::fixed_clock()).row_store().insert_sync("kg_facts", fact).unwrap();
     assert_eq!(bits(&row(&f.storage, "kg_facts", id), "adjectiveBitmap") >> 6 & 63, 48);
 }
 
@@ -95,7 +96,7 @@ fn a_drawer_arriving_after_its_facts_never_widens_them_on_both_paths() {
         let drawer = record(&a.storage, "drawers", &a.source.id);
         assert!(locus_kit::fact_source_regrade::is_public(bits(&drawer, "adjectiveBitmap")));
         let b = fixture_named("b");
-        let seam = InboundSyncStorage::new(b.storage.clone());
+        let seam = InboundSyncStorage::new(b.storage.clone(), crate::support::fixed_clock::fixed_clock());
         let mut fact = fact.clone();
         fact.insert("id".into(), TypedValue::Text("00000000-0000-4000-8000-00000000e0aa".into()));
         seam.row_store().insert_sync("kg_facts", fact).unwrap();

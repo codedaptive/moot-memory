@@ -99,11 +99,7 @@ extension ChunkClockRefusalTests {
         static func make(id: String = "drawer-refused") async throws -> RefusalContentFixture {
             let storage = InMemoryStorage(
                 configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-#if CORPUSKIT_STANDALONE_PASSAGES
-            try await storage.migrate(to: CorpusSchemaProfile.standaloneDeclaration(passageIndexing: false))
-#else
-            try await storage.migrate(to: CorpusSchemaProfile.standaloneDeclaration())
-#endif
+            try await migrateStandaloneProfile(storage)
             let store = CorpusDocumentStore(storage: storage)
             let record = try await store.put(
                 "refusal fixture text", id: id,

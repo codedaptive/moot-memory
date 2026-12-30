@@ -1,3 +1,4 @@
+// codechi:test zit
 // Tests for corpus-kit's `Tokenizer` trait + `default_keyword_tokens`.
 // The `DeterministicTokenizer` test stub lives in the sibling
 // `corpus-kit-providers` crate and has its own tests there.

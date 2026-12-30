@@ -29,14 +29,18 @@ import Testing
     @Test(arguments: ShippedJudgePackage.names)
     func packageAccuracy(name: String) async throws {
         guard let shipped = try ShippedJudgePackage.load(name: name) else { return }
+        guard let labDirectory = shipped.labDirectory else {
+            print("\(name): MOOT_JUDGE_LAB_DIR is unset or empty; validation skipped")
+            return
+        }
         let testSet = try JudgeTestSet(url: shipped.testSetURL)
-        let record = try JudgeShipRecord(directory: shipped.directory)
+        let record = try JudgeShipRecord(labDirectory: labDirectory)
         guard Set(testSet.rows.map(\.rowID)) == Set(record.runB.map(\.rowID)) else {
             throw JudgeValidationFailure("\(name): test set row ids differ from run_b_scores.jsonl row ids")
         }
 
         _ = try JudgeActivation.check(shipped.package, name: name)
-        let placement = try await JudgeGate.run(shipped.package, name: name)
+        let placement = try await JudgeGate.run(shipped.package, labDirectory: labDirectory, name: name)
         let measured = try await JudgeAccuracy(shipped.package, rows: testSet.rows, name: name)
 
         let counts = "measured true_passed \(measured.truePassed) false_passed \(measured.falsePassed), "

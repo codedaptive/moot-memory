@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Results agree with monitoring on and off.
 //!
 //! §6 Conformance — success and queried drawer IDs agree with monitoring on vs off

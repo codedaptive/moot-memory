@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The acceptance pointer through a source agrees with the table read, and needs neither GLK table.
 
 use std::collections::{BTreeMap, BTreeSet};

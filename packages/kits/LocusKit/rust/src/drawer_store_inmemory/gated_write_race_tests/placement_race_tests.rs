@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Pins the Rust-only refusal "reanchor source changed while its placement was resolved":
 //! a peer's parent change racing a reanchor's placement (LOCUSKIT_SPEC § 5, gated-read paragraph).
 use super::*;

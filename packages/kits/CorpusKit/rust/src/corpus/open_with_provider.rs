@@ -14,43 +14,18 @@ impl Corpus {
         storage: Arc<dyn Storage>,
         provider: Box<dyn EmbeddingProvider>,
     ) -> CorpusKitResult<Self> {
-        storage
-            .migrate(&BundleStore::schema_declaration())
-            .map_err(|e| CorpusKitError::StoreUnavailable(e.to_string()))?;
-        // SECURITY: same ledger rename as `open_many` — the legacy VectorKit
-        // row moves to SynapseKit before the vector ladder runs.
-        VectorStore::prepare_schema_ledger(storage.as_ref())
-            .map_err(|e| CorpusKitError::StoreUnavailable(format!("{:?}", e)))?;
-        storage
-            .migrate(&VectorStore::schema_declaration())
-            .map_err(|e| CorpusKitError::StoreUnavailable(format!("{:?}", e)))?;
-        storage
-            .migrate(&BasisStore::schema_declaration())
-            .map_err(|e| CorpusKitError::StoreUnavailable(e.to_string()))?;
-        // Maintained-counts table. Created via `migrate` so the other schemas'
-        // version gates do not skip it.
-        storage
-            .migrate(&CorpusProviderCountsStore::schema_declaration())
-            .map_err(|e| CorpusKitError::StoreUnavailable(e.to_string()))?;
-        // Additive removed-sources table: created via migrate like the others.
-        storage
-            .migrate(&RemovedSourceStore::schema_declaration())
-            .map_err(|e| CorpusKitError::StoreUnavailable(e.to_string()))?;
-        // The erasure-record table (S-211), as in `open_many`.
-        storage
-            .migrate(&CorpusErasureStore::schema_declaration())
-            .map_err(|e| CorpusKitError::StoreUnavailable(e.to_string()))?;
+        open_current_schemas(
+            storage.as_ref(),
+            &corpus_declarations(),
+            &former_ids(VectorStore::FORMER_KIT_IDS, VectorStore::KIT_ID),
+        )?;
 
         let bundle_store = BundleStore::new(Arc::clone(&storage));
-        // The open-time root recompute, as in `open_many`.
         bundle_store.recompute_all_corpus_merkle_roots()?;
-        storage.migrate(&CorpusSyncEngineStateStore::schema_declaration())
-            .map_err(|e| CorpusKitError::StoreUnavailable(e.to_string()))?;
         let erasure_store = CorpusErasureStore::new(Arc::clone(&storage));
         let estate_clocks = EstateClocks::shared(&storage)?;
         // The chunk clock seeds above every chunk and every held erasure stamp.
         estate_clocks.seed_chunks(&bundle_store, &erasure_store)?;
-        // One store per storage instance: see `open_with_policy` in content_engine/open_with_policy.rs.
         let vector_store = VectorStore::shared_for(
             Arc::clone(&storage),
             VectorStore::default_sidecar_path(&storage),
@@ -60,9 +35,7 @@ impl Corpus {
         let counts_store = CorpusProviderCountsStore::new(Arc::clone(&storage));
         let removed_source_store = RemovedSourceStore::new(Arc::clone(&storage));
 
-        // Open the durable InvertedIndexStore (same pattern as open_many).
-        let inverted_index = InvertedIndexStore::open_for_storage(&storage)
-            .map_err(|e| CorpusKitError::StoreUnavailable(e.to_string()))?;
+        let inverted_index = InvertedIndexStore::shared_for(&storage);
 
         // Warm-load chunk_source_map via bundle_store.chunk_source_pairs(), which reads full chunk rows.
         let pairs = bundle_store.chunk_source_pairs()?;
@@ -83,6 +56,7 @@ impl Corpus {
             bundle_store,
             estate_clocks,
             inverted_index,
+            rebuild_duty: Mutex::new(None),
             chunk_source_map: Mutex::new(initial_csm),
             vector_store,
             basis_store,
@@ -101,6 +75,7 @@ impl Corpus {
             encode_speed: Mutex::new(EncodeSpeed::Foreground),
             on_encoded: Mutex::new(None),
             // Sanctioned outermost real-clock default; tests inject with `with_drain_clock`.
+            claim_gate: None,
             drain_clock: Arc::new(std::time::SystemTime::now),
             refused_ingest: Mutex::new(BTreeMap::new()),
             #[cfg(any(test, feature = "test-seams"))]

@@ -1,3 +1,4 @@
+// codechi:test rit
 //! A shared ledger: a second store refused while one index fits, admitted after the
 //! first is dropped; dropped stores release; rebuild cycles do not leak.
 

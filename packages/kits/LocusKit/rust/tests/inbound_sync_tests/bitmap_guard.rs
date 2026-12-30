@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Device-local bits 27 to 29 at the seam: an unreadable bitmap type is refused, changed content or kind owes the
 //! work again, and a write inside a transaction passes the same seam.
 

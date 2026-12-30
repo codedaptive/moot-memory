@@ -27,10 +27,8 @@ pub struct Corpus {
     pub(crate) storage: Arc<dyn Storage>,
     pub(super) bundle_store: BundleStore,
     pub(super) estate_clocks: Arc<EstateClocks>,
-    /// Durable inverted index over the estate tables. Shares its own internal Mutex
-    /// for thread-safety; state persists across process restarts via the
-    /// iix_termfreqs and iix_doclens tables in the estate's SQLite file.
-    pub(super) inverted_index: InvertedIndexStore,
+    pub(crate) inverted_index: Arc<InvertedIndexStore>,
+    pub(crate) rebuild_duty: Mutex<Option<Arc<crate::bm25_rebuild_duty::BM25RebuildDuty>>>,
     /// In-memory reverse map: chunk UUID → source_id (drawer ID).
     /// Warm-loaded on every open by `BundleStore::chunk_source_pairs`, which reads
     /// full chunk rows (text included) and keeps only `id` and `source_id`.
@@ -75,6 +73,7 @@ pub struct Corpus {
     /// The drain clock: read once per drain pass, after the batch ingest, for
     /// the on-encoded instant only (S-521).
     pub(crate) drain_clock: DrainClock,
+    pub(crate) claim_gate: Option<Arc<dyn queuekit::QueueClaimGate>>,
     /// Queued writes the drain refused permanently (`CorpusKitError::is_permanent_refusal`),
     /// keyed by source id with the refusal. Such a job is replied `Blocked` once and never
     /// retried; this map is the caller's read of why (`ingest_refused_content`). An entry

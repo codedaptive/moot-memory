@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Pins 9 and 10: kg_facts rows applied by sync, through LocusKit's inbound seam.
 
 use locus_kit::drawer_store::DrawerStore;
@@ -29,7 +30,7 @@ fn synced_active_row_arrives_with_the_bit_clear() {
     let synced = synced_fact_row(&a, "synced");
     for path in ["upsert_sync", "insert_sync"] {
         each_store(&format!("sync_active_{path}"), |b| {
-            let seam = InboundSyncStorage::new(b.storage().expect("storage"));
+            let seam = InboundSyncStorage::new(b.storage().expect("storage"), crate::support::fixed_clock::fixed_clock());
             if path == "upsert_sync" { seam.row_store().upsert_sync("kg_facts", synced.clone(), &["id".into()]).unwrap(); }
             else { seam.row_store().insert_sync("kg_facts", synced.clone()).unwrap(); }
             let arrived = b.get_kg_fact("synced").unwrap().expect("arrived");
@@ -57,7 +58,7 @@ fn synced_retired_row_arrives_as_a_holder() {
         b.add_kg_fact(&fact("retired", axes)).unwrap();
         b.set_fact_vectors_indexed("retired", true).unwrap();
         assert!(b.retired_fact_vector_holders(10, None).unwrap().is_empty());
-        InboundSyncStorage::new(b.storage().expect("storage")).row_store()
+        InboundSyncStorage::new(b.storage().expect("storage"), crate::support::fixed_clock::fixed_clock()).row_store()
             .upsert_sync("kg_facts", synced.clone(), &["id".into()]).unwrap();
         let arrived = b.get_kg_fact("retired").unwrap().expect("arrived");
         // The held row's filed-access floor bits (17-36) are this device's

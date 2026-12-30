@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Commit effects on byte accounting: the shadow peak counts committed bytes once,
 //! from zero for a build this handle did not begin.
 

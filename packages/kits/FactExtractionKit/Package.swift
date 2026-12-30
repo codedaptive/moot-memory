@@ -34,11 +34,13 @@ let package = Package(
                 .product(name: "MootProductIdentity", package: "MootProductIdentity")],
             path: "Sources/FactExtractionKitProviders"
         ),
-        // Test helpers shared by test targets; not a product.
         .target(
             name: "FactExtractionKitTestSupport",
             dependencies: ["FactExtractionKit",
-                .product(name: "CorpusKitProviders", package: "CorpusKit")],
+                "FactExtractionKitProviders",
+                .product(name: "CorpusKitProviders", package: "CorpusKit"),
+                .product(name: "ModelRuntimeKit", package: "ModelRuntimeKit"),
+                .product(name: "ModelRuntimeKitTestSupport", package: "ModelRuntimeKit")],
             path: "Tests/FactExtractionKitTestSupport"
         ),
         .testTarget(
@@ -48,6 +50,8 @@ let package = Package(
                 "FactExtractionKitProviders",
                 "FactExtractionKitTestSupport",
                 .product(name: "CorpusKit", package: "CorpusKit"),
+                .product(name: "ModelRuntimeKitProviders", package: "ModelRuntimeKit"),
+                .product(name: "ModelRuntimeKitTestSupport", package: "ModelRuntimeKit"),
             ],
             path: "Tests/FactExtractionKitTests"
         ),
@@ -60,6 +64,7 @@ let package = Package(
                 "FactExtractionKitTestSupport",
                 .product(name: "ModelRuntimeKit", package: "ModelRuntimeKit"),
                 .product(name: "ModelRuntimeKitProviders", package: "ModelRuntimeKit"),
+                .product(name: "ModelRuntimeKitTestSupport", package: "ModelRuntimeKit"),
             ],
             path: "Tests/Integration/FactExtractionKitIntegrationTests"
         ),
@@ -72,7 +77,9 @@ if ProcessInfo.processInfo.environment["GROUP"] == "validation" {
     package.targets.append(.testTarget(
         name: "FactExtractionKitValidationTests",
         dependencies: ["FactExtractionKit", "FactExtractionKitProviders", "FactExtractionKitTestSupport",
-                       .product(name: "ModelRuntimeKit", package: "ModelRuntimeKit")],
+                       .product(name: "ModelRuntimeKit", package: "ModelRuntimeKit"),
+                       .product(name: "ModelRuntimeKitProviders", package: "ModelRuntimeKit"),
+                       .product(name: "ModelRuntimeKitTestSupport", package: "ModelRuntimeKit")],
         path: "Tests/Validation/FactExtractionKitValidationTests"
     ))
 }

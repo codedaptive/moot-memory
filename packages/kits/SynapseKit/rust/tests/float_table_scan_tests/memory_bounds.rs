@@ -1,3 +1,4 @@
+// codechi:test zit
 //! The float-table scan's peak memory is a page, its allocations per row stay bounded,
 //! and the scoring seam allocates nothing per row.
 

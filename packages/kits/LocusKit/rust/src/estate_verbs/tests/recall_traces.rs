@@ -1,3 +1,4 @@
+// codechi:test zut
 use super::support::*;
 
 // --- recall traces: trace_limit / trace times / prune ---
@@ -104,6 +105,24 @@ fn recall_trace_times_are_stored_in_the_millisecond_form() {
         assert!(matches!(estate.mark_recall_traces_used("drawer-A", bad, bad), Err(LocusKitError::InvalidContent(_))), "{bad}");
         assert!(matches!(estate.insert_recall_traces_at(&[RecallTraceItem::new("t-bad", "drawer-A", bad, None, 0)], TRACE_NOW),
             Err(LocusKitError::InvalidContent(_))), "{bad}");
+    }
+}
+
+#[test]
+fn get_recall_trace_by_id() {
+    let estate = make_estate();
+    estate.insert_recall_traces_at(&[
+        RecallTraceItem::new("t-known", "drawer-A", "2026-10-05T17:22:00.000Z", None, 0),
+        RecallTraceItem::new("t-other", "drawer-B", "2026-10-05T17:23:00.000Z", None, 0),
+    ], TRACE_NOW).unwrap();
+    for (id, expected) in [
+        ("t-known", Some(("t-known", "drawer-A", "2026-10-05T17:22:00.000Z"))),
+        ("t-missing", None),
+        ("", None),
+    ] {
+        let row = estate.get_recall_trace(id).unwrap_or_else(|e| panic!("row {id:?}: {e:?}"));
+        let found = row.as_ref().map(|t| (t.id.as_str(), t.target.as_str(), t.recalled_at.as_str()));
+        assert_eq!(found, expected, "row {id:?}");
     }
 }
 

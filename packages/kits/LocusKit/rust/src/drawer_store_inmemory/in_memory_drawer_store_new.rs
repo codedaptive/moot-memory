@@ -5,7 +5,7 @@ impl InMemoryDrawerStore {
     /// Open a new in-memory estate.
     ///
     /// Allocates an `InMemoryStorage` backend tagged with a fresh estate
-    /// UUID, then delegates to `DrawerStoreCore::new` which opens the
+    /// UUID, then delegates to `DrawerStoreCore::open_over` which opens the
     /// LocusKit schema and writes v1 manifest defaults.
     ///
     /// `now` seeds the `created_at` / `last_modified` manifest rows on
@@ -16,7 +16,7 @@ impl InMemoryDrawerStore {
     pub fn new(now: i64, hlc: Option<HLCGenerator>) -> Result<Self, LocusKitError> {
         let estate_id = Uuid::new_v4();
         let storage: Arc<dyn Storage> = Arc::new(InMemoryStorage::with_estate(estate_id));
-        let inner = DrawerStoreCore::new(storage, now, hlc)?;
+        let inner = DrawerStoreCore::open_over(storage, now, hlc, false)?;
         Ok(InMemoryDrawerStore { inner })
     }
 
@@ -32,7 +32,7 @@ impl InMemoryDrawerStore {
         now: i64,
         hlc: Option<HLCGenerator>,
     ) -> Result<Self, LocusKitError> {
-        let inner = DrawerStoreCore::new(storage as Arc<dyn Storage>, now, hlc)?;
+        let inner = DrawerStoreCore::open_over(storage as Arc<dyn Storage>, now, hlc, false)?;
         Ok(InMemoryDrawerStore { inner })
     }
 
@@ -51,7 +51,7 @@ impl InMemoryDrawerStore {
         now: i64,
         hlc: Option<HLCGenerator>,
     ) -> Result<Self, LocusKitError> {
-        let inner = DrawerStoreCore::new(storage, now, hlc)?;
+        let inner = DrawerStoreCore::open_over(storage, now, hlc, false)?;
         Ok(InMemoryDrawerStore { inner })
     }
 

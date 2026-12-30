@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Basis slots compared with their LocusKit adjective enums.
 
 use std::collections::HashSet;

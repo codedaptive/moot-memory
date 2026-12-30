@@ -1,3 +1,4 @@
+// codechi:test zut
 //! The subject trio's entity defaults, store round-trip, setter and length contract.
 
 use locus_kit::drawer_store::DrawerStore;

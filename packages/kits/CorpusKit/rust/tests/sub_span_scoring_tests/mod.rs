@@ -159,17 +159,13 @@ fn make_engine(
     let config =
         CorpusContentConfiguration::new(CorpusOperatingMode::Standalone, CorpusIndexUnitPolicy::WholeContent)
             .unwrap();
-    storage
-        .migrate(&corpus_kit::standalone_declaration(false))
-        .expect("migrate standalone profile");
+    crate::common::schema_store::migrate_standalone_profile(storage.as_ref(), false);
     let store = Arc::new(CorpusDocumentStore::new(Arc::clone(&storage)));
-    // CandleNL carries any EmbeddingProvider without a trainable basis —
-    // the right structural choice for test stubs.
     let engine = CorpusContentEngine::open(
         Arc::clone(&storage),
         config,
         Arc::clone(&store) as Arc<dyn CorpusContentSource>,
-        vec![EmbeddingModelConfig::CandleNL { provider }],
+        vec![EmbeddingModelConfig::Pretrained { provider }],
     )
     .expect("open engine");
     (engine, store)

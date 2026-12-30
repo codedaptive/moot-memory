@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Session operations refused for overlapping one another: re-entered from a direct
 //! forward or overlapping a participant's own row I/O; and the inherited context
 //! follows transaction ownership. Each refusal comes before I/O and poisons the

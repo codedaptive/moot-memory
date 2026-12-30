@@ -1,3 +1,4 @@
+// codechi:test zut
 //! The LP-0 test entry points, one per vector file.
 
 use super::support::run_vector_file;

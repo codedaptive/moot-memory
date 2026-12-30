@@ -214,9 +214,9 @@ pub(super) type Mark = Arc<Mutex<Option<(String, i64)>>>;
 /// Raises an armed vault-class mark through the inner storage when a transaction opens (R-258 item 1).
 /// The write is an autocommitted row update made after the call has started and before the bracket
 /// opens: a floor read taken before the call cannot see it, and a read inside the bracket can.
-struct VaultMarkStorage {
-    inner: Arc<dyn Storage>,
-    mark: Mark,
+pub(super) struct VaultMarkStorage {
+    pub(super) inner: Arc<dyn Storage>,
+    pub(super) mark: Mark,
 }
 
 impl Storage for VaultMarkStorage {
@@ -272,6 +272,9 @@ impl Storage for VaultMarkStorage {
         }
         self.inner.transaction(isolation, block)
     }
+    fn open_existing(&self, schema: &SchemaDeclaration) -> StorageResult<()> { self.inner.open_existing(schema) }
+    fn open_existing_for_upgrade(&self, schema: &SchemaDeclaration) -> StorageResult<()> { self.inner.open_existing_for_upgrade(schema) }
+    fn database_has_user_tables(&self) -> StorageResult<bool> { self.inner.database_has_user_tables() }
 }
 
 /// A fresh storage on one backend, with its backing file if any.

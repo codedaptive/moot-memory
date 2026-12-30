@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The re-grade event is admitted through the gate, and the gate refuses what it cannot admit.
 //!
 //! The re-grade event: verb, id and refusal

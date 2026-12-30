@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The format branch through a source agrees with the direct `glk_estate_format` read and reads no GLK data.
 //!
 //! One behaviour's test with the tripwire storage only it uses, so this file runs past 150 lines.
@@ -81,6 +82,8 @@ impl Storage for Tripwire {
     fn observer(&self) -> Arc<dyn StorageObserver> { self.inner.observer() }
     fn open(&self, schema: &SchemaDeclaration) -> StorageResult<()> { self.inner.open(schema) }
     fn open_existing(&self, schema: &SchemaDeclaration) -> StorageResult<()> { self.inner.open_existing(schema) }
+    fn open_existing_for_upgrade(&self, schema: &SchemaDeclaration) -> StorageResult<()> { self.inner.open_existing_for_upgrade(schema) }
+    fn database_has_user_tables(&self) -> StorageResult<bool> { self.inner.database_has_user_tables() }
     fn table_exists(&self, name: &str) -> StorageResult<bool> {
         if is_glk_table(name) {
             self.reads.lock().unwrap().push(format!("table_exists({name})"));

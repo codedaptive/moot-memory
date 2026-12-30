@@ -21,9 +21,6 @@ impl DrawerStoreCore {
             let candidates = rows.query(T_DRAWERS, Some(&pred), &[], None, None)?;
             let Some(row) = preferred_row(&candidates, "id", drawer_id) else { return Ok(()) };
             let pred = StoragePredicate::Eq(Column::new(T_DRAWERS, "id"), TypedValue::Text(storage_id_text(row.get("id")).unwrap_or_default())); // id-binding: stored-row key
-            // Content changed: clear the content-derived bits 19, 27, 28 and
-            // 29 (`CLEARED_ON_CONTENT_WRITE`), so the span rows are re-encoded
-            // and the drawer owes a fresh fact-extraction attempt.
             let cleared_op = i64_value_of(row.get("operationalBitmap"))
                 & !DrawerFeatureFlags::CLEARED_ON_CONTENT_WRITE;
             let mut values = BTreeMap::new();

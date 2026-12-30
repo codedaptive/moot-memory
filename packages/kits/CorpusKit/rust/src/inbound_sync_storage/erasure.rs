@@ -39,7 +39,7 @@ impl Erasure {
         let stored = erasure_store::merge_into(rows.as_ref(), &self.source_id, self.stamp, erasure_store::Write::Sync)
             .map_err(corpus_error)?;
         let covered = crate::bundle_store::covered_source_chunk_ids_in(rows.as_ref(), &self.source_id, stored).map_err(corpus_error)?;
-        scrub_source_in(rows.as_ref(), &self.source_id, Some(stored)).map_err(corpus_error)?;
+        scrub_source_in(rows.as_ref(), &self.source_id, stored).map_err(corpus_error)?;
         retire_chunk_keys_in(txn, engines, &covered)?;
         Ok(stored)
     }

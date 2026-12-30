@@ -135,7 +135,9 @@ impl Storage for LateBusyStorage {
     ) -> persistence_kit::StorageResult<persistence_kit::SchemaKitRenameOutcome> {
         self.inner.rename_schema_kit(old_kit_id, new_kit_id)
     }
-    /// Forward this storage operation to the in-memory backend.
+    fn open_existing(&self, schema: &persistence_kit::SchemaDeclaration) -> persistence_kit::StorageResult<()> {
+        self.inner.open_existing(schema)
+    }
     fn migrate(&self, schema: &persistence_kit::SchemaDeclaration) -> persistence_kit::StorageResult<()> {
         self.inner.migrate(schema)
     }
@@ -179,7 +181,7 @@ impl Storage for LateBusyStorage {
 /// The source and queue are created before the fault is armed.
 pub(super) fn late_busy_fixture(id: &str, text: &str) -> (BusyFixture, Arc<LateBusyControl>) {
     let base: Arc<dyn Storage> = Arc::new(InMemoryStorage::with_estate(uuid::Uuid::new_v4()));
-    base.migrate(&crate::standalone_declaration(false)).expect("content schema");
+    crate::schema_profile::test_profile_store::migrate_standalone_profile(base.as_ref(), false);
     let control = Arc::new(LateBusyControl::default());
     let storage: Arc<dyn Storage> = Arc::new(LateBusyStorage {
         inner: base,

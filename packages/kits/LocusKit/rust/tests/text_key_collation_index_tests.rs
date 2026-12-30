@@ -1,3 +1,4 @@
+// codechi:test rit
 use locus_kit::schema::schema;
 use persistence_kit::layout_signature::layout_signature_text;
 use persistence_kit::schema::IndexCollation;

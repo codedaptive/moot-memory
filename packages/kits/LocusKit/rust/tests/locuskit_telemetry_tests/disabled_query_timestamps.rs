@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Queries emit no timestamp samples while monitoring is off.
 //!
 //! §8 Timestamps

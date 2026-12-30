@@ -2,30 +2,41 @@
 
 use super::CorpusProviderCountsStore;
 use crate::error::{CorpusKitError, CorpusKitResult};
-use persistence_kit::StoragePredicate;
+use persistence_kit::{RowStore, StoragePredicate};
 use std::sync::Arc;
 
 impl CorpusProviderCountsStore {
-    /// Delete every counts row. Used by `Corpus::destroy_recall_index` so a
-    /// destroyed corpus leaves no orphaned counts behind.
+    /// Dependency order for a whole counts reset.
+    pub(crate) const COUNTS_TABLES: [&str; 5] = [
+        "corpus_provider_count_references",
+        "corpus_provider_counts",
+        "corpus_provider_vocab",
+        "corpus_provider_term_dictionary",
+        "corpus_provider_term_payload",
+    ];
+
+    /// Clear every present restore layer. Stores below v4 have fewer tables.
     pub fn delete_all(&self) -> CorpusKitResult<()> {
-        self.delete_all_into(&self.storage.row_store())
+        let mut present = Vec::new();
+        for name in Self::COUNTS_TABLES {
+            if self.storage.table_exists(name)
+                .map_err(|e| CorpusKitError::StoreUnavailable(e.to_string()))?
+            {
+                present.push(name);
+            }
+        }
+        self.delete_all_into(&self.storage.row_store(), &present)
     }
 
-    /// Clear every counts layout in dependency order through the caller's row handle.
-    /// This does not open a transaction or establish ownership of a shared provider slot.
+    /// Clear the present tables in dependency order through the caller's row handle.
+    /// The caller supplies the transaction and establishes ownership of the provider slot.
     pub(crate) fn delete_all_into(
         &self,
-        row_store: &Arc<dyn persistence_kit::RowStore>,
+        row_store: &Arc<dyn RowStore>,
+        present: &[&str],
     ) -> CorpusKitResult<()> {
-        // All restore layers must be cleared: surviving v4 rows would shadow a new blob.
-        for table in [
-            "corpus_provider_count_references",
-            "corpus_provider_counts",
-            "corpus_provider_vocab",
-            "corpus_provider_term_dictionary",
-            "corpus_provider_term_payload",
-        ] {
+        // A surviving v4 row would shadow a new counts blob.
+        for table in Self::COUNTS_TABLES.into_iter().filter(|name| present.contains(name)) {
             row_store
                 .delete(table, &StoragePredicate::IsTrue)
                 .map_err(|e| CorpusKitError::StoreUnavailable(e.to_string()))?;

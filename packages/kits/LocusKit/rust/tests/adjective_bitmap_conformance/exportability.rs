@@ -1,3 +1,4 @@
+// codechi:test zit
 //! The AdjectiveExportability axis against the cookbook §2.8 verification table.
 //!
 //! AdjectiveExportability (cookbook §2.3 / §2.8 rows 15-16)

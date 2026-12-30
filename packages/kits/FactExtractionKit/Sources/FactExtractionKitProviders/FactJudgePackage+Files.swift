@@ -4,9 +4,6 @@ import Foundation
 import ModelRuntimeKit
 
 extension FactJudgePackage {
-    /// The package's regular files other than the manifest (and the install
-    /// record `mootx01 models install` writes, `InstalledModelPackage.fileName`)
-    /// must be exactly the keys of `filesSHA256`, each with a matching SHA-256.
     /// Each of `paths` (package-relative, pinned in `filesSHA256`) is a
     /// regular file, not a symlink, whose SHA-256 is its pin: the check before a
     /// judge's initialiser reads them. `verifyFiles` checks the whole package.
@@ -30,7 +27,14 @@ extension FactJudgePackage {
         var found: [String: String] = [:]
         while let relative = walker.nextObject() as? String {
             let path = (root as NSString).appendingPathComponent(relative)
-            let type = try? FileManager.default.attributesOfItem(atPath: path)[.type] as? FileAttributeType
+            let attributes = try? FileManager.default.attributesOfItem(atPath: path)
+            let type = attributes?[.type] as? FileAttributeType
+            if relative == ModelReceiptFile.fileName {
+                if type == .typeDirectory { walker.skipDescendants() }
+                let size = (attributes?[.size] as? NSNumber)?.uint64Value
+                found[relative] = receiptHash(at: path, type: type, size: size, pin: filesSHA256[relative])
+                continue
+            }
             switch type {
             case .typeDirectory?: continue
             case .typeRegular?:
@@ -40,8 +44,15 @@ extension FactJudgePackage {
                 throw FactExtractionError.invalidRequest("judge package holds a non-regular entry")
             }
         }
-        guard Set(found.keys) == Set(filesSHA256.keys) else { throw FactExtractionError.invalidRequest("judge package file set differs") }
-        guard found == filesSHA256 else { throw FactExtractionError.invalidRequest("judge package file hash differs") }
+        var expected = filesSHA256
+        if found[ModelReceiptFile.fileName] == nil { expected[ModelReceiptFile.fileName] = nil }
+        guard Set(found.keys) == Set(expected.keys) else { throw FactExtractionError.invalidRequest("judge package file set differs") }
+        guard found == expected else { throw FactExtractionError.invalidRequest("judge package file hash differs") }
+    }
+
+    private static func receiptHash(at path: String, type: FileAttributeType?, size: UInt64?, pin: String?) -> String? {
+        guard type == .typeRegular, pin != nil, let size, size <= UInt64(ModelReceiptFile.maximumBytes) else { return nil }
+        return try? sha256(fileAt: URL(fileURLWithPath: path))
     }
 
     /// holds model files of a gigabyte, which are never loaded whole just to

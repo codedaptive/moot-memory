@@ -1,3 +1,4 @@
+// codechi:test zut
 // capture_week_bucket: pre-epoch zero, post-epoch modulo 256.
 
 use crate::drawer_fingerprint::capture_week_bucket;

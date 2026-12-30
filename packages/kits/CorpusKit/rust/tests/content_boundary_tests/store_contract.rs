@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::*;
 
 /// SPEC B-14; twin ContentEngineAccountingFoundationTests.existing_sync_manifest_names_no_accounting_table.

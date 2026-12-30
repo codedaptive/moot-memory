@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Drawer add, get and listing on `SqliteDrawerStore`.
 
 use locus_kit::adjectives::{AdjectiveExportability, AdjectiveSensitivity};

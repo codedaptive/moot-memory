@@ -13,8 +13,6 @@ extension CrossEncoderJudgeIntegrationTests {
         for row in vectors.rows {
             #expect(CrossEncoderJudgeText.claim(try JudgeClaim.candidate(row.claim)) == row.claim, "\(row.rowID)")
         }
-        let accented = try #require(vectors.cases.first { $0.rowID == "loogle:384446ff3bf1d2f4~0#j0:in_span_swap" })
-        #expect(BonsaiJudgeText.loraClaim(try JudgeClaim.candidate(accented.claim)) != accented.claim)
     }
 
     @Test func tokenizerMatchesEdges() throws {

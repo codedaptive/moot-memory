@@ -1,4 +1,5 @@
 use super::Estate;
+use crate::error::LocusKitError;
 use crate::estate_types::EstateError;
 use crate::manifest::ManifestValues;
 use crate::node_store::NodeStore;
@@ -56,10 +57,12 @@ impl Estate {
         self.store.metadata(prefix).map_err(|e| EstateError::SubstrateUnavailable(e.to_string()))
     }
 
+    /// Read one per-estate metadata value; `Ok(None)` when `key` is absent.
+    ///
+    /// A storage failure arrives as `EstateError::Storage` with its class;
+    /// any other store failure arrives as `EstateError::SubstrateUnavailable`.
     pub fn meta(&self, key: &str) -> Result<Option<String>, EstateError> {
-        self.store
-            .get_meta(key)
-            .map_err(|e| EstateError::SubstrateUnavailable(e.to_string()))
+        self.store.get_meta(key).map_err(storage_or_substrate)
     }
 
     /// Write a per-estate metadata value (upsert on `key`).
@@ -67,10 +70,11 @@ impl Estate {
     /// See `metadata` for the ownership rationale and the key-namespacing
     /// requirement. The write is durable and visible to a subsequent `meta`
     /// read, including across a restart.
+    ///
+    /// A storage failure arrives as `EstateError::Storage` with its class;
+    /// any other store failure arrives as `EstateError::SubstrateUnavailable`.
     pub fn set_meta(&self, key: &str, value: &str) -> Result<(), EstateError> {
-        self.store
-            .set_meta(key, value)
-            .map_err(|e| EstateError::SubstrateUnavailable(e.to_string()))
+        self.store.set_meta(key, value).map_err(storage_or_substrate)
     }
 
     /// The estate's stable UUID, parsed from the manifest at open time.
@@ -99,5 +103,12 @@ impl Estate {
     /// no `Storage` handle to build a node store over.
     pub fn node_store(&self) -> Option<&Arc<NodeStore>> {
         self.node_store.as_ref()
+    }
+}
+
+fn storage_or_substrate(error: LocusKitError) -> EstateError {
+    match error {
+        LocusKitError::Storage(e) => EstateError::Storage(e),
+        other => EstateError::SubstrateUnavailable(other.to_string()),
     }
 }

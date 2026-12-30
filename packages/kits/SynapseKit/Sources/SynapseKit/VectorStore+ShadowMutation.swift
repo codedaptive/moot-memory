@@ -28,7 +28,7 @@ extension VectorStore {
             throw SynapseKitError.storeUnavailable("shadow mutation transaction needs a reference-type Storage")
         }
         try controller.checkAvailable()
-        _observeCommittedChanges()
+        try await _observeCommittedChangesWithAddresses()
         let session = ShadowMutationSession(controller: controller)
         let bodyError = Mutex<(any Error)?>(nil)
         let boundaryError = Mutex<(any Error)?>(nil)

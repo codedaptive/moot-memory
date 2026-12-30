@@ -1,3 +1,4 @@
+// codechi:test zit
 //! The stored label's replay marker and the exact legacy replay token.
 
 use locus_kit::drawer_store::AtomicConflictProposalOutcome;

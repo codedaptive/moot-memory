@@ -1,7 +1,3 @@
-// The inbound sync seam `CorpusInboundSyncStorage` (CORPUSKIT_SPEC § 13) over a
-// base storage: one test per forwarded `Storage` member that has a protocol default (table presence, bulk writes and options, index-drop
-// windows, audit probe, inventory snapshot, dataset store and the rest).
-
 import Foundation
 import PersistenceKit
 import PersistenceKitInMemory
@@ -27,6 +23,22 @@ import Testing
     #expect(try await base.hasNoTables() == false)
     let opened = await answer()
     #expect((try? opened.get()) == false, "expected .success(false), got \(opened)")
+}
+
+@Test func inboundStorageForwardsCountGrouped() async throws {
+    let base = InMemoryStorage(configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
+    let wrapper = CorpusKitSync.inboundStorage(wrapping: base)
+    try await base.open(schema: SchemaDeclaration(kitID: "sample", version: 1, tables: [
+        TableDeclaration(name: "items", columns: [ColumnDeclaration(name: "label", type: .text)],
+                         primaryKey: ["label"])
+    ]))
+    for label in ["A", "a", "b"] {
+        _ = try await base.rowStore.insert(table: "items", values: ["label": .text(label)])
+    }
+    let groups = try await wrapper.rowStore.countGrouped(
+        table: "items", groupBy: .asciiLowercased("label"),
+        where: .neq(Column(table: "items", name: "label"), .text("b")))
+    #expect(groups == [RowGroupCount(key: "a", count: 2)])
 }
 
 @Test(arguments: [BulkWriteOptions.durable, BulkWriteOptions.relaxedDurability])

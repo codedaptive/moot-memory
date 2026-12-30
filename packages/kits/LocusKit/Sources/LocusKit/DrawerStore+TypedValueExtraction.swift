@@ -14,10 +14,10 @@ import PersistenceKit
 
 extension DrawerStore {
     /// These read a StorageRow cell into the Swift type LocusKit's
-    /// value structs expect. PersistenceKit returns typed values already
-    /// (the SQLite backend decodes bitmap/timestamp/uuid columns to
-    /// their declared cases), so these are total projections with
-    /// safe fallbacks rather than parsers.
+    /// value structs expect. PersistenceKit's SQLite backend decodes
+    /// bitmap/timestamp/uuid columns to their declared cases. The InMemory
+    /// backend returns cells as written, so TEXT or INT dates can reach
+    /// these reads.
     ///
     /// INTENTIONAL CONTRACT: the empty-string sentinel for udcCode and
     /// the .text/.int type-tolerant decode of VALID values remain as
@@ -60,7 +60,8 @@ extension DrawerStore {
 
     /// Decode a required (non-nullable) date column from a `StorageRow` cell.
     ///
-    /// - `.timestamp`: already decoded by PersistenceKit — returned directly.
+    /// - `.timestamp`: decoded by the SQLite backend — returned directly.
+    /// - `.int`: milliseconds since the Unix epoch.
     /// - `.text("")` or absent: column is NULL or an empty-string sentinel —
     ///   returns `Date(timeIntervalSince1970: 0)`. This is the legitimate
     ///   absent-value path, not corruption.
@@ -72,6 +73,7 @@ extension DrawerStore {
     static func date(table: String, column: String, _ v: TypedValue?) throws -> Date {
         switch v {
         case .timestamp(let d): return d
+        case .int(let ms): return Date(timeIntervalSince1970: Double(ms) / 1000)
         case .text(let s):
             if s.isEmpty { return Date(timeIntervalSince1970: 0) }
             guard let parsed = ISO8601.date(from: s) else {

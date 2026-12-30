@@ -1,3 +1,4 @@
+// codechi:test rit
 //! MIH agrees with brute force after a bulk import; a mixed binary and float batch.
 
 use super::*;

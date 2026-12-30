@@ -13,16 +13,6 @@ import SubstrateTypes
 import PersistenceKit
 
 extension DrawerStore {
-    /// Every content-derived column, all NULL — merged into every UPDATE
-    /// whose values touch `content`, so derived text can never outlive the
-    /// content it was derived from (the erasure scrub and the content-edit
-    /// regeneration trigger). Covers `ssc_facts` (Encoder Rerank Program
-    /// §6: a NULL after a content write is the enrichment stage's "needs
-    /// facts" predicate) and the subject trio. The matching bits
-    /// (19, 27, 28, 29; `factsExtracted` and `factsRejected` are cleared too:
-    /// a content write
-    /// revokes the prior extraction result) clear through
-    /// `DrawerFeatureFlags.clearedOnContentWrite` in the same statement.
     private static let clearedRepresentationValues: [String: TypedValue] = [
         "ssc_facts": .null,
         "subject": .null,

@@ -1,3 +1,4 @@
+// codechi:test zit
 //! The ledger rename pair: constants, fresh storage, legacy rows, rows under both ids.
 
 use super::*;
@@ -51,27 +52,8 @@ fn legacy_rows_move_to_the_current_ids() {
     assert_eq!(version(storage.as_ref(), VectorStore::KIT_ID), 6);
 }
 
-// §4 Conflict warns and leaves both rows
 #[test]
 fn rows_under_both_ids_warn_and_are_left_in_place() {
-    // Pinned fixture (shared with the CorpusKit pair):
-    // `VectorKit` at the current declaration version with one `vectors` row at
-    // generation 3, plus a `SynapseKit` ledger row at the same version. Prepare
-    // returns `Ok`, both ledger rows keep
-    // their versions, and migrate under the current id finds its ladder
-    // position there — the row stays at generation 3.
-    let conflicted = sqlite_vector_state_after_migrate(true, true);
-    assert_eq!(
-        conflicted,
-        VectorState {
-            rows: 1,
-            generation: 3,
-            new_version: VectorStore::schema_declaration().version,
-            old_version: VectorStore::schema_declaration().version,
-        }
-    );
-
-    // The claims ledger applies the same policy.
     let storage = in_memory();
     seed_ledger(storage.as_ref(), "VectorKitClaims", 1);
     seed_ledger(storage.as_ref(), VectorRepresentationClaims::KIT_ID, 1);

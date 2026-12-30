@@ -1,3 +1,4 @@
+// codechi:test zit
 //! EnrichmentStatus (cookbook §2.5 bits 36-41).
 
 use locus_kit::provenance::EnrichmentStatus;

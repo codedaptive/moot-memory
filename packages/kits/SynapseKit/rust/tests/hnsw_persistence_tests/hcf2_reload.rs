@@ -1,3 +1,4 @@
+// codechi:test zit
 //! HCF-2: an empty reload clears state; two loads then tombstoning all does not crash.
 
 // ── empty reload clears state ─────────────────────────────────────────

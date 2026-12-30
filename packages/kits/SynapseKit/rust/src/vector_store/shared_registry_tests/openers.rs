@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Shared-registry tests: concurrent openers, sidecars and `open_shared`.
 
 use super::*;

@@ -27,20 +27,10 @@ private let drawerFingerprintRefreshLog = Logger(subsystem: MootProductIdentity.
 /// Rewrites every drawer `content_fingerprint` that is not the one its row
 /// hashes to, once.
 public enum DrawerFingerprintRefresh {
-    /// Rewrites, in one transaction, the stored `content_fingerprint` of every
-    /// drawer row whose row decodes and whose stored fingerprint is not the one
-    /// it hashes to under the estate's families, and returns how many it
-    /// rewrote. A row that does not decode keeps its stored fingerprint; the
-    /// count of such rows, and no id or content, is logged (OSLog,
-    /// `LocusKit.DrawerFingerprintRefresh`).
     public static func backfill(storage: any Storage) async throws -> Int {
-        // The LocusKit schema is registered as the access-field repair does.
-        try await storage.open(schema: LocusKitSchema.schema)
+        try await LocusKitSchema.openCurrent(storage)
         return try await storage.transaction(isolation: .serializable) { txn in
             let estate = try await FactSourceRegrade.estateIdentity(rows: txn.rowStore)
-            // Built once: generating the families is the costly part of a
-            // fingerprint. `uuidString` is the uppercase text the fingerprint hashes,
-            // as the Rust port's hash does.
             let families = EstateFingerprintFamilies(estateUUID: estate.uuid.uuidString)
             let rows = try await txn.rowStore.query(table: "drawers", where: nil,
                 orderBy: [OrderClause(column: Column(table: "drawers", name: "id"), direction: .ascending)],
@@ -61,7 +51,6 @@ public enum DrawerFingerprintRefresh {
                 }
             }
             if undecodable > 0 {
-                // A count only: the rows' ids and content are not logged.
                 drawerFingerprintRefreshLog.warning(
                     "fingerprint refresh: \(undecodable, privacy: .public) drawer row(s) did not decode; their stored fingerprint was kept")
             }

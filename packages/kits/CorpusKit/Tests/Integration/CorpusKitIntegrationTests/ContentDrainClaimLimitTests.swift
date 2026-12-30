@@ -1,3 +1,4 @@
+import CorpusKitTestSupport
 import Foundation
 import PersistenceKit
 import PersistenceKitInMemory
@@ -20,11 +21,7 @@ private actor EncodedBatches {
         try await CorpusContentEngine.$contentDrainClaimLimitForTests.withValue(3) {
             let storage = InMemoryStorage(
                 configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-#if CORPUSKIT_STANDALONE_PASSAGES
-            try await storage.migrate(to: CorpusSchemaProfile.standaloneDeclaration(passageIndexing: false))
-#else
-            try await storage.migrate(to: CorpusSchemaProfile.standaloneDeclaration())
-#endif
+            try await migrateStandaloneProfile(storage)
             let store = CorpusDocumentStore(storage: storage)
             let now = Date(timeIntervalSinceReferenceDate: 1_500_000)
             var items: [(change: CorpusContentChange, cursor: String?, writeInstant: Date)] = []

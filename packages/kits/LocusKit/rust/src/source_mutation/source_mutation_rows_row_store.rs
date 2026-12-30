@@ -1,6 +1,6 @@
 use super::source_mutation_rows::SourceMutationRows;
 use persistence_kit::error::StorageResult;
-use persistence_kit::{OrderClause, RowHandle, RowStore, StoragePredicate, StorageRow, TypedValue};
+use persistence_kit::{GroupKey, OrderClause, RowGroupCount, RowHandle, RowStore, StoragePredicate, StorageRow, TypedValue};
 use std::collections::BTreeMap;
 
 impl RowStore for SourceMutationRows {
@@ -51,6 +51,7 @@ impl RowStore for SourceMutationRows {
     }
     fn query(&self, table: &str, predicate: Option<&StoragePredicate>, order: &[OrderClause], limit: Option<usize>, offset: Option<usize>) -> StorageResult<Vec<StorageRow>> { self.base.query(table, predicate, order, limit, offset) }
     fn count(&self, table: &str, predicate: Option<&StoragePredicate>) -> StorageResult<usize> { self.base.count(table, predicate) }
+    fn count_grouped(&self, table: &str, group_by: &GroupKey, predicate: Option<&StoragePredicate>) -> StorageResult<Vec<RowGroupCount>> { self.base.count_grouped(table, group_by, predicate) }
     fn query_projected(&self, table: &str, columns: &[&str], predicate: Option<&StoragePredicate>, order: &[OrderClause], limit: Option<usize>, offset: Option<usize>) -> StorageResult<Vec<StorageRow>> { self.base.query_projected(table, columns, predicate, order, limit, offset) }
     fn query_skip_corrupt(&self, table: &str, predicate: Option<&StoragePredicate>, order: &[OrderClause], limit: Option<usize>, offset: Option<usize>) -> StorageResult<(Vec<StorageRow>, usize)> { self.base.query_skip_corrupt(table, predicate, order, limit, offset) }
     fn query_projected_skip_corrupt(&self, table: &str, columns: &[&str], predicate: Option<&StoragePredicate>, order: &[OrderClause], limit: Option<usize>, offset: Option<usize>) -> StorageResult<(Vec<StorageRow>, usize)> { self.base.query_projected_skip_corrupt(table, columns, predicate, order, limit, offset) }

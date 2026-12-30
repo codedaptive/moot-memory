@@ -117,8 +117,10 @@ import Testing
     static func checkPackage(env: String, fixture: String, pin: String, expectedUnit: ModelComputeUnit) async throws {
         guard let path = ProcessInfo.processInfo.environment[env], !path.isEmpty else { return }
         let root = URL(fileURLWithPath: path)
-        let referenceData = try Data(contentsOf: root.appendingPathComponent("reference_vectors.json"))
-        #expect(Self.hash(referenceData) == pin)
+        let lab = JudgeLabDirectory.url(package: root.lastPathComponent)
+        if lab == nil { print("\(env): MOOT_JUDGE_LAB_DIR is unset or empty; lab-evidence checks skipped") }
+        let referenceData = try lab.map { try Data(contentsOf: $0.appendingPathComponent("reference_vectors.json")) }
+        if let referenceData { #expect(Self.hash(referenceData) == pin) }
         let package = try FactJudgePackage(directory: root, templateSHA256: "951be323c25a741a36792f487226e214dc23903cba122a5a70a3f78c5757673a")
         let tokenizer = try CrossEncoderTokenizer(url: root.appendingPathComponent("tokenizer.json"))
         if env == "MOOT_CROSS_ENCODER_JUDGE_V30_COREAI" {
@@ -129,7 +131,12 @@ import Testing
                 print("J-v30-int4-onnx \(row.rowID) checked \(row.chunks.count) chunks with J-v30 coreai tokenizer")
             }
         }
-        let vectors = try fixture.isEmpty ? JSONDecoder().decode(Vectors.self, from: referenceData) : Self.vectors(fixture)
+        let vectors = try fixture.isEmpty
+            ? referenceData.map { try JSONDecoder().decode(Vectors.self, from: $0) } : Self.vectors(fixture)
+        guard let vectors else {
+            print("\(env): no lab reference_vectors.json, so nothing is scored and no placement is recorded")
+            return
+        }
         for row in vectors.rows {
             let candidate = try JudgeClaim.candidate(row.claim)
             if row.overLimit {

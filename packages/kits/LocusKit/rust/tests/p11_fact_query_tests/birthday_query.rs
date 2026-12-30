@@ -1,3 +1,4 @@
+// codechi:test zit
 //! A positive birthday query keeps partial dates, evidence and separate coverage.
 //! `FixedCoverage` and its resolver impl are this file's own fake, so they stay here, not in support.rs.
 

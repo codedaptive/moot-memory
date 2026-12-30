@@ -1,89 +1,60 @@
-// InvertedIndexStore+Build.swift
-//
-// Building the BM25-weighted `InvertedIndex` and the convenience top-k reads.
-
-import Foundation
+import PersistenceKit
 
 extension InvertedIndexStore {
-
-    // MARK: - Index building
-
-    /// Build (or return cached) InvertedIndex with BM25-weighted impacts from the
-    /// durable iix_* tables.
-    ///
-    /// Uses the RAM mirror when present; otherwise loads term frequencies and
-    /// document lengths from storage into transient locals. The built index is
-    /// cached, but a transient load does not repopulate the RAM mirror.
-    ///
-    /// - Parameter parameters: BM25 k1/b.
-    /// - Returns: (InvertedIndex, term mapping) ready for querying.
     public func buildIndex(
         parameters: BM25Parameters = BM25Parameters()
     ) async throws -> (index: InvertedIndex, termMapping: [String: UInt32]) {
-        if let cached = cachedPair, !isDirty { return cached }
-        // Snapshot the mutation generation before any suspension point. This
-        // actor is reentrant at `await`, so a mutation (remove/deleteAll/index/
-        // foldPostings) can run while the SQLite loads below are suspended and
-        // bump the generation. If it does, the snapshot we build is stale and we
-        // must NOT publish it or clear `isDirty` — otherwise an interleaved
-        // remove would be masked and stale postings cached until the next write.
-        let builtFromGeneration = dirtyGeneration
-        // use RAM maps when ramResident, else load from SQLite.
-        let termFreqs: BM25Weighting.TermFreqTable
-        let docLengths: [String: Int]
-        if let rt = ramTermFreqs, let rd = ramDocLengths {
-            termFreqs = rt; docLengths = rd
-        } else {
-            termFreqs = try await loadTermFreqsTransient()
-            docLengths = try await loadDocLengthsTransient()
-        }
-        let pair = BM25Weighting.build(
-            termFreqs: termFreqs,
-            docLengths: docLengths,
-            parameters: parameters
-        )
-        // Only cache + mark clean if no mutation interleaved during the awaits.
-        // If one did, return this (possibly-stale) pair to the current caller but
-        // leave `isDirty` set so the NEXT buildIndex rebuilds from fresh state —
-        // staleness is bounded to this single call, never persisted.
-        if dirtyGeneration == builtFromGeneration {
-            cachedPair = pair
-            isDirty = false
-        }
-        return pair
+        try await BM25Weighting.build(
+            termFreqs: loadTermFreqsTransient(), docLengths: loadDocLengthsTransient(), parameters: parameters)
     }
 
-    // MARK: - Convenience top-k
+    private func coldBuild() async throws {
+        do {
+            switch try await buildAside(waitForWriters: false, mayContinue: { true }) {
+            case .busy: return
+            case .built(let index, let token):
+                coldBuildDone = true
+                if await catchUpAndPublish(index, token: token) { return }
+            case .refused, .gaveWay:
+                coldBuildDone = true
+            }
+        } catch {
+            coldBuildDone = true
+            if resident == nil { dropResident(refused: false) }
+            throw error
+        }
+        if resident == nil { dropResident(refused: false) }
+    }
 
-    /// Build the index and return top-k SparseHit results for tokenized query terms.
-    ///
-    /// - Parameters:
-    ///   - queryTerms: tokenized query terms.
-    ///   - k: number of results.
-    ///   - parameters: BM25 k1/b.
-    ///   - algorithm: WAND or BMW (default BMW).
-    /// - Returns: SparseHit array, score descending.
+    private func queryIndex(_ terms: [String], k: Int, parameters: BM25Parameters,
+                            algorithm: InvertedIndex.Algorithm?, isAllowed: (String) -> Bool) async throws -> [SparseHit] {
+        func query(_ index: BM25ResidentIndex) -> [SparseHit] {
+            if let algorithm {
+                return index.topK(queryTerms: terms, k: k, parameters: parameters, algorithm: algorithm)
+            }
+            return index.topK(queryTerms: terms, k: k, parameters: parameters, isAllowed: isAllowed)
+        }
+        if let resident { return query(resident) }
+        let current = try await liveCounts()
+        if let resident { return query(resident) }
+        if buildsOnQuery, residency != .nonResident(.diskBacked) {
+            try await coldBuild()
+            if let resident { return query(resident) }
+        }
+        return try await sqliteScore(terms, k: k, parameters: parameters, counts: current, isAllowed: isAllowed)
+    }
+
     public func topK(
-        queryTerms: [String],
-        k: Int,
-        parameters: BM25Parameters = BM25Parameters(),
+        queryTerms: [String], k: Int, parameters: BM25Parameters = BM25Parameters(),
         algorithm: InvertedIndex.Algorithm = .blockMaxWand
     ) async throws -> [SparseHit] {
-        let (index, termMapping) = try await buildIndex(parameters: parameters)
-        let query = BM25Weighting.queryPairs(queryTerms: queryTerms, termMapping: termMapping)
-        return index.topK(query: query, k: k, algorithm: algorithm)
+        try await queryIndex(queryTerms, k: k, parameters: parameters, algorithm: algorithm) { _ in true }
     }
 
-    /// Top-k BM25 over the items `isAllowed` admits (scope-first lexical
-    /// read, `InvertedIndex.scopedTopK`).
     public func topK(
-        queryTerms: [String],
-        k: Int,
-        parameters: BM25Parameters = BM25Parameters(),
+        queryTerms: [String], k: Int, parameters: BM25Parameters = BM25Parameters(),
         isAllowed: (String) -> Bool
     ) async throws -> [SparseHit] {
-        let (index, termMapping) = try await buildIndex(parameters: parameters)
-        let query = BM25Weighting.queryPairs(queryTerms: queryTerms, termMapping: termMapping)
-        return index.scopedTopK(query: query, k: k, isAllowed: isAllowed)
+        try await queryIndex(queryTerms, k: k, parameters: parameters, algorithm: nil, isAllowed: isAllowed)
     }
 }

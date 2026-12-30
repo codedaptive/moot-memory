@@ -45,6 +45,23 @@ private let expectedLayoutLine = "index=idx_corpus_index_state_shared_rows_retai
 @Suite("Shared-rows-retained partial index")
 struct SharedRowsRetainedIndexTests {
 
+    @Test func sharedRowsIndexVersionStep() throws {
+        let schema = CorpusIndexStateStore.schemaDeclaration
+        #expect(schema.version == 5)
+        let steps = schema.migrations.filter { $0.fromVersion == 4 && $0.toVersion == 5 }
+        #expect(steps.count == 1)
+        let step = try #require(steps.first)
+        try #require(step.operations.count == 1)
+        guard case .addIndex(let index) = step.operations[0] else {
+            Issue.record("4 -> 5 must add the shared-rows index")
+            return
+        }
+        #expect(index.name == sharedRowsIndexName)
+        #expect(index.table == "corpus_index_state")
+        #expect(index.columns == ["content_id"])
+        #expect(try index.predicateSQL() == "(\"operational_bitmap\" & 65537) = 65537")
+    }
+
     @Test("T1: the layout signature carries the index line with its predicate")
     func layoutSignatureCarriesIndexLine() {
         // The bit composition is pinned first: the index's mask is bit 0 | bit 16.

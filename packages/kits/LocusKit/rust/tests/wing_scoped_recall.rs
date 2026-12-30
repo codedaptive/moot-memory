@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Gate for the scope-first candidate load (LOCUSKIT_SPEC B-11a).
 //! 300 drawers in wing `beta` filed after one drawer in wing `alpha`: the
 //! estate-wide newest-first scan (256 candidates) never reaches the alpha

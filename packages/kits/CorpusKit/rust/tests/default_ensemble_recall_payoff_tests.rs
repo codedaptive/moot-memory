@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Estate defaults retain RI; standalone multi-provider fixtures explicitly opt into LSA.
 
 // The payoff under proof is the default dense ensemble: RI and LSA, both always-on.

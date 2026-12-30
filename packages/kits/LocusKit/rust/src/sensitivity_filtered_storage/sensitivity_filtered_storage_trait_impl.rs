@@ -37,6 +37,8 @@ impl Storage for SensitivityFilteredStorage {
     /// Local operations, Catalog question): it is not an inbound row, so
     /// the sensitivity ceiling does not apply.
     fn has_no_tables(&self) -> StorageResult<bool> { self.base.has_no_tables() }
+    fn schema_ladder_base(&self) -> Option<persistence_kit::SchemaLadderBase<'_>> { self.base.schema_ladder_base() }
+    fn database_has_user_tables(&self) -> StorageResult<bool> { self.base.database_has_user_tables() }
     /// Forwarded through the seam to the base: the trait default answers
     /// `FeatureGated`, which would hide the base's own schema ledger (absent,
     /// or the kit's version). A catalog and ledger question, not a row, so the
@@ -48,6 +50,7 @@ impl Storage for SensitivityFilteredStorage {
     /// read-only open with `FeatureGated`, which would hide the base's own
     /// support for it.
     fn open_existing(&self, schema: &SchemaDeclaration) -> StorageResult<()> { self.base.open_existing(schema) }
+    fn open_existing_for_upgrade(&self, schema: &SchemaDeclaration) -> StorageResult<()> { self.base.open_existing_for_upgrade(schema) }
     /// Forwarded to the base: a shard merge copies this device's own shard
     /// file into the estate, not rows a peer sent, so the ceiling does not
     /// apply to it. Without the forward the trait default answers

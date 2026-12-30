@@ -19,14 +19,14 @@ import PersistenceKitTestSupport
 final class InstallReceipts: @unchecked Sendable {
     private let lock = NSLock()
     private var installed: Set<RowKey> = []
-    private var waiters: [RowKey: [CheckedContinuation<Void, Never>]] = [:]
+    private var waiters: [RowKey: [UUID: CheckedContinuation<Void, Never>]] = [:]
 
     func accept(_ changes: [TableChange]) {
         let ready = lock.withLock { () -> [CheckedContinuation<Void, Never>] in
             var ready: [CheckedContinuation<Void, Never>] = []
             for key in changes.compactMap(\.rowKey) {
                 installed.insert(key)
-                ready.append(contentsOf: waiters.removeValue(forKey: key) ?? [])
+                ready.append(contentsOf: (waiters.removeValue(forKey: key) ?? [:]).values)
             }
             return ready
         }
@@ -34,13 +34,19 @@ final class InstallReceipts: @unchecked Sendable {
     }
 
     func wait(for key: RowKey) async {
-        await withCheckedContinuation { continuation in
-            let completed = lock.withLock {
-                if installed.contains(key) { return true }
-                waiters[key, default: []].append(continuation)
-                return false
+        let ticket = UUID()
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                let resumeNow = lock.withLock {
+                    if installed.contains(key) || Task.isCancelled { return true }
+                    waiters[key, default: [:]][ticket] = continuation
+                    return false
+                }
+                if resumeNow { continuation.resume() }
             }
-            if completed { continuation.resume() }
+        } onCancel: {
+            let waiter = lock.withLock { waiters[key]?.removeValue(forKey: ticket) }
+            waiter?.resume()
         }
     }
 }

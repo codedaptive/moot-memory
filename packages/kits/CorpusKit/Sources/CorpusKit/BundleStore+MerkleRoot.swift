@@ -9,64 +9,20 @@ extension BundleStore {
 
     // MARK: - Per-corpus Merkle root
 
-    /// Recompute the Merkle root for one corpus (source_id) from
-    /// the content_hashes of its chunks. Stores the result in the
-    /// `corpus_metadata` table via upsert.
-    ///
-    /// Scrubbed rows (`content_hash` NULL and `text` "", what an expunge
-    /// leaves) are skipped: a destroyed chunk has no leaf. When no unscrubbed
-    /// row remains, `merkle_root` is stored NULL: a fully erased source has no
-    /// root, on every device and after every reopen. For a chunk with no stored
-    /// content_hash and non-empty text (pre-v3 data), a leaf hash is computed
-    /// on demand from the chunk text. The rollup is called after every insert
-    /// batch and every scrub for each affected source_id, mirroring LocusKit's
-    /// room-level rollup pattern.
-    /// `rowStore` is the insert's row store (a transaction block's, so the
-    /// chunks it just wrote are visible); nil = the storage's own.
+    /// Inserts and scrubs upsert the affected source's root, including NULL
+    /// when no leaves remain. Use the caller's transaction to see its chunk
+    /// writes, or the storage's own row store outside a transaction.
     func rollupCorpusMerkleRoot(sourceID: String, in rowStore: (any RowStore)? = nil) async throws {
         try await Self.rollupCorpusMerkleRoot(sourceID: sourceID, rows: rowStore ?? storage.rowStore)
     }
 
-    /// The rollup on `rows`; see the instance form for the rule.
-    static func rollupCorpusMerkleRoot(sourceID: String, rows store: any RowStore) async throws {
-        let rows = try await store.query(
-            table: "chunks",
-            where: .eq(Column(table: "chunks", name: "source_id"), .text(sourceID)),
-            orderBy: [],
-            limit: nil,
-            offset: nil
-        )
-
-        var childHashes: [(UUID, ContentHash)] = []
-        for row in rows {
-            guard let chunkId = Self.decodeRowUUID(row["id"]) else { continue }
-            let contentHash: ContentHash
-            let text: String
-            if case .text(let t) = row["text"] ?? .null {
-                text = t
-            } else {
-                text = ""
-            }
-
-            if case .blob(let data) = row["content_hash"], data.count == 32 {
-                contentHash = ContentHash(bytes: Array(data))
-            } else if Self.isNullValue(row["content_hash"]) && text.isEmpty {
-                // Scrubbed by an expunge (local or a peer's): no leaf.
-                continue
-            } else {
-                // No stored hash (pre-v3 row) — compute on-demand.
-                contentHash = MerkleHash.leaf(
-                    drawerId: chunkId,
-                    content: Array(text.utf8),
-                    vectors: []
-                )
-            }
-            childHashes.append((chunkId, contentHash))
-        }
-
-        let rootValue: TypedValue = childHashes.isEmpty
-            ? .null
-            : .blob(Data(MerkleHash.interior(childHashes: childHashes).bytes))
+    /// Open supplies the stored value for comparison. A missing row is nil,
+    /// distinct from the stored `.null` of a fully scrubbed source.
+    static func rollupCorpusMerkleRoot(
+        sourceID: String, rows store: any RowStore, stored: TypedValue? = nil
+    ) async throws {
+        let rootValue = try await corpusMerkleRootValue(sourceID: sourceID, rows: store)
+        guard stored != rootValue else { return }
         _ = try await store.upsert(
             table: "corpus_metadata",
             values: [
@@ -123,17 +79,21 @@ extension BundleStore {
 
     // MARK: - Merkle root recomputation
 
-    /// Recompute per-corpus Merkle roots from existing chunks on every `Corpus.init`.
-    ///
-    /// Covers stores whose `corpus_metadata` roots are missing. The operation is
-    /// idempotent: each root is upserted even when its row already exists. Every
-    /// call scans the chunks and recomputes the roots; it performs no schema upgrade.
+    /// Recompute every chunk source's root on open. Read metadata once and
+    /// write only missing rows or roots that differ from the computed value.
     func recomputeAllCorpusMerkleRoots() async throws {
-        // Include every chunk source, even one without a corpus_metadata row.
-        let sourceIDs = try await allSourceIDs()
-        for sourceID in sourceIDs {
-            // rollupCorpusMerkleRoot is idempotent: upsert on conflict.
-            try await rollupCorpusMerkleRoot(sourceID: sourceID)
+        let rows = storage.rowStore
+        let metadata = try await rows.query(
+            table: "corpus_metadata", where: nil, orderBy: [], limit: nil, offset: nil,
+            columns: ["source_id", "merkle_root"])
+        var stored: [String: TypedValue] = [:]
+        for row in metadata {
+            if case let .text(sourceID)? = row["source_id"] {
+                stored[sourceID] = row["merkle_root"] ?? .null
+            }
+        }
+        for sourceID in try await allSourceIDs() {
+            try await Self.rollupCorpusMerkleRoot(sourceID: sourceID, rows: rows, stored: stored[sourceID])
         }
     }
 }

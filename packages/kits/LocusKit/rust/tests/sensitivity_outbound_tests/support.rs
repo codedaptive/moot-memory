@@ -92,9 +92,9 @@ impl StorageObserver for ScriptedObserver {
 
 /// A storage that forwards to `inner` but observes through a
 /// [`ScriptedObserver`], and reads rows from `rows` when given.
-struct ScriptedStorage {
+pub(super) struct ScriptedStorage {
     pub(super) inner: Arc<dyn Storage>,
-    rows: Option<Arc<dyn RowStore>>,
+    pub(super) rows: Option<Arc<dyn RowStore>>,
     pub(super) observer: Arc<ScriptedObserver>,
 }
 
@@ -121,6 +121,9 @@ impl Storage for ScriptedStorage {
     ) -> StorageResult<()> {
         self.inner.transaction(isolation, block)
     }
+    fn open_existing(&self, schema: &SchemaDeclaration) -> StorageResult<()> { self.inner.open_existing(schema) }
+    fn open_existing_for_upgrade(&self, schema: &SchemaDeclaration) -> StorageResult<()> { self.inner.open_existing_for_upgrade(schema) }
+    fn database_has_user_tables(&self) -> StorageResult<bool> { self.inner.database_has_user_tables() }
 }
 
 /// A row store that holds fixed rows for one table, including ids a real store

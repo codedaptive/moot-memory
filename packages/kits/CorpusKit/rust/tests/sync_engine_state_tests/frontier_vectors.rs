@@ -1,3 +1,4 @@
+// codechi:test zit
 use super::*;
 
 // ── S249: the frontier-named chunk derivation, against the shared golden vectors ──

@@ -1,3 +1,4 @@
+// codechi:test zit
 //! The owned-clear participant inside a session (S-288): it touches only the
 //! expected building generation and refuses after an abandon and re-begin; a
 //! caught refusal leaves the boundary committable.

@@ -41,10 +41,10 @@ import SubstrateTypes
 /// is one row; `load` reassembles them in `part_index` order.
 ///
 /// One logical basis per (modelID, modelVersion). `upsert` writes/replaces
-/// all parts; `load` reads them back reassembled; `deleteAll` wipes every
-/// basis row as part of `Corpus.destroyRecallIndex()`. The store interprets
-/// none of the bytes — only the trainable provider does, via the
-/// TrainableEmbeddingBasis seam.
+/// all parts and the metadata row; `load` reads the parts back reassembled;
+/// `deleteAll` wipes every basis part and metadata row as part of
+/// `Corpus.destroyRecallIndex()`. The store interprets none of the bytes: only
+/// the trainable provider does, via the TrainableEmbeddingBasis seam.
 public actor BasisStore {
 
     /// Maximum bytes per storage part. 256 MB keeps each SQLite bind well
@@ -70,15 +70,15 @@ public actor BasisStore {
         self.chunkByteLimit = chunkByteLimit
     }
 
-    /// Delete every basis row. Used by `Corpus.destroyRecallIndex()` so a
-    /// destroyed corpus leaves no orphaned trained basis behind. `.isTrue` is
-    /// the always-match predicate (delete requires a non-optional predicate).
+    /// Delete every basis part row and every basis metadata row. Used by
+    /// `Corpus.destroyRecallIndex()` so a destroyed corpus leaves no trained
+    /// basis behind.
     public func deleteAll() async throws {
         try await deleteAll(into: storage.rowStore)
     }
 
-    /// Clear through the supplied handle; atomicity belongs to its caller's transaction.
     func deleteAll(into rowStore: any RowStore) async throws {
+        _ = try await rowStore.delete(table: "corpus_provider_basis_meta", where: .isTrue)
         _ = try await rowStore.delete(
             table: "corpus_provider_basis",
             where: .isTrue

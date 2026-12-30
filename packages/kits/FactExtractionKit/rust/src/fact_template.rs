@@ -1,5 +1,5 @@
-//! Selector package contracts and source-exact template payloads. No model runtime here.
-
+mod adapter_assignment_cause;
+mod choose_template_adapter;
 mod fact_routed_finding;
 mod fact_selector_pass;
 mod fact_span_list_selector;
@@ -22,12 +22,21 @@ mod fact_template_source_span;
 mod integral_i64;
 mod integral_usize;
 mod invalid_library;
+mod template_adapter_choice;
+mod template_adapter_load;
+mod template_adapter_loader;
+mod template_adapter_pick;
+mod template_adapter_row;
+mod template_adapter_row_shape_refusal;
+mod template_adapter_table;
 mod template_canonical;
 mod template_normalized;
 mod template_projection;
 mod valid_template_variant;
 mod validate_template_candidate;
 
+pub use adapter_assignment_cause::AdapterAssignmentCause;
+pub use choose_template_adapter::choose_template_adapter;
 pub use fact_routed_finding::FactRoutedFinding;
 pub use fact_selector_pass::FactSelectorPass;
 pub use fact_span_list_selector::FactSpanListSelector;
@@ -45,6 +54,12 @@ pub use fact_template_shape::FactTemplateShape;
 pub use fact_template_source_span::FactTemplateSourceSpan;
 pub use integral_i64::integral_i64;
 pub use integral_usize::integral_usize;
+pub use template_adapter_choice::TemplateAdapterChoice;
+pub use template_adapter_load::TemplateAdapterLoad;
+pub use template_adapter_loader::TemplateAdapterLoader;
+pub use template_adapter_pick::TemplateAdapterPick;
+pub use template_adapter_row::TemplateAdapterRow;
+pub use template_adapter_table::TemplateAdapterTable;
 pub use template_canonical::template_canonical;
 pub use template_normalized::template_normalized;
 pub use template_projection::template_projection;

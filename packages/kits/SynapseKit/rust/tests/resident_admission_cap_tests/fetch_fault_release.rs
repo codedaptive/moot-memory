@@ -1,3 +1,4 @@
+// codechi:test rit
 //! A reserved build whose full fetch fails or finds no rows releases its charge.
 
 use super::*;

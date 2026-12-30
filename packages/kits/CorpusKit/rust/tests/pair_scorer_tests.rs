@@ -12,4 +12,5 @@ mod support;
 
 mod cross_encoder_profile;
 mod provider_pair_scorer;
+mod dead_reason_contract;
 mod rerank_directive;

@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::*;
 
 // ── S256: the fence past the bind limit, and the rollback of a failed fence ─

@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The fixture's hashes and distances are this port's values.
 
 use super::*;

@@ -88,7 +88,8 @@ use persistence_kit::*;
 use substrate_kernel::bit_field;
 use substrate_lib::audit_gate::{self, Column as GateColumn, FieldSlot, FieldWrite, Vocabulary, VocabularyError};
 use substrate_lib::row_state::{validate, BitmapFields};
-use substrate_lib::verbs::LatticeAnchor;
+#[doc(hidden)]
+pub use substrate_lib::verbs::LatticeAnchor;
 use substrate_types::hlc::HLC;
 use substrate_types::row_state::{RowStateError, RowVerb};
 use substrate_types::RowState;
@@ -202,8 +203,10 @@ pub use refuse_case_variant_columns::refuse_case_variant_columns;
 pub use covers::covers;
 pub use is_accepted::is_accepted;
 pub(crate) use declared_state::declared_state;
-pub(crate) use bits::bits;
-pub(crate) use text::text;
+#[doc(hidden)]
+pub use bits::bits;
+#[doc(hidden)]
+pub use text::text;
 pub use covered_facts::covered_facts;
 pub use readable_adjective::readable_adjective;
 pub use undeclared_access::undeclared_access;
@@ -215,7 +218,8 @@ pub use demotion_reason::demotion_reason;
 pub use apply::apply;
 use source_row::source_row;
 use fact_write::FactWrite;
-pub(crate) use fact_event::fact_event;
+#[doc(hidden)]
+pub use fact_event::fact_event;
 use write::write;
 pub use floor_read_today_note::FLOOR_READ_TODAY_NOTE;
 pub use trail_cleared_note_prefix::TRAIL_CLEARED_NOTE_PREFIX;

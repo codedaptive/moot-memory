@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Refused audit appends and row writes roll the verb back, on both backends.
 
 use persistence_kit::row_key_derivation::deterministic_row_key;

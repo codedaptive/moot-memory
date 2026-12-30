@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The session at close (an operation outstanding when the body returns rolls
 //! back, one that ended before commits), and how body and boundary errors come
 //! back to the caller.

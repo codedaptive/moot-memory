@@ -1,3 +1,4 @@
+// codechi:test zit
 use super::support::*;
 
 // --- S-40: an adjective correction is refused unless the drawer is active ---

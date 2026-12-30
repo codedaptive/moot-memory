@@ -1,12 +1,12 @@
-// configured_encoder_runtime.rs: `configured_encoder_runtime`, the runtime the environment names.
+use std::env::VarError;
 
-use super::{EncoderRuntime, ENCODER_RUNTIME_ENVIRONMENT_KEY};
+use super::{runtime_from_setting, EncoderRuntime, ENCODER_RUNTIME_ENVIRONMENT_KEY};
+use crate::encoder::EncoderError;
 
-/// The runtime `MOOTX01_ENCODER_RUNTIME` names, `onnx` when unset or not a
-/// known value.
-pub fn configured_encoder_runtime() -> EncoderRuntime {
-    std::env::var(ENCODER_RUNTIME_ENVIRONMENT_KEY)
-        .ok()
-        .and_then(|value| EncoderRuntime::parse(&value))
-        .unwrap_or_default()
+pub fn configured_encoder_runtime() -> Result<EncoderRuntime, EncoderError> {
+    match std::env::var(ENCODER_RUNTIME_ENVIRONMENT_KEY) {
+        Ok(value) => runtime_from_setting(Some(&value)),
+        Err(VarError::NotPresent) => runtime_from_setting(None),
+        Err(VarError::NotUnicode(value)) => runtime_from_setting(Some(&value.to_string_lossy())),
+    }
 }

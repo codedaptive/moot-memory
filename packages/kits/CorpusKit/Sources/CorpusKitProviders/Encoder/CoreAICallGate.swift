@@ -1,11 +1,5 @@
 // CoreAICallGate.swift
 //
-// Bounds every Core AI call of one loaded model and keeps its dead mark. The
-// caller waits on one continuation, resumed once by whichever comes first:
-// the call, the bound's timer, or the caller's cancellation. Core AI calls
-// cannot be cancelled, so a call that loses is left running on its own
-// thread off the cooperative pool and its late result is dropped. Not a task
-// group or `async let`: structured concurrency would wait for the stuck call.
 // The entry points are `nonisolated(nonsending)` and the wait runs under a
 // result reaches an actor caller with every cooperative-pool thread held
 // (CoreAICallGatePoolHeldTests). After the wait the caller continues on its
@@ -18,16 +12,10 @@ import Synchronization
 import CorpusKit
 import MootProductIdentity
 
-/// One loaded model's bounded Core AI calls and its dead mark (final for that model).
 final class CoreAICallGate: Sendable {
-    private struct Marks {
-        var dead: String?
-        var reattemptsEnded = false
-    }
-
     private let modelID: String
     private let bounds: CoreAICallBounds
-    private let marks = Mutex(Marks())
+    private let dead = Mutex<String?>(nil)
 
     /// Runs the Core AI calls and the lookups (SE-0417), never the timers. The default, one shared executor on a
     /// concurrent Dispatch queue, is the only one the product uses: a load holds a thread through its synchronous
@@ -50,10 +38,7 @@ final class CoreAICallGate: Sendable {
     }
 
     /// nil while the model is live; the cause once it is dead.
-    var deadReason: String? { marks.withLock { $0.dead } }
-
-    /// True once a re-attempt load overran; the model stays live but never re-attempts again.
-    var reattemptsEnded: Bool { marks.withLock { $0.reattemptsEnded } }
+    var deadReason: String? { dead.withLock { $0 } }
 
     /// A prediction: `.modelDead` at once when dead; `op`'s error, a `CancellationError` included (the model is
     /// then dead), is rethrown unchanged this once; the caller's own cancellation throws `CancellationError` and
@@ -61,41 +46,20 @@ final class CoreAICallGate: Sendable {
     nonisolated(nonsending) func run<T: Sendable>(_ step: String, _ op: @escaping @Sendable () async throws -> T)
         async throws -> T {
         try requireLive()
-        let outcome: Outcome<T> = await Self.decide(bound: bounds.run, sleep: bounds.sleep, launch: Self.task(op))
-        if case .failure(let error) = outcome { markDead(since: "\(step) threw an error", error: error) }
+        let outcome = await Self.decide(bound: bounds.run, sleep: bounds.sleep, op)
+        if case .ended(.failure(let error)) = outcome { markDead(since: "\(step) threw an error", error: error) }
         return try outcome.get(modelID, step, bounds.run) { markDead(since: $0, error: nil) }
     }
 
-    /// An entrypoint lookup, its synchronous `op` run on the gate's executor, never on the caller's (the wait is on
-    /// `waitExecutor`, the result on the caller's): `.modelDead` at once when dead; an overrun of `bounds.lookup`
-    /// marks the model dead and throws `.deadlineExceeded`; `op`'s error (a missing entrypoint is the asset's
-    /// fault) is rethrown, marking nothing.
-    nonisolated(nonsending) func lookup<T: Sendable>(_ step: String, _ op: @escaping @Sendable () throws -> T)
+    nonisolated(nonsending) func lookup<T: Sendable>(_ op: @escaping @Sendable () throws -> T)
         async throws -> T {
         try requireLive()
-        // Left running when it overruns: Core AI's lookup cannot be cancelled.
-        let outcome: Outcome<T> = await Self.decide(bound: bounds.lookup, sleep: bounds.sleep, launch: Self.task(op))
-        return try outcome.get(modelID, step, bounds.lookup) { markDead(since: $0, error: nil) }
+        return try await Self.offPool(op)
     }
 
-    /// A re-attempt load: `.modelDead` at once when dead (`op` never called, no bound armed, re-attempts not
-    /// ended); an overrun of `bounds.load` ends re-attempts and throws `.deadlineExceeded`; the model stays live.
-    /// `op`'s error is rethrown unchanged.
-    nonisolated(nonsending) func reattemptLoad<T: Sendable>(
-        _ step: String, _ op: @escaping @Sendable () async throws -> T
-    ) async throws -> T {
-        try requireLive()
-        let outcome: Outcome<T> = await Self.decide(bound: bounds.load, sleep: bounds.sleep, launch: Self.task(op))
-        return try outcome.get(modelID, step, bounds.load) { _ in marks.withLock { $0.reattemptsEnded = true } }
-    }
-
-    /// A first load, before any gate exists: an overrun of `bound` throws `.deadlineExceeded` naming `asset`;
-    /// `op`'s error is rethrown unchanged.
-    nonisolated(nonsending) static func load<T: Sendable>(
-        asset: String, bound: Duration, sleep: @escaping @Sendable (Duration) async throws -> Void,
-        _ op: @escaping @Sendable () async throws -> T
-    ) async throws -> T {
-        try await decide(bound: bound, sleep: sleep, launch: task(op)).get(asset, "load", bound) { _ in }
+    nonisolated(nonsending) static func offPool<T: Sendable>(_ op: @escaping @Sendable () async throws -> T)
+        async throws -> T {
+        try await decide(op).get()
     }
 
     private func requireLive() throws {
@@ -106,9 +70,9 @@ final class CoreAICallGate: Sendable {
     /// and never put in it, so the dead error cannot read as an engine refusal.
     private func markDead(since cause: String, error: (any Error)?) {
         let reason = "\(modelID): dead since \(cause)"
-        let first = marks.withLock { marks -> Bool in
-            guard marks.dead == nil else { return false }
-            marks.dead = reason
+        let first = dead.withLock { dead -> Bool in
+            guard dead == nil else { return false }
+            dead = reason
             return true
         }
         guard first else { return }

@@ -115,8 +115,9 @@ public actor CorpusContentEngine {
     // change references, never text.
     // See the CorpusContentEngine+Queue*.swift files for the methods.
 
-    /// The engine-owned ingest queue. nil until `mountIngestQueue()`.
+    var rebuildDuty: BM25RebuildDuty?
     var ingestQueue: QueueKit?
+    let claimGate: (any QueueClaimGate)?
     /// A second connection to the SQLite queue file, mounted and dropped with
     /// `ingestQueue`. It reads committed rows only, so the drain barrier never
     /// counts a terminal write that is still open on the queue's own connection.
@@ -231,15 +232,15 @@ public actor CorpusContentEngine {
     }
 
     /// Construct the engine over a validated configuration and content
-    /// source. Applies the mode's profile declaration plus the SynapseKit
-    /// and claims schemas (all additive/idempotent). In attached mode NO
+    /// source. In attached mode NO
     /// canonical content table is created.
     public init(
         storage: any Storage,
         configuration: CorpusContentConfiguration,
         source: any CorpusContentSource,
         models: [EmbeddingModel] = [.default],
-        frozen: Bool = false
+        frozen: Bool = false,
+        claimGate: (any QueueClaimGate)? = nil
     ) async throws {
         guard !models.isEmpty else {
             throw CorpusKitError.invalidConfiguration(
@@ -249,55 +250,34 @@ public actor CorpusContentEngine {
             guard configuration.mode == .attached else {
                 throw CorpusKitError.invalidConfiguration("frozen corpus requires attached storage")
             }
-            for schema in [CorpusSchemaProfile.attachedDeclaration, VectorStore.schemaDeclaration,
-                           VectorRepresentationClaims.schemaDeclaration] {
-                try await storage.openExisting(schema: schema)
+            for schema in CorpusSchemaGate.engineDeclarations(configuration) {
+                do {
+                    try await storage.openExisting(schema: schema)
+                } catch StorageError.frozenSchemaRequiresMigration(_, let stored, let required) {
+                    throw CorpusKitError.migrationRequired(stored: stored, required: required)
+                } catch {
+                    throw CorpusKitError.storeUnavailable(
+                        "read-only corpus open requires the existing \(schema.kitID) schema "
+                        + "\(schema.version): \(error): run `mootx01 upgrade`")
+                }
             }
         } else {
-        switch configuration.mode {
-        case .standalone:
+            try await CorpusSchemaGate.openCurrent(
+                storage: storage, declarations: CorpusSchemaGate.engineDeclarations(configuration),
+                formerKitIDs: CorpusSchemaGate.vectorFormerKitIDs)
 #if CORPUSKIT_STANDALONE_PASSAGES
-            var passages = false
-            if case .tokenWindows = configuration.indexUnit { passages = true }
-            try await storage.migrate(
-                to: CorpusSchemaProfile.standaloneDeclaration(passageIndexing: passages))
-            try await CorpusIndexConfigurationStore(storage: storage)
-                .bind(configuration.indexUnit)
-#else
-            try await storage.migrate(to: CorpusSchemaProfile.standaloneDeclaration())
+            if configuration.mode == .standalone {
+                try await CorpusIndexConfigurationStore(storage: storage)
+                    .bind(configuration.indexUnit)
+            }
 #endif
-        case .attached:
-            try await storage.migrate(to: CorpusSchemaProfile.attachedDeclaration)
-        }
-        // SECURITY: the two vector-tier ledger rows (store and claims) are keyed
-        // by vector id. Migrating under new ids without moving those rows
-        // replays both ladders from version 0 — the vector ladder folds every
-        // row's generation to 0. Both renames run first; a conflicted ledger
-        // (rows under both ids) is left as it is with one warning and the
-        // estate still opens — each migrate below reads its ladder position
-        // from the current-id row, so nothing replays.
-        try await VectorStore.prepareSchemaLedger(storage: storage)
-        try await storage.migrate(to: VectorStore.schemaDeclaration)
-        try await VectorRepresentationClaims.prepareSchemaLedger(storage: storage)
-        try await storage.migrate(to: VectorRepresentationClaims.schemaDeclaration)
-
         }
         self.storage = storage
+        self.claimGate = claimGate
         self.ingestClock = try EstateHLCClock.shared(storage: storage)
         self.configuration = configuration
         self.source = source
-        self.invertedIndex = InvertedIndexStore(storage: storage)
-        // Shared per storage instance: an engine and a Corpus over one
-        // storage hold one store, and two Storage objects over one file are two stores. The
-        // store is shared with every opener on this storage, including a deferred-index bracket
-        // (`beginDeferredIndex` is a no-op inside an active bracket; `publishResidentIndex` ends
-        // it for every holder). A vector delete or replace (not a span-vector delete) through any
-        // holder first publishes an open dirty bracket, which ends it for every holder. A frozen
-        // engine asks for no sidecar, so it conflicts with an opener that holds the default
-        // sidecar on the same storage. A sidecar conflict, meaning a foreign sidecar on a
-        // storage that already holds the store, is refused with `invalidConfiguration` at open;
-        // `Corpus` and this engine both open through `CorpusVectorStoreLookup.shared`, so both
-        // refuse it.
+        self.invertedIndex = try InvertedIndexStore.shared(storage: storage)
         self.vectorStore = try CorpusVectorStoreLookup.shared(
             storage: storage, sidecarURL: frozen ? nil : VectorStore.defaultSidecarURL(for: storage))
         self.basisStore = BasisStore(storage: storage)

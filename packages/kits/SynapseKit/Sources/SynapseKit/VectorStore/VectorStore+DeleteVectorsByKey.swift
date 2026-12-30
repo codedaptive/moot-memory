@@ -28,22 +28,7 @@ extension VectorStore {
         if deferredIndexDirty { try await publishResidentIndex() }
 
         let keySet = Set(keys)
-        // One transaction block: another task's write waits for it to end
-        // instead of joining it, and every write goes through the block's own
-        // handle, so the block is atomic on every backend (PERSISTENCEKIT_SPEC B-2a).
-        try await storage.transaction { [residentRevision] txn in
-            for key in keySet {
-                _ = try await txn.rowStore.delete(
-                    table: "vectors",
-                    where: .and([
-                        .eq(Column(table: "vectors", name: "item_id"), .text(key.itemID)),
-                        .eq(Column(table: "vectors", name: "vector_index"), .int(Int64(key.vectorIndex))),
-                        .eq(Column(table: "vectors", name: "model_id"), .text(key.modelID))
-                    ])
-                )
-                residentRevision.bump()
-            }
-        }
+        try await _deleteRowsWithCredit(at: keySet)
         residentRevision.bump()
         await _acquirePublicationTurn()
         defer { _releasePublicationTurn() }
@@ -64,11 +49,16 @@ extension VectorStore {
         // positions — including other keys of the same model — are untouched.
         if indexBuilt {
             var removed: UInt32 = 0
-            for itemID in Set(keySet.map(\.itemID)) {
-                removed += try await _tombstoneResident(itemID: itemID) { k in
-                    keySet.contains(VectorExactKey(
-                        itemID: k.itemID, vectorIndex: Int(k.vectorIndex), modelID: k.modelID))
+            do {
+                for itemID in Set(keySet.map(\.itemID)) {
+                    removed += try await _tombstoneResident(itemID: itemID) { k in
+                        keySet.contains(VectorExactKey(
+                            itemID: k.itemID, vectorIndex: Int(k.vectorIndex), modelID: k.modelID))
+                    }
                 }
+            } catch {
+                _markPublicationOwed(for: [])
+                throw error
             }
             if removed > 0 {
                 liveBinaryCount = liveBinaryCount > removed ? liveBinaryCount - removed : 0

@@ -41,6 +41,8 @@ pub(super) struct HotState {
     /// SQLite deletes carry only the UUID; retain its logical address so a late
     /// delete can be applied without trusting an earlier insert's payload.
     pub(super) commit_positions: std::collections::HashMap<Uuid, (VectorExactKey, i64)>,
+    /// True once `commit_positions` holds the address of every row the inventory read found.
+    pub(super) commit_inventory_taken: bool,
 
     /// Sidecar-backed persistent store. Present when the caller supplies
     /// a sidecar path at construction. When `None`, the resident array is

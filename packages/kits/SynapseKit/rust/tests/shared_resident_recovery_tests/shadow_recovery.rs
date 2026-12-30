@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Recovery beside a shadow generation: a committed shadow batch keeps the serving
 //! graph resident, and recovery keeps the cumulative shadow peak.
 

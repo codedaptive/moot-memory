@@ -1,3 +1,4 @@
+// codechi:test zit
 //! The floor's bit layout, and a re-grade following the source down only to the floor.
 //!
 //! The filed-access floor (LOCUSKIT_SPEC § FACT_SOURCE_REGRADE, Floor and Upgrade)

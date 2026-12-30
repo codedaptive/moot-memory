@@ -18,7 +18,10 @@ impl Corpus {
     ) -> CorpusKitResult<(Vec<Vec<Chunk>>, Vec<Vec<Chunk>>)> {
         let mut inserted = Vec::new();
         let mut derived = Vec::new();
+        let mut changes = Vec::new();
+        self.inverted_index.begin_writes();
         let written = with_transaction(self.storage.as_ref(), IsolationLevel::Serializable, |txn| {
+            changes.clear();
             let rows = txn.row_store();
             inserted.clear();
             derived.clear();
@@ -26,8 +29,9 @@ impl Corpus {
                 let (new, canonical) = self.insert_canonical_item(source_id, *now_millis, chunks, &rows)?;
                 if index_keywords {
                     for chunk in &canonical {
-                        self.inverted_index.index_into(&chunk.id.to_string(), &default_keyword_tokens(&chunk.text), rows.as_ref())
-                            .map_err(|e| CorpusKitError::StoreUnavailable(e.to_string()))?;
+                        changes.push(self.inverted_index.index_into(
+                            &chunk.id.to_string(), &default_keyword_tokens(&chunk.text), rows.as_ref(),
+                        ).map_err(|e| CorpusKitError::StoreUnavailable(e.to_string()))?);
                     }
                 }
                 inserted.push(new);
@@ -35,8 +39,8 @@ impl Corpus {
             }
             Ok(())
         }, |e| CorpusKitError::StoreUnavailable(e.to_string()));
-        self.inverted_index.invalidate();
-        written?;
+        written.inspect_err(|_| self.inverted_index.abandon_writes())?;
+        self.inverted_index.commit_writes(&changes);
         Ok((inserted, derived))
     }
 
@@ -53,7 +57,7 @@ impl Corpus {
         // The frontier may advance after allocation. Keep the allocated id and stamp, but scrub
         // covered rows and exclude them from count/derived inputs before indexing this window.
         if let Some(frontier) = crate::erasure_store::stamp_in(rows.as_ref(), source_id)? {
-            crate::bundle_store::scrub_source_in(rows.as_ref(), source_id, Some(frontier))?;
+            crate::bundle_store::scrub_source_in(rows.as_ref(), source_id, frontier)?;
             inserted.retain(|chunk| chunk.hlc > frontier);
         }
         let canonical = if reactivating {

@@ -1,3 +1,4 @@
+// codechi:test zit
 //! The `cumulative_choose` parity gate.
 
 use super::*;

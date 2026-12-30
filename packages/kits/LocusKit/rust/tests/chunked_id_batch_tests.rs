@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Chunked Or-of-Eq batch lookup tests (large-wing estates).
 //!
 //! The SQLite predicate compiler renders an N-arm `StoragePredicate::Or`

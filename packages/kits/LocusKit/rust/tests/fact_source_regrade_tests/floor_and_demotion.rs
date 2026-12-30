@@ -1,3 +1,4 @@
+// codechi:test rit
 //! A demoted fact keeps its floor, and a re-grade counts the facts a floor held up.
 //!
 //! The filed-access floor (LOCUSKIT_SPEC § FACT_SOURCE_REGRADE, Floor and Upgrade)

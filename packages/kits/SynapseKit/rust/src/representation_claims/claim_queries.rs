@@ -28,7 +28,8 @@ impl VectorRepresentationClaims {
         Ok(out)
     }
 
-    /// Every representation key `consumer` currently claims, sorted.
+    /// Every representation key `consumer` currently claims, sorted. A row whose
+    /// `vector_index` is missing, not an integer or outside `0..=u32::MAX` is skipped.
     pub fn claims(&self, consumer: &str) -> Result<Vec<VectorRepresentationKey>, SynapseKitError> {
         let _permit = self.admission.ordinary()?;
         let rows = self
@@ -57,7 +58,10 @@ impl VectorRepresentationClaims {
                     _ => return None,
                 };
                 let vector_index = match row.get("vector_index") {
-                    Some(TypedValue::Int(i)) => *i as u32,
+                    Some(TypedValue::Int(i)) => match u32::try_from(*i) {
+                        Ok(v) => v,
+                        Err(_) => return None,
+                    },
                     _ => return None,
                 };
                 Some(VectorRepresentationKey {

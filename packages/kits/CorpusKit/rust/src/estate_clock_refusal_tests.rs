@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The generator-top refusal and negative-logical tests of `estate_clock`'s stamp seams.
 use super::*;
 

@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The MIH spec vectors, run against the brute-force oracle.
 
 use super::*;

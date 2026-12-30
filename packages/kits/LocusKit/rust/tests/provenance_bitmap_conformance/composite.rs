@@ -1,3 +1,4 @@
+// codechi:test zit
 //! All six provenance axes in one bitmap.
 
 use locus_kit::provenance::Channel;

@@ -38,21 +38,6 @@ extension CorpusContentEngine {
     /// Deterministic (a pure function of the indexed corpus), bounded (a
     /// young basis means < 50 trained chunks; the threshold caps how long the
     /// corpus stays young), and idempotent (no growth → no work).
-    ///
-    /// CALL SITES + the counts-idempotence guard: training scans
-    /// `source.activeContentIDs()`, so it must never run while queued
-    /// documents are awaiting their batch commit (their subsumed references
-    /// would be deleted by `commitQueueBatch` instead of becoming delta
-    /// references: a double-count hazard). Therefore:
-    ///   - the batch drain calls this AFTER `commitQueueBatch` (its own
-    ///     documents are checkpointed) and only when nothing further is
-    ///     PENDING (`requireIdleInFlight: false` — the current batch is
-    ///     still in-flight until its terminal reply, which is fine: it is
-    ///     already committed);
-    ///   - the direct ingest paths (`indexContent`, `applyChange` upsert)
-    ///     call it only when the queue is fully idle
-    ///     (`requireIdleInFlight: true`), so a per-job drain invocation of
-    ///     `applyChange` can never fire it mid-batch.
     @discardableResult
     func settleYoungBasisIfGrown(
         now: Date, requireIdleInFlight: Bool

@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::*;
 use crate::error::CorpusKitError;
 use substrate_types::hlc::{HLCGenerator, HLC};

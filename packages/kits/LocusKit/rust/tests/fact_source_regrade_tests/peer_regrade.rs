@@ -1,3 +1,4 @@
+// codechi:test rit
 //! A re-grade synced from a peer is applied here, with this device's events, on both write paths.
 
 use std::collections::BTreeMap;
@@ -24,7 +25,7 @@ fn a_regrade_synced_from_a_peer_is_applied_here_with_this_devices_events_on_both
         adjective = (adjective & !(63 << 6)) | (AdjectiveSensitivity::Elevated.raw_value() << 6);
         adjective = (adjective & !(63 << 18)) | (Trust::Derived.raw_value() << 18);
         record.insert("adjectiveBitmap".into(), TypedValue::Bitmap(adjective));
-        let seam = InboundSyncStorage::new(f.storage.clone());
+        let seam = InboundSyncStorage::new(f.storage.clone(), crate::support::fixed_clock::fixed_clock());
         let deliver = || {
             if path == "upsert_sync" {
                 seam.row_store().upsert_sync("drawers", record.clone(), &["id".into()]).unwrap();

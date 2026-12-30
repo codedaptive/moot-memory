@@ -1,20 +1,3 @@
-// CoreAISpanInferenceTests.swift
-//
-// The Core AI encoder seams' pure parts, no asset needed: the shape ladder
-// is read from an asset's entrypoint names and plans a batch onto the
-// smallest shape that holds each chunk; a chunk is padded onto its shape as
-// Int16 ids and a Float16 mask and runs on the entrypoint named for it; every
-// result comes back at its input's index; the fp16 output is read as `Float`; the load policy
-// loads on the requested unit, retries a transient engine refusal and reports a fallback in the
-// order neural-engine, gpu, cpu; and the
-// encoders report the seam's placement through every wrapper. Of these, this file keeps the row
-// padding, the entrypoint manifests and the no-asset refusal; the shape ladder is in
-// ShapeLadderTests.swift, the fp16 output read in Float16OutputTests.swift, the load policy in
-// EngineLoadPolicyTests.swift and its +Reattempt file, and the placement reports in
-// EncoderPlacementReportingTests.swift. The asset
-// itself is not bundled with the kit; the model path is exercised by the
-// Arctic factory proof and the asset-gated cross encoder suites.
-
 import Foundation
 import Testing
 import CoreAI
@@ -23,7 +6,7 @@ import ModelRuntimeKit
 @testable import CorpusKitProviders
 import CorpusKitTestSupport
 
-@Suite("CoreAISpanInference input planning", .scratchDirectory)
+@Suite("CoreAISpanInference input planning")
 struct CoreAISpanInferenceTests {
     @Test("rows pad onto the planned shape as Int16 ids and a Float16 mask, on the entrypoint of that shape")
     func rowsPadOntoTheShape() throws {
@@ -65,7 +48,7 @@ struct CoreAISpanInferenceTests {
         // six components up is the repo root.
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<6 { root = root.deletingLastPathComponent() }
-        for name in ["encoder-models-apple.json", "cross-encoder-models-apple.json"] {
+        for name in ["encoder-models-arctic-v2-apple.json", "cross-encoder-models-apple.json"] {
             let url = root.appendingPathComponent("tools/encoder-models/\(name)")
             let json = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
             let ext = try #require(json["ext"] as? [String: Any])
@@ -78,15 +61,20 @@ struct CoreAISpanInferenceTests {
         }
     }
 
-    @Test("a directory without an .aimodel is modelUnavailable, named by the seam")
-    func noAssetIsModelUnavailable() throws {
-        let dir = TestScratch.directory
-            .appendingPathComponent("coreai-seam-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: dir) }
-        #expect(throws: EncoderError.self) { try CoreAISpanInference.locateAsset(in: dir) }
-        try FileManager.default.createDirectory(
-            at: dir.appendingPathComponent("ArcticEmbedS.aimodel"), withIntermediateDirectories: true)
-        #expect(try CoreAISpanInference.locateAsset(in: dir).lastPathComponent == "ArcticEmbedS.aimodel")
+    @Test("token ids split into hi/lo Float16 planes on the planned shape", arguments: HiLoRow.all)
+    func hiLoBatchInputs(row: HiLoRow) throws {
+        guard let expected = row.expected else {
+            #expect {
+                try CoreAISpanInference.hiLoBatchInputs(tokenLists: row.tokenLists, shape: row.shape,
+                                                        padTokenID: row.padTokenID)
+            } throws: { error in
+                guard case .inferenceFailed = error as? EncoderError else { return false }
+                return true
+            }
+            return
+        }
+        let batch = try CoreAISpanInference.hiLoBatchInputs(tokenLists: row.tokenLists, shape: row.shape,
+                                                            padTokenID: row.padTokenID)
+        #expect(batch == expected, "\(row.name)")
     }
 }

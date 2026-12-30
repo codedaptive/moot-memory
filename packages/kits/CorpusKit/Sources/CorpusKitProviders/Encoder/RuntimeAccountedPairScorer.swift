@@ -17,6 +17,7 @@ struct RuntimeAccountedPairScorer: PairScorer {
 
     var profile: CrossEncoderProfile { base.profile }
     var backend: String { base.backend }
+    var deadReason: String? { base.deadReason }
     func score(query: String, spans: [String]) async throws -> [Float] {
         try await base.score(query: query, spans: spans)
     }

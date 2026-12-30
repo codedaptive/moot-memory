@@ -1,3 +1,4 @@
+// codechi:test zit
 //! embed and embed_batch: model identity, determinism, distinct seeds, failures and
 //! empty text.
 

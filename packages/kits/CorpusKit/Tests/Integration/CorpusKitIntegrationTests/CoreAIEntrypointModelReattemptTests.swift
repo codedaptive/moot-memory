@@ -16,11 +16,7 @@ private struct FakeFunction: Sendable, Equatable {
 
 private typealias TestActor = CoreAIEntrypointActor<FakeModel, FakeFunction>
 
-private func bounds(hold: Latch) -> CoreAICallBounds {
-    CoreAICallBounds(load: .seconds(180), lookup: .seconds(45), run: .seconds(30), sleep: { duration in
-        if duration != .seconds(30) { await hold.wait() }
-    })
-}
+private let bounds = CoreAICallBounds(run: .seconds(30), sleep: { _ in })
 
 private func killGate(_ gate: CoreAICallGate, hold: Latch) async {
     _ = try? await gate.run("prediction") { await hold.wait(); return 0 }
@@ -71,7 +67,7 @@ struct CoreAIEntrypointModelReattemptTests {
     @Test("death during a returning reattempt installs nothing")
     func diesDuringReturningReattempt() async throws {
         let hold = Latch()
-        let gate = CoreAICallGate(modelID: "model-reattempt", bounds: bounds(hold: hold))
+        let gate = CoreAICallGate(modelID: "model-reattempt", bounds: bounds)
         let ladder = try ShapeLadder(entrypointNames: ["r1_l32", "r16_l128"])
         let calls = CallCount()
         let model = makeModel(gate: gate, ladder: ladder) { _ in
@@ -102,7 +98,7 @@ struct CoreAIEntrypointModelReattemptTests {
     @Test("a live refused reattempt updates only the fallback reason")
     func liveStayed() async throws {
         let hold = Latch()
-        let gate = CoreAICallGate(modelID: "model-reattempt", bounds: bounds(hold: hold))
+        let gate = CoreAICallGate(modelID: "model-reattempt", bounds: bounds)
         let ladder = try ShapeLadder(entrypointNames: ["r1_l32", "r16_l128"])
         let calls = CallCount()
         let model = makeModel(gate: gate, ladder: ladder) { _ in
@@ -123,7 +119,7 @@ struct CoreAIEntrypointModelReattemptTests {
     @Test("a live successful reattempt installs the loaded model and probe")
     func liveMoved() async throws {
         let hold = Latch()
-        let gate = CoreAICallGate(modelID: "model-reattempt", bounds: bounds(hold: hold))
+        let gate = CoreAICallGate(modelID: "model-reattempt", bounds: bounds)
         let ladder = try ShapeLadder(entrypointNames: ["r1_l32", "r16_l128"])
         let calls = CallCount()
         let model = makeModel(gate: gate, ladder: ladder) { _ in
@@ -144,7 +140,7 @@ struct CoreAIEntrypointModelReattemptTests {
     @Test("a gate dead before a reattempt starts no load and changes nothing")
     func deadBeforeReattempt() async throws {
         let hold = Latch()
-        let gate = CoreAICallGate(modelID: "model-reattempt", bounds: bounds(hold: hold))
+        let gate = CoreAICallGate(modelID: "model-reattempt", bounds: bounds)
         let ladder = try ShapeLadder(entrypointNames: ["r1_l32", "r16_l128"])
         let calls = CallCount()
         let model = makeModel(gate: gate, ladder: ladder) { _ in

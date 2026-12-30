@@ -10,6 +10,7 @@
 mod support;
 
 mod provider_span_encoder;
+mod dead_reason_contract;
 mod with_threads;
 mod configured_encode_threads;
 mod encoder_model_spec;

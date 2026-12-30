@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Recovery owed by publication, by payload kind: caller staging of a nonbinary
 //! replacement that rolls back changes nothing and is never published; the next
 //! publish serves the committed binary payload.

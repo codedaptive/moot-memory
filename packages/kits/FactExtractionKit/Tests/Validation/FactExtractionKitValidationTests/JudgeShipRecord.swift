@@ -17,13 +17,13 @@ struct JudgeShipRecord {
     let lab: LabFigures
     let runB: [RunBRow]
 
-    init(directory: URL) throws {
+    init(labDirectory: URL) throws {
         struct Record: Decodable {
             let labFigures: LabFigures
             enum CodingKeys: String, CodingKey { case labFigures = "lab_figures" }
         }
-        lab = try JSONDecoder().decode(Record.self, from: Data(contentsOf: directory.appendingPathComponent("ship_record.json"))).labFigures
-        runB = try Data(contentsOf: directory.appendingPathComponent("run_b_scores.jsonl"))
+        lab = try JSONDecoder().decode(Record.self, from: Data(contentsOf: labDirectory.appendingPathComponent("ship_record.json"))).labFigures
+        runB = try Data(contentsOf: labDirectory.appendingPathComponent("run_b_scores.jsonl"))
             .split(separator: UInt8(ascii: "\n")).map { try JSONDecoder().decode(RunBRow.self, from: Data($0)) }
     }
 

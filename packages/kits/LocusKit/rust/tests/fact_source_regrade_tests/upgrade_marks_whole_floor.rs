@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The upgrade's mark on a whole floor with no source: what it writes. One
 //! behaviour's tests with the planted set and readers only they use, so the
 //! file runs past 150 lines.

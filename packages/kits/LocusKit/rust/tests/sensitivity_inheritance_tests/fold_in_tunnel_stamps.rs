@@ -1,3 +1,4 @@
+// codechi:test zit
 //! `fold_in_transactionally` stamps the supersedes and `_consolidated_from` tunnels.
 
 use locus_kit::adjectives::AdjectiveSensitivity;

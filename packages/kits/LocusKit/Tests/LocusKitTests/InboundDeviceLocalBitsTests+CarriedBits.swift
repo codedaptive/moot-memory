@@ -8,6 +8,20 @@ import Testing
 @testable import LocusKit
 
 extension InboundDeviceLocalBitsTests {
+    @Test(arguments: [0, 1, 2])
+    func notSubjectBitIsDeviceLocal(caseIndex: Int) async throws {
+        let flag = Int64(1) << 32
+        let (base, seam) = try await minimal()
+        if caseIndex != 0 {
+            _ = try await base.rowStore.insert(table: "drawers", values: row("original", .bitmap(flag)))
+        }
+        let content = caseIndex == 2 ? "changed" : "original"
+        let incoming = caseIndex == 0 ? flag : Int64(0)
+        _ = try await seam.rowStore.upsertSync(table: "drawers", values: row(content, .bitmap(incoming)),
+                                               conflictColumns: ["id"])
+        #expect(try await stored(base) == (caseIndex == 1 ? flag : 0))
+    }
+
     /// The vault-class bit 30 is carried, not device-local: a peer's set bit
     /// arrives, and a held bit is never cleared by a peer row that lacks it.
     @Test("the vault-class bit is carried, and a peer never clears a held mark")
@@ -54,7 +68,7 @@ extension InboundDeviceLocalBitsTests {
                     ColumnDeclaration(name: "adjectiveBitmap", type: .bitmap, nullable: false),
                     ColumnDeclaration(name: "operationalBitmap", type: .bitmap, nullable: false)],
                     primaryKey: ["id"])]))
-            return (base, SensitivityFilteredStorage(wrapping: base))
+            return (base, SensitivityFilteredStorage(wrapping: base, now: TestInstant.clock))
         }
         func send(_ seam: SensitivityFilteredStorage, _ content: String, state: Int64, bits: Int64?) async throws {
             var values = row(content, bits.map { .bitmap($0) })

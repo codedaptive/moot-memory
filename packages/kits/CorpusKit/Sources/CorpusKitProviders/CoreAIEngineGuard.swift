@@ -1,5 +1,6 @@
 #if canImport(OSLog) && canImport(Darwin)
 import Foundation
+import ModelRuntimeKitProviders
 import MootProductIdentity
 import OSLog
 
@@ -18,29 +19,12 @@ import OSLog
 /// Falling back to full compile on GPU.` for exactly the refused compiles
 /// (measured: 8 of 8 refused loads, none of 16 clean ones; the `Code=54` text
 /// itself goes to stderr only).
-///
-/// `compile` runs a load (again after clearing the asset's entry when it
-/// throws the purge signature), reads the log since the first attempt began,
-/// and on a refusal removes the asset's compiled entry for this process (the
-/// install's exact-path rule, `CoreAICompiledCache`) and throws
-/// `CoreAIEngineRefusal`; the loaded value is dropped, never returned. Two
-/// things are conservative by design: a refusal logged by another compile of
-/// this process running at the same moment refuses this one too (more is
-/// discarded, never less), and a log that cannot be read is a refusal. A log
-/// that reads empty because logging is switched off (`OS_ACTIVITY_MODE=disable`)
-/// is not taken as clean: `processLog` writes a canary with a fresh token under
-/// the product's own subsystem and reads it back with the MPSGraph lines, and a
-/// missing canary is an unreadable log, whatever switched logging off (the
-/// variable's known values, `disable` and `off`, are refused at once first).
 public enum CoreAIEngineGuard {
     /// The process's log messages of `subsystem` written at or after `since`.
     public typealias LogReader = @Sendable (_ since: Date) throws -> [String]
 
     /// The log subsystem that records a compile's engine refusal.
     public static let subsystem = "com.apple.metalperformanceshadersgraph"
-
-    /// The texts that mark a refused compile (MPSGraph's own words).
-    public static let refusalMarkers = ["ANE load failed!", "Full compile with ANE as preferred device failed"]
 
     /// Why the process log cannot be trusted as read.
     public struct LogUnavailable: Error, CustomStringConvertible {
@@ -79,38 +63,33 @@ public enum CoreAIEngineGuard {
     /// for its own task tree (`$logReader.withValue`).
     @TaskLocal public static var logReader: LogReader = processLog
 
-    /// The first message of `messages` that marks a refused compile.
-    public static func refusal(in messages: [String]) -> String? {
-        messages.first { message in refusalMarkers.contains { message.contains($0) } }
-    }
-
-    /// Run `load`, the compile of `asset`; when it throws the purge signature
-    /// (`isPurgedSpecialization`), clear the asset's entry and run `load` once
-    /// more. Then read the log written since the first attempt started. A
-    /// refusal there (or a log that cannot be read) removes the asset's
-    /// compiled entry under `cacheRoot` for this process's name and throws
-    /// `CoreAIEngineRefusal`, whether `load` returned or threw; with none, the
-    /// last attempt's value or error is the result.
     public static func compile<T>(_ asset: URL, cacheRoot: URL = CoreAICompiledCache.defaultRoot,
                                   _ load: () async throws -> T) async throws -> T {
-        // A small margin before the start, so a log entry stamped in the same
-        // instant is never missed: the window can only grow, never shrink.
         let since = Date().addingTimeInterval(-0.05)
         let result: Result<T, any Error>
-        do { result = .success(try await load()) }
-        catch let error where isPurgedSpecialization(error) {
-            // A clear that fails is logged as a fault and the retry goes ahead
-            // anyway; if the purge persists, its error is the result.
-            clearEntry(of: asset, cacheRoot: cacheRoot, subject: "the purged specialization")
-            do { result = .success(try await load()) } catch { result = .failure(error) }
-        } catch { result = .failure(error) }
+        let purgedAssets: Int?
+        do {
+            result = .success(try await load())
+            purgedAssets = nil
+        } catch let error where CoreAICompiledCache.isPurgedSpecialization(error) {
+            purgedAssets = clearPurged(asset, cacheRoot: cacheRoot)
+            result = .failure(error)
+        } catch {
+            result = .failure(error)
+            purgedAssets = nil
+        }
+        let found: [String]
         let evidence: String?
-        do { evidence = refusal(in: try logReader(since)) }
-        catch { evidence = "the process log could not be read: \(error)" }
+        do {
+            found = CoreAIEngineMarkers.markers(in: try logReader(since))
+            evidence = found.first
+        } catch {
+            found = []
+            evidence = "the process log could not be read: \(error)"
+        }
         guard let evidence else { return try result.get() }
-        // A clear that fails is logged and the refusal still stands, with 0 entries removed.
-        let removed = clearEntry(of: asset, cacheRoot: cacheRoot, subject: "the refused compile")
-        let refusal = CoreAIEngineRefusal(asset: asset.lastPathComponent, evidence: evidence, removedEntries: removed)
+        let refusal = CoreAIEngineRefusal(asset: asset.lastPathComponent, evidence: evidence, markers: found,
+                                          removedEntries: purgedAssets ?? clearEntry(of: asset, cacheRoot: cacheRoot))
         Logger(subsystem: MootProductIdentity.Logging.subsystem, category: "CorpusKitProviders")
             .error("\(refusal.description, privacy: .public)")
         throw refusal

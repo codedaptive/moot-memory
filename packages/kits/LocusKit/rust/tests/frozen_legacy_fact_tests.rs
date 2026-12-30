@@ -1,3 +1,4 @@
+// codechi:test zit
 //! A frozen estate reads a fact with subject, predicate and object written before freezing.
 
 use std::sync::Arc;

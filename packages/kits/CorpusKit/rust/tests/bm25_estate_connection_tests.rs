@@ -1,3 +1,4 @@
+// codechi:test rit
 //! bm25_estate_connection_tests.rs — the BM25 postings share the estate's
 //! connection, so a long estate transaction makes a keyword write WAIT, never
 //! fail.

@@ -1,3 +1,4 @@
+// codechi:test rit
 use std::sync::{Arc, Mutex};
 
 use locus_kit::container_fingerprint_store::RoomLevelEntry;

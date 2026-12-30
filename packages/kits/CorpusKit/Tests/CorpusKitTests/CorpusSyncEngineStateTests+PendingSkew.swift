@@ -94,7 +94,7 @@ extension CorpusSyncEngineStateTests {
                 #expect(readded.count == reAdd.count, "the held entry of the re-add key was dropped")
             }
 
-            let store = CorpusSyncEngineStateStore(storage: device.storage)
+            let store = try await CorpusSyncEngineStateStore.openForStorage(storage: device.storage)
             let foreignEngines: [(kind: CorpusSyncEngineKind, tables: [String])] = [
                 (.federation, [FederationSyncEngine.pendingSkewTable, FederationSyncEngine.outboxTable,
                                FederationSyncEngine.outboundFenceTable]),

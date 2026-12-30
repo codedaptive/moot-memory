@@ -34,9 +34,7 @@ fn make_standalone_with_store() -> (CorpusContentEngine, Arc<CorpusDocumentStore
         CorpusIndexUnitPolicy::WholeContent,
     )
     .unwrap();
-    storage
-        .migrate(&corpus_kit::standalone_declaration(false))
-        .expect("migrate standalone profile");
+    crate::common::schema_store::migrate_standalone_profile(storage.as_ref(), false);
     let store = Arc::new(CorpusDocumentStore::new(Arc::clone(&storage)));
     let engine = CorpusContentEngine::open(
         Arc::clone(&storage),

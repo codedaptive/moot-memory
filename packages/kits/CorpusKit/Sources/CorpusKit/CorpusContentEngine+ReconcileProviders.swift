@@ -1,73 +1,53 @@
 // CorpusContentEngine+ReconcileProviders.swift
 // Reconciles the configured providers with the estate on open.
-import EngramLib
 import Foundation
-import MootProductIdentity
-import IntellectusLib
-import OSLog
 import PersistenceKit
-import PersistenceKitSQLite
-import QueueKit
-import SubstrateTypes
 import SynapseKit
-import Synchronization
 
 extension CorpusContentEngine {
-    /// Current-runtime provider reconciliation. This is deliberately NOT a
-    /// historical schema migration: every current-format engine runs it after
-    /// open so adding a provider backfills its missing generation and removing
-    /// one releases only CorpusKit's claims and now-unowned artifacts.
-    /// Every call first runs the release sweep for tombstones whose vector rows a shared
-    /// family kept. It registers the desired set, releases the held claims outside it,
-    /// and backfills with that same set, so a lane-1 claim released on a populated
-    /// estate is neither re-created nor written (see `claimedLanes`). Reopen/replay is
-    /// idempotent.
+    /// Release retired providers and queue any change. This never writes the provider
+    /// attestation: the provider-train duty writes it when its work commits, as reindex does.
     public func reconcileConfiguredProviders(now: Date) async throws {
-        // The release sweep runs before the early return below, so every open settles the
-        // vector rows that tombstones still owe (see `releaseRetainedSharedRows`).
+        // I-25 is independent of provider changes: a foreign consumer may
+        // release a tombstone's last claim without changing our generation.
         try await releaseRetainedSharedRows()
         let existing = Set(try await claims.claims(consumer: Self.claimsConsumer))
         let desired = try await desiredClaims(existing: existing)
-        if existing == desired,
-           try await providerConfigurationStore.generationToken() == providerGenerationToken() {
+        let token = providerGenerationToken()
+        if try await providerConfigurationStore.generationToken() == token, existing == desired {
             return
         }
-        for key in desired {
-            try await claims.registerClaim(consumer: Self.claimsConsumer, key: key, now: now)
-        }
-        let stale = existing.filter { !desired.contains($0) }
+        try await deleteRetiredProviders(releasing: existing.subtracting(desired))
+        try await CorpusProviderTrainDuty(queue: contentQueue(forTraining: true)).enqueue(token: token, now: now)
+    }
+
+    private func releaseRetiredClaims(_ stale: Set<VectorRepresentationKey>) async throws -> Set<String> {
         var retiredProviders: Set<String> = []
-        for key in stale {
-            // GLK owns scoped generations and the legacy-to-wing elevator.
+        for key in stale.sorted() {
             if key.modelID == "lsa-v1" || ["lsa-v1/", "ppmi-v1/", "nmf-v1/"].contains(where: { key.modelID.hasPrefix($0) }) { continue }
             let otherClaimants = try await claims.claimants(key: key)
                 .filter { $0 != Self.claimsConsumer }
             try await claims.releaseClaim(consumer: Self.claimsConsumer, key: key)
             if otherClaimants.isEmpty {
-                let rows = try await storage.rowStore.query(
-                    table: "vectors",
-                    where: .and([
-                        .eq(Column(table: "vectors", name: "model_id"), .text(key.modelID)),
-                        .eq(Column(table: "vectors", name: "vector_index"), .int(Int64(key.vectorIndex)))
-                    ]),
-                    orderBy: [], limit: nil, offset: nil)
-                let exact = rows.compactMap { row -> VectorExactKey? in
-                    guard case let .text(version)? = row["model_version"], version == key.modelVersion,
-                          case let .text(itemID)? = row["item_id"] else { return nil }
-                    return VectorExactKey(
-                        itemID: itemID, vectorIndex: key.vectorIndex, modelID: key.modelID)
+                let exact: Set<VectorExactKey>
+                do {
+                    exact = try await vectorStore.vectorKeys(
+                        modelID: key.modelID, vectorIndex: key.vectorIndex,
+                        modelVersion: key.modelVersion, in: storage.rowStore)
+                } catch let error as SynapseKitError {
+                    throw StorageError.backendUnavailable(reason: "\(error)")
                 }
-                try await vectorStore.deleteVectors(keys: exact)
+                try await vectorStore.deleteVectors(keys: exact.sorted())
             }
             retiredProviders.insert("\(key.modelID)\u{1F}\(key.modelVersion)")
         }
 
-        // A provider whose persisted basis or counts row names a (modelID,
-        // modelVersion) no slot carries any more is retired even when it held
-        // no representation claim: a non-default attached slot writes no
-        // vector row in the default build (the engram row is the default
-        // slot's, the whole-record float row is the sidecar's), so the claims
-        // diff alone cannot see it leave.
+        return retiredProviders
+    }
+
+    private func deleteRetiredProviders(releasing stale: Set<VectorRepresentationKey>) async throws {
+        var retiredProviders = try await releaseRetiredClaims(stale)
+        // Also find generations left without claims by an interrupted cleanup.
         let desiredProviders = Set(slots.map {
             "\($0.provider.modelID)\u{1F}\($0.provider.modelVersion)"
         })
@@ -90,24 +70,13 @@ extension CorpusContentEngine {
             guard parts.count == 2 else { continue }
             let modelID = parts[0]
             let modelVersion = parts[1]
-            let providerPredicate: StoragePredicate = .and([
-                .eq(Column(table: "corpus_provider_basis", name: "model_id"), .text(modelID)),
-                .eq(Column(table: "corpus_provider_basis", name: "model_version"), .text(modelVersion))
-            ])
-            _ = try await storage.rowStore.delete(
-                table: "corpus_provider_basis", where: providerPredicate)
-            _ = try await storage.rowStore.delete(
-                table: "corpus_provider_counts", where: .and([
-                    .eq(Column(table: "corpus_provider_counts", name: "model_id"), .text(modelID)),
-                    .eq(Column(table: "corpus_provider_counts", name: "model_version"), .text(modelVersion))
+            for table in ["corpus_provider_basis_meta", "corpus_provider_basis",
+                          "corpus_provider_counts", "corpus_provider_count_references"] {
+                _ = try await storage.rowStore.delete(table: table, where: .and([
+                    .eq(Column(table: table, name: "model_id"), .text(modelID)),
+                    .eq(Column(table: table, name: "model_version"), .text(modelVersion))
                 ]))
-            _ = try await storage.rowStore.delete(
-                table: "corpus_provider_count_references", where: .and([
-                    .eq(Column(table: "corpus_provider_count_references", name: "model_id"),
-                        .text(modelID)),
-                    .eq(Column(table: "corpus_provider_count_references", name: "model_version"),
-                        .text(modelVersion))
-                ]))
+            }
             if !desiredModelIDs.contains(modelID) {
                 _ = try await storage.rowStore.delete(
                     table: "corpus_provider_coverage",
@@ -116,16 +85,6 @@ extension CorpusContentEngine {
                         .text(modelID)))
             }
         }
-
-        _ = try await trainTrainableSlots(now: now)
-        try await vectorStore.beginDeferredIndex()
-        _ = try await backfillCoverage(
-            now: now, batchSize: 500, parallelism: nil, desiredClaims: desired)
-        try await vectorStore.publishResidentIndex()
-        // LAST durable write: equality makes future opens O(1). A crash
-        // before here safely retries from per-provider coverage.
-        try await providerConfigurationStore.markCurrent(
-            providerGenerationToken(), now: now)
     }
 
     func providerGenerationToken() -> String {

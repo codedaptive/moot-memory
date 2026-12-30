@@ -1,3 +1,4 @@
+// codechi:test zit
 //! A single write after a swap reaches the resident graph.
 
 use super::*;

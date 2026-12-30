@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::*;
 
 // ── §1 Single-part round-trip ──

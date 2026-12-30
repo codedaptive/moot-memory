@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Channel (cookbook §2.5 bits 6-11).
 
 use locus_kit::provenance::Channel;

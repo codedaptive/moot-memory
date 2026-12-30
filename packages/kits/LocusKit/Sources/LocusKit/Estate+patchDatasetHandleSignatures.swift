@@ -85,13 +85,6 @@ public extension Estate {
             throw LocusKitError.drawerNotFound(id: rowID)
         }
 
-        // AND-in the cleared operational bitmap to lower the room/wing
-        // operationalAND aggregate. A content write clears the bits in
-        // `DrawerFeatureFlags.clearedOnContentWrite` (19, 27, 28, 29) on a
-        // live (non-tombstoned) drawer; a room AND that still showed those
-        // bits set would misreport the room's state to any AND-check.
-        // Lowering is always safe (under-approximation). Tombstone/expunge
-        // paths need no AND-in — AND-checks only visit active drawers.
         let nodeNames = try await store.resolveNodeNames(parentNodeIds: [refreshed.parentNodeId])
         let resolved = nodeNames[refreshed.parentNodeId] ?? (wing: "", room: "")
         try await containerFP.andInOperational(

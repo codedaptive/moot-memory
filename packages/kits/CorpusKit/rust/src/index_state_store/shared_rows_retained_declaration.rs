@@ -1,3 +1,4 @@
+// codechi:test rit
 // shared_rows_retained_declaration.rs: the test that the declared partial index carries the release sweep's predicate.
 
 use super::*;

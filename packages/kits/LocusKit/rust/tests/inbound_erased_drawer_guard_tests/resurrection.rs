@@ -1,3 +1,4 @@
+// codechi:test rit
 //! An expunged or peer-erased drawer is not resurrected by a later write.
 
 use std::collections::BTreeMap;

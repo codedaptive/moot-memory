@@ -1,3 +1,4 @@
+// codechi:test zit
 //! The §3.E canonical vectors and the determinism test.
 
 use super::*;

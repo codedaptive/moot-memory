@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The ledger's presence is probed, never read from error text.
 
 use std::collections::BTreeMap;

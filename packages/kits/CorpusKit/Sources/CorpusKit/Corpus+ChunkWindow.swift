@@ -53,10 +53,11 @@ extension Corpus {
         let bundleStore = bundleStore
         let removedSourceStore = removedSourceStore
         let invertedIndex = invertedIndex
-        let canonical: (inserted: [[Chunk]], indexed: [[Chunk]])
-        // After commit or rollback, discard any index built while the transaction was open.
+        let canonical: (inserted: [[Chunk]], indexed: [[Chunk]], changes: [KeywordPostingsChange])
+        await invertedIndex.beginWrites()
         do {
             canonical = try await storage.transaction { txn in
+                var changes = [KeywordPostingsChange]()
                 var inserted: [[Chunk]] = []
                 var indexed: [[Chunk]] = []
                 for entry in window {
@@ -65,22 +66,22 @@ extension Corpus {
                     inserted.append(canonical.inserted)
                     indexed.append(canonical.indexed)
                     for chunk in canonical.indexed {
-                        try await invertedIndex.index(
+                        changes.append(try await invertedIndex.index(
                             itemID: chunk.id.uuidString,
                             tokens: CorpusDefaultTokenizer()
                                 .keywordTokens(chunk.text),
                             into: txn.rowStore
-                        )
+                        ))
                     }
                 }
-                return (inserted, indexed)
+                return (inserted, indexed, changes)
             }
         } catch {
-            await invertedIndex.invalidate()
+            await invertedIndex.abandonWrites()
             throw error
         }
-        await invertedIndex.invalidate()
-        return canonical
+        await invertedIndex.commitWrites(canonical.changes)
+        return (canonical.inserted, canonical.indexed)
     }
 
     /// Fold a committed window into this actor's in-memory state: the

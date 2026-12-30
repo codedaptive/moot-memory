@@ -1,8 +1,10 @@
+// codechi:test rit
 //! Refusals on the session rows: a swallowed refusal still rolls back, forwards
 //! refuse with PersistenceKit errors, a closed session refuses empty participants,
 //! and direct writes to SynapseKit tables are refused.
 
 use super::*;
+use persistence_kit::{Column, GroupKey, RowGroupCount};
 
 /// A body that swallows a refusal and returns Ok still rolls back: the boundary fails with
 /// InvalidPayload, and none of the body's accepted work is committed or cached.
@@ -29,9 +31,37 @@ fn refused_operation_rolls_back_the_boundary() {
     }
 }
 
-/// Forward refusals are PersistenceKit errors: every one of the 15 RowStore methods is
-/// refused with TransactionEnded once the session closed, and with TransactionConflict from
-/// another thread.
+#[test]
+fn forwards_count_grouped_to_the_wrapped_store() {
+    for backend in BACKENDS {
+        let rig = Rig::new(backend);
+        let outcome = boundary(&rig.store, |rows| {
+            advance_token(rows, 1).map_err(store_unavailable)?;
+            for (name, value) in [("CORPUS", 1), ("alpha", 1), ("ignored", 2), ("Corpus", 2)] {
+                rows.insert(CALLER_TABLE, token_values(name, value)).map_err(store_unavailable)?;
+            }
+            let value_one = StoragePredicate::Eq(Column::new(CALLER_TABLE, "value"), TypedValue::Int(1));
+            rows.count_grouped(CALLER_TABLE, &GroupKey::AsciiLowercased("name".to_string()), Some(&value_one))
+                .map_err(store_unavailable)
+        });
+        assert_eq!(
+            outcome,
+            Ok(vec![
+                RowGroupCount { key: Some("alpha".to_string()), count: 1 },
+                RowGroupCount { key: Some("corpus".to_string()), count: 1 },
+                RowGroupCount { key: Some("reindex".to_string()), count: 1 },
+            ]),
+            "{}",
+            rig.case("grouped caller rows")
+        );
+        assert!(
+            rig.tap.log.lock().expect("log lock").iter().any(|io| io.op == Op::CountGrouped && io.table == CALLER_TABLE),
+            "{}",
+            rig.case("grouped count reached the wrapped store")
+        );
+    }
+}
+
 #[test]
 fn forward_refusal_is_storage_error() {
     for backend in BACKENDS {

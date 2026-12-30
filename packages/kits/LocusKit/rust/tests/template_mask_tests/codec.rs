@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Template mask encode/decode against the shared vector, and the row codec's template bitmap.
 
 use locus_kit::drawer_store::DrawerStore;

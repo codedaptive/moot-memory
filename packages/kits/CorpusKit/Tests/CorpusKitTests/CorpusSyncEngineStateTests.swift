@@ -5,7 +5,6 @@
 // These tests exercise the public lifecycle surface.
 //   - `CorpusSyncEngineKind` (`.federation`, `.cloudKit`)
 //   - `CorpusSyncEngineInitializationState` (`.initializationIntent`, `.initialized`)
-//   - `CorpusSyncEngineStateStore(storage:)` with `state(for:) async throws -> ...?`
 //   - `CorpusKitSync.enable(engine:kind:manifest:storage:) async throws`
 // Everything else is the existing public API: `Corpus`, `CorpusKitSync.manifest`,
 // `FederationSyncEngine`, `FederationSyncEngine.outboundFenceTable`, `Storage.tableExists`.
@@ -52,7 +51,7 @@ struct CorpusSyncEngineStateTests {
                 storage: device.storage)
         }
         #expect(refused != nil, "the refused enable did not throw")
-        let store = CorpusSyncEngineStateStore(storage: device.storage)
+        let store = try await CorpusSyncEngineStateStore.openForStorage(storage: device.storage)
         let recorded = try await store.state(for: .federation)
         #expect(recorded == .initializationIntent,
                 "the intent was not persisted before the public enable: \(String(describing: recorded))")
@@ -70,7 +69,7 @@ struct CorpusSyncEngineStateTests {
                 storage: first.storage)
         }
         let second = try await reopen(first)
-        let store = CorpusSyncEngineStateStore(storage: second.storage)
+        let store = try await CorpusSyncEngineStateStore.openForStorage(storage: second.storage)
         let recorded = try await store.state(for: .federation)
         #expect(recorded == .initializationIntent,
                 "the intent did not survive a reopen: \(String(describing: recorded))")
@@ -85,7 +84,7 @@ struct CorpusSyncEngineStateTests {
             engine: engine, kind: .federation,
             manifest: CorpusKitSync.manifest(zoneIdentifier: "disabled"),
             storage: device.storage)
-        let store = CorpusSyncEngineStateStore(storage: device.storage)
+        let store = try await CorpusSyncEngineStateStore.openForStorage(storage: device.storage)
         let enabled = try await store.state(for: .federation)
         #expect(enabled == .initialized, "a successful enable did not finalize the record")
 
@@ -103,7 +102,7 @@ struct CorpusSyncEngineStateTests {
             try await device.corpus.ingest(textS, sourceID: sourceS, now: tIngest)
             try await device.corpus.expunge(sourceID: sourceS, now: tExpunge)
 
-            let store = CorpusSyncEngineStateStore(storage: device.storage)
+            let store = try await CorpusSyncEngineStateStore.openForStorage(storage: device.storage)
             let federation = try await store.state(for: .federation)
             let cloudKit = try await store.state(for: .cloudKit)
             #expect(federation == nil && cloudKit == nil,
@@ -189,7 +188,7 @@ struct CorpusSyncEngineStateTests {
         #expect(failure != nil, "a failed finalization did not fail the composition enable")
         #expect(faults.faultCount == 1, "the faulted write was not the finalization write (\(faults.faultCount) faults)")
 
-        let store = CorpusSyncEngineStateStore(storage: device.storage)
+        let store = try await CorpusSyncEngineStateStore.openForStorage(storage: device.storage)
         let retained = try await store.state(for: .federation)
         #expect(retained == .initializationIntent,
                 "the intent was not retained after the failed finalization: \(String(describing: retained))")
@@ -220,7 +219,7 @@ struct CorpusSyncEngineStateTests {
         #expect(spy.writeCount(to: CorpusErasureStore.tableName) == 0,
                 "an inbound erasure was written while the intent was unresolved (\(spy.writeCount(to: CorpusErasureStore.tableName)) writes)")
 
-        let store = CorpusSyncEngineStateStore(storage: device.storage)
+        let store = try await CorpusSyncEngineStateStore.openForStorage(storage: device.storage)
         let state = try await store.state(for: .federation)
         #expect(state == .initialized, "the enable did not finalize: \(String(describing: state))")
         let held = try await pendingCount(device.storage)
@@ -241,7 +240,7 @@ struct CorpusSyncEngineStateTests {
                                        manifest: futureManifest(), storage: spy)
         #expect(spy.writeCount(to: CorpusErasureStore.tableName) == 0,
                 "an inbound erasure was written while the intent was unresolved (\(spy.writeCount(to: CorpusErasureStore.tableName)) writes)")
-        let store = CorpusSyncEngineStateStore(storage: device.storage)
+        let store = try await CorpusSyncEngineStateStore.openForStorage(storage: device.storage)
         let afterFirst = try await store.state(for: .federation)
         #expect(afterFirst == .initialized, "the first enable did not finalize: \(String(describing: afterFirst))")
 

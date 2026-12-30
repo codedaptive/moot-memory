@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Regrade backfill and canonical deletion find the other spelling.
 
 use std::collections::BTreeMap;

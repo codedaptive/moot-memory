@@ -1,3 +1,4 @@
+// codechi:test rit
 //! find_nearest_float routes through HNSW above the threshold; a non-cosine metric
 //! takes the exact index.
 

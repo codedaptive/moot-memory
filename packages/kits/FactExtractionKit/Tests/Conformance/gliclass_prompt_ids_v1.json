@@ -313,7 +313,7 @@
   }
  ],
  "windows": {
-  "rule": "Rust classification_windows_for: labels and specials kept in every window, overlap min(32, capacity/4), at most 32 windows, else resourceDenied; label pool span = [<<LABEL>> index, next <<LABEL>> index or window length)",
+  "rule": "Rust classification_windows_for: labels and specials kept in every window, overlap min(32, capacity/4), at most 32 windows, else requestLimitExceeded; no room beside the labels (capacity <= 0) is requestLimitExceeded; label pool span = [<<LABEL>> index, next <<LABEL>> index or window length)",
   "max_windows": 32,
   "cases": [
    {
@@ -692,12 +692,17 @@
    {
     "case": "long_span",
     "limit": 600,
-    "error": "resourceDenied"
+    "error": "requestLimitExceeded"
    },
    {
     "case": "long_span",
     "limit": 540,
-    "error": "resourceDenied"
+    "error": "requestLimitExceeded"
+   },
+   {
+    "case": "long_span",
+    "limit": 539,
+    "error": "requestLimitExceeded"
    },
    {
     "case": "code_heredoc_raw",

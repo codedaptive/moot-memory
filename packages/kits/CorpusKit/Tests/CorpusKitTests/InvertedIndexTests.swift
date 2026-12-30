@@ -193,6 +193,26 @@ struct InvertedIndexConformanceTests {
                     "Score mismatch at rank \(i) for k>N: WAND=\(wandHits[i].impact) exhaustive=\(scanHits[i].impact)")
         }
     }
+    @Test(arguments: ["wand", "blockMaxWand", "exhaustiveScan", "scopedTopK"])
+    func rankingDropsZeroImpact(path: String) {
+        let index = buildIndexFromRawPostings([
+            0: [("a-zero", 0), ("b-high", 300), ("c-low", 100)]
+        ], numDocs: 3)
+        let query = Self.bm25Query([0])
+        let hits: [SparseHit]
+        switch path {
+        case "wand":
+            hits = index.topK(query: query, k: 10, algorithm: .wand)
+        case "blockMaxWand":
+            hits = index.topK(query: query, k: 10, algorithm: .blockMaxWand)
+        case "exhaustiveScan":
+            hits = index.exhaustiveScan(query: query, k: 10)
+        default:
+            hits = index.scopedTopK(query: query, k: 10) { _ in true }
+        }
+        #expect(hits.map(\.itemID) == ["b-high", "c-low"])
+    }
+
     @Test("Empty query returns empty results")
     func emptyQueryEmpty() {
         let index = buildIndexFromRawPostings([

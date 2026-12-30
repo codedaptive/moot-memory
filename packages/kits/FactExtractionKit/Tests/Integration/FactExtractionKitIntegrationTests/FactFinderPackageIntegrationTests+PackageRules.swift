@@ -93,4 +93,23 @@ extension FactFinderPackageIntegrationTests {
             #expect(throws: candleRefusal, performing: loadCandle)
         }
     }
+
+    @Test("a GLiClass member's tokenizer and boundary tokens gate the package", arguments: [
+        ("gliclass_tokenizer_absent", "invalid GLiClass finder member"),
+        ("gliclass_tokenizer_without_template", "invalid GLiClass finder member"),
+        ("label_text_holds_open_boundary_token", "invalid finder labels"),
+        ("label_text_holds_close_boundary_token", "invalid finder labels"),
+    ])
+    func aGliclassMembersTokenizerAndBoundaryTokensGateThePackage(_ name: String, _ refusal: String) throws {
+        let cases = try #require(try Self.packageVector()["cases"] as? [[String: Any]])
+        let edits = try #require(cases.first { $0["name"] as? String == name }?["edits"] as? [[String: Any]])
+        let directory = try Self.package(edits: edits)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        #expect(throws: FactExtractionError.invalidRequest(refusal)) {
+            try FactFinderPackage(directory: directory, runtime: "gliclass-coreai")
+        }
+        let clean = try Self.package()
+        defer { try? FileManager.default.removeItem(at: clean) }
+        _ = try FactFinderPackage(directory: clean, runtime: "gliclass-coreai")
+    }
 }

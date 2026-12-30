@@ -2,6 +2,7 @@
 
 import Foundation
 import PersistenceKit
+import PersistenceKitSchemaMigrations
 @testable import PersistenceKitSQLite
 import SQLite3
 import Testing
@@ -13,18 +14,12 @@ extension SharedRowsRetainedIndexTests {
     /// The index's name as the catalogue and the planner report it.
     static let sharedRowsIndexName = "idx_corpus_index_state_shared_rows_retained"
 
-    /// The declaration as the estate was written before the index existed: the kit ID and
-    /// version the estate already carries (`CorpusKitIndexState`, version 4), the same
-    /// tables and migrations as the real declaration, and no indices.
-    static let declarationWithoutSharedRowsIndex = SchemaDeclaration(
-        kitID: "CorpusKitIndexState",
-        version: 4,
-        tables: CorpusIndexStateStore.schemaDeclaration.tables,
-        migrations: CorpusIndexStateStore.schemaDeclaration.migrations)
+#if CORPUSKIT_STANDALONE_PASSAGES
+    static let standaloneVersions = (beforeIndex: 18, current: 21)
+#else
+    static let standaloneVersions = (beforeIndex: 17, current: 20)
+#endif
 
-    /// The checkpoint schema as a version-1 estate holds it: the v1 table, with no
-    /// `operational_bitmap` column, no `corpus_bitmap_generation` table, no index and no
-    /// migrations. T8 writes an estate under it and reopens it with the real declaration.
     static let versionOneDeclaration = SchemaDeclaration(
         kitID: "CorpusKitIndexState",
         version: 1,
@@ -71,21 +66,21 @@ extension SharedRowsRetainedIndexTests {
             estateID: UUID(), backend: .sqlite(url: url, busyTimeout: 5.0)))
     }
 
-    /// Opens the estate, migrates it to `schema`, and closes it again.
     func migrateEstate(_ url: URL, to schema: SchemaDeclaration) async throws {
         let storage = try openEstate(url)
-        try await storage.migrate(to: schema)
+        try await migrateSchema(of: storage, to: schema, admission: mintSchemaUpgradeAdmission())
         await storage.close()
     }
 
-    /// Builds the populated pre-change estate: the fixture rows written under the
-    /// declaration without the index, then closed. Returns the file and the rows as written,
-    /// which later reads compare against.
-    func preChangeEstate() async throws -> (url: URL, rows: [CorpusIndexState]) {
+    func preChangeEstate(
+        _ schema: SchemaDeclaration = CorpusIndexStateStore.schemaDeclaration, version: Int = 4
+    ) async throws -> (url: URL, rows: [CorpusIndexState]) {
         let url = TestScratch.directory
             .appendingPathComponent("shared-rows-\(UUID().uuidString).sqlite3")
         let storage = try openEstate(url)
-        try await storage.migrate(to: Self.declarationWithoutSharedRowsIndex)
+        try await storage.migrate(to: SchemaDeclaration(
+            kitID: schema.kitID, version: version, tables: schema.tables,
+            indices: schema.indices.filter { index in index.name != Self.sharedRowsIndexName }))
         let store = CorpusIndexStateStore(storage: storage)
         for row in Self.fixtureRows {
             try await store.advance(row)

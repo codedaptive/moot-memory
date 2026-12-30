@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import FactExtractionKit
 @testable import FactExtractionKitProviders
+import FactExtractionKitTestSupport
 import ModelRuntimeKit
 
 /// The `kgf-finders-v2` package and the finder router over it, from the shared
@@ -174,28 +175,13 @@ import ModelRuntimeKit
         await #expect(throws: FactExtractionError.needsSubdivision("finder member input exceeds its largest sequence length")) {
             try await oversized.find(spans: ["age"])
         }
+        let denied = try RuntimeFactFinders(package: package) { _, _, _ in throw RuntimeFailure.resourceDenied }
+        await #expect(throws: FactExtractionError.unavailable("finder member: resourceDenied")) {
+            try await denied.find(spans: ["age"])
+        }
         let failing = try RuntimeFactFinders(package: package) { _, _, _ in throw RuntimeFailure.assetMismatch }
         do { _ = try await failing.find(spans: ["age"]); Issue.record("a failing member was accepted") }
         catch FactExtractionError.unavailable(let reason) { #expect(reason == "finder member: assetMismatch") }
-    }
-
-    @Test("a GLiClass member's tokenizer and boundary tokens gate the package", arguments: [
-        ("gliclass_tokenizer_absent", "invalid GLiClass finder member"),
-        ("gliclass_tokenizer_without_template", "invalid GLiClass finder member"),
-        ("label_text_holds_open_boundary_token", "invalid finder labels"),
-        ("label_text_holds_close_boundary_token", "invalid finder labels"),
-    ])
-    func aGliclassMembersTokenizerAndBoundaryTokensGateThePackage(_ name: String, _ refusal: String) throws {
-        let cases = try #require(try Self.packageVector()["cases"] as? [[String: Any]])
-        let edits = try #require(cases.first { $0["name"] as? String == name }?["edits"] as? [[String: Any]])
-        let directory = try Self.package(edits: edits)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        #expect(throws: FactExtractionError.invalidRequest(refusal)) {
-            try FactFinderPackage(directory: directory, runtime: "gliclass-coreai")
-        }
-        let clean = try Self.package()
-        defer { try? FileManager.default.removeItem(at: clean) }
-        _ = try FactFinderPackage(directory: clean, runtime: "gliclass-coreai")
     }
 
     @Test("a GLiClass member refuses non-string pooling values",
@@ -239,7 +225,7 @@ import ModelRuntimeKit
         defer { try? FileManager.default.removeItem(at: finders) }
         let library = try SelectorTemplatePackage.installedLibrary(directory: finders)
         #expect(library.templates.keys.sorted() == ["age", "birthday", "event", "purchase"])
-        let arctic = try ArcticSelectorPolicyConformanceTests.arcticPackage(extra: [:])
+        let arctic = try arcticPackage(conformance: TemplateProjectionConformanceTests.conformance, extra: [:])
         defer { try? FileManager.default.removeItem(at: arctic) }
         let arcticLibrary = try SelectorTemplatePackage.installedLibrary(directory: arctic)
         #expect(arcticLibrary.templates.keys.sorted() == ["age"])

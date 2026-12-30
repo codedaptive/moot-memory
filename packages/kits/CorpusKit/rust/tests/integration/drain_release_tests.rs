@@ -1,6 +1,6 @@
 mod engine {
     use corpus_kit::{
-        standalone_declaration, ContentIndexJob, CorpusContentChange, CorpusContentConfiguration,
+        ContentIndexJob, CorpusContentChange, CorpusContentConfiguration,
         CorpusContentEngine, CorpusContentSource, CorpusContentStore, CorpusDocumentStore,
         CorpusIndexUnitPolicy, CorpusOperatingMode, EmbeddingModelConfig,
     };
@@ -19,9 +19,7 @@ mod engine {
     fn busy_fixture(id: &str, text: &str) -> BusyFixture {
         let storage: Arc<dyn Storage> =
             Arc::new(InMemoryStorage::with_estate(uuid::Uuid::new_v4()));
-        storage
-            .migrate(&standalone_declaration(false))
-            .expect("content schema");
+        crate::schema_store::migrate_standalone_profile(storage.as_ref(), false);
         let source = Arc::new(CorpusDocumentStore::new(Arc::clone(&storage)));
         let record = source.put(text, id, 10).expect("put source");
         let engine = Arc::new(

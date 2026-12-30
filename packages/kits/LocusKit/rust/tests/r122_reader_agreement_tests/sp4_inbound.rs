@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Liveness: the inbound `device_local_bits` rule for `kg_facts` follows Cluster A membership.
 
 use std::collections::BTreeMap;

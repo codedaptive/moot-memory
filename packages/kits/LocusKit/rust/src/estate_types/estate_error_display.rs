@@ -6,6 +6,7 @@ impl std::fmt::Display for EstateError {
             EstateError::SubstrateUnavailable(msg) => {
                 write!(f, "SubstrateUnavailable: {}", msg)
             }
+            EstateError::Storage(error) => write!(f, "{error}"),
             EstateError::ManifestMismatch {
                 key,
                 found,

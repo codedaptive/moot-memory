@@ -1,41 +1,21 @@
 // CoreAICallBounds.swift
-//
-// How long a Core AI call may take before its caller stops waiting
-// (`CoreAICallGate`), and the timer that measures it. The live bounds are far
-// above any load or prediction the encoders need: they exist only to end a
-// call that never returns (the likely cause of a daemon wedge after GPU
-// out-of-memory errors, S-617).
 
 import Dispatch
 import Synchronization
 
-/// The bounds of one model's Core AI calls and the timer that waits them out.
 /// Tests pass their own value; nothing reads a process-wide one.
 struct CoreAICallBounds: Sendable {
-    /// One unit attempt of a load or an engine re-attempt.
-    let load: Duration
-    /// An entrypoint lookup for a shape not looked up before.
-    let lookup: Duration
     /// One prediction.
     let run: Duration
     /// Waits out a bound; returns when it has passed, throws when cancelled.
     let sleep: @Sendable (Duration) async throws -> Void
 
-    /// A load attempt compiles every entrypoint of the asset, and on the
-    /// engine also reads this process's log (`CoreAIEngineGuard`) and looks up
-    /// the probe entrypoint; the measured loads take seconds, so three minutes
-    /// is spent only by a load that is not coming back.
-    static let liveLoad: Duration = .seconds(180)
-    /// A lookup reads a function the load already specialised; it takes
-    /// milliseconds, so 30 seconds means it is stuck.
-    static let liveLookup: Duration = .seconds(30)
     /// The largest planned batch predicts in well under a second; 30 seconds
     /// means the prediction is stuck, not slow.
     static let liveRun: Duration = .seconds(30)
 
     /// The product's bounds, timed by a Dispatch timer.
-    static let live = CoreAICallBounds(
-        load: liveLoad, lookup: liveLookup, run: liveRun, sleep: { try await dispatchSleep($0) })
+    static let live = CoreAICallBounds(run: liveRun, sleep: { try await dispatchSleep($0) })
 
     /// Waits `duration` on a Dispatch timer on `CoreAITimerExecutor`'s queue, not
     /// `Task.sleep`, whose wake-up runs on queues the runtime picks: the timer

@@ -1,3 +1,4 @@
+// codechi:test rit
 // Past 150 lines: the G5-G7b and G11-G13 cases of what an erasure leaves for later writes: re-ingest, pass-through and write-once, the chunk clock kept above it, and malformed erasures refused.
 use super::*;
 

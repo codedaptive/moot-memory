@@ -13,7 +13,7 @@ public struct GliclassPromptEncoder: Sendable {
         }
         tokens = try GliclassPromptTokens(tokenizerJSON: root)
         if Self.isByteLevelShape(root) {
-            guard let tokenizer = try? NuExtractQwenTokenizer(tokenizerJSON: tokenizerURL, byteLevel: true, applyNormalizer: true) else {
+            guard let tokenizer = try? NuExtractQwenTokenizer(tokenizerJSON: tokenizerURL, byteLevel: true) else {
                 throw RuntimeFailure.assetMismatch
             }
             encode = { tokenizer.encode($0) }

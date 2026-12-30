@@ -48,7 +48,7 @@ impl ContentTerminalCompletions {
 
     /// Return committed emptiness and the latest trusted depth. An active bracket
     /// cannot satisfy emptiness, but cannot hide a low committed before it began.
-    fn observe(&self, queue: &ContentQueue) -> Result<(bool, Option<usize>), QueueError> {
+    pub(super) fn observe(&self, queue: &ContentQueue) -> Result<(bool, Option<usize>), QueueError> {
         let generation = self.lock()?.generation;
         let outstanding = queue.outstanding_count_for_stream(&content_encode_stream_id())?;
         let mut state = self.lock()?;

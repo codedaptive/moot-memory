@@ -1,4 +1,4 @@
-// erasure_inventory.rs: the erasure-aware chunk inventory: live recall sources, covered chunks and canonical held chunks.
+// erasure_inventory.rs: live recall sources and canonical held chunks.
 
 use super::{decode_chunk, stored_chunk_id, BundleStore};
 use crate::chunk::Chunk;
@@ -11,18 +11,9 @@ impl BundleStore {
     /// Canonical source lookup for ranking admission. Coverage is checked against the
     /// maximum held source frontier before any lane limit or fusion is applied.
     pub(crate) fn recall_sources(&self) -> CorpusKitResult<HashMap<Uuid, String>> {
-        Ok(self.erasure_inventory()?.0)
-    }
-
-    pub(crate) fn covered_chunk_ids(&self) -> CorpusKitResult<Vec<Uuid>> {
-        Ok(self.erasure_inventory()?.1)
-    }
-
-    fn erasure_inventory(&self) -> CorpusKitResult<(HashMap<Uuid, String>, Vec<Uuid>)> {
         let rows = self.storage.row_store();
         let frontiers = crate::erasure_store::folded_in(rows.as_ref())?;
         let mut live = HashMap::new();
-        let mut covered = Vec::new();
         for row in rows.query_projected("chunks", &["id", "source_id", "physical_time", "logical_count", "node_id"], None, &[], None, None)
             .map_err(|e| CorpusKitError::StoreUnavailable(e.to_string()))? {
             let id = stored_chunk_id(&row)?;
@@ -32,13 +23,11 @@ impl BundleStore {
             };
             let stamp = crate::erasure_store::row_stamp(&row.values);
             if frontiers.get(source).is_some_and(|frontier| stamp.is_none_or(|stamp| stamp <= *frontier)) {
-                covered.push(id);
                 continue;
             }
             live.insert(id, source.clone());
         }
-        covered.sort();
-        Ok((live, covered))
+        Ok(live)
     }
 
     /// Stored rows used to reactivate a soft-removed source. Never derive state from a

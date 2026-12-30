@@ -8,16 +8,6 @@ import CorpusKit
 import CorpusKitTestSupport
 
 extension CoreAICallGateTests {
-    @Test("a lookup's own cancellation is rethrown without killing the model")
-    func lookupOperationCancellationLeavesModelLive() async {
-        let gate = CoreAICallGate(modelID: "lookup-cancel", bounds: Self.bounds { _ in try await NeverTimer().wait() })
-        #expect(!Task.isCancelled)
-        await #expect(throws: CancellationError.self) {
-            _ = try await gate.lookup("entrypoint") { () throws -> Int in throw CancellationError() }
-        }
-        #expect(gate.deadReason == nil)
-    }
-
     @Test("a prediction's own cancellation is rethrown and kills the model")
     func runOperationCancellationKillsModel() async {
         let calls = CallCount()
@@ -35,44 +25,6 @@ extension CoreAICallGateTests {
             Issue.record("unexpected error: \(error)")
         }
         #expect(calls.value == 0)
-    }
-
-    @Test("load and reattempt deadlines leave no dead model but end reattempts")
-    func loadDeadlines() async {
-        let first = AsyncStall()
-        let firstDurations = DurationRecorder()
-        do {
-            _ = try await CoreAICallGate.load(asset: "asset-f", bound: .seconds(180), sleep: { duration in
-                firstDurations.add(duration)
-                await first.started.wait()
-            }) { await first.wait(); return 1 }
-            Issue.record("expected a load deadline")
-        } catch let EncoderError.deadlineExceeded(text) {
-            #expect(text.contains("asset-f"))
-            #expect(text.contains("within 180.0 seconds"))
-        } catch {
-            Issue.record("unexpected error: \(error)")
-        }
-        #expect(firstDurations.values == [.seconds(180)])
-        await first.end()
-
-        let retry = AsyncStall()
-        let retryDurations = DurationRecorder()
-        let gate = CoreAICallGate(modelID: "model-f", bounds: Self.bounds(retryDurations) { _ in await retry.started.wait() })
-        do {
-            _ = try await gate.reattemptLoad("reload") { await retry.wait(); return 1 }
-            Issue.record("expected a reattempt deadline")
-        } catch let EncoderError.deadlineExceeded(text) {
-            #expect(text.contains("model-f"))
-            #expect(text.contains("reload"))
-            #expect(text.contains("within 180.0 seconds"))
-        } catch {
-            Issue.record("unexpected error: \(error)")
-        }
-        #expect(retryDurations.values == [.seconds(180)])
-        #expect(gate.reattemptsEnded)
-        #expect(gate.deadReason == nil)
-        await retry.end()
     }
 
     @Test("a completed prediction returns its value and keeps the model live")

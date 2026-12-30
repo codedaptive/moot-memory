@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::*;
 
 /// S-259 reopen: a durable Initialized record survives a restart, but the reopened storage has not

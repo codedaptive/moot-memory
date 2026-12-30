@@ -71,7 +71,8 @@ struct GliclassMetaspaceTokenizer: Sendable {
             let normalized = row["normalized"] as? Bool ?? false
             let scalars = content.unicodeScalars.map { normalized && $0 == " " ? replacement : $0 }
             return NuExtractQwenTokenizer.AddedToken(token: content, scalars: scalars, id: id,
-                lstrip: row["lstrip"] as? Bool ?? false, rstrip: row["rstrip"] as? Bool ?? false, normalized: normalized)
+                lstrip: row["lstrip"] as? Bool ?? false, rstrip: row["rstrip"] as? Bool ?? false,
+                normalized: normalized, special: row["special"] as? Bool ?? false)
         }
     }
 }

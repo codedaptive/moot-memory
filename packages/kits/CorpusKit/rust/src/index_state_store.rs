@@ -8,10 +8,13 @@
 //!
 //! v3 added `composition_policy TEXT NOT NULL DEFAULT ''`: the index
 //! composition policy id, a knob that retired when every id came to compose
-//! the same document. v4 drops the column. Populated estates reach v4 only
-//! through the GLK 1.5 → 1.6 migration capsule, which `mootx01 upgrade` runs
-//! (the composite estate declarations carry no migrations); a fresh estate is
-//! created without the column.
+//! the same document. v4 drops the column.
+//!
+//! v5 declares the partial index the release sweep reads.
+//!
+//! An open runs none of these hops: it creates the current layout in a fresh
+//! store and refuses an older one. A store with a `CorpusKitIndexState` row
+//! takes them when `corpus-kit-schema-migrations` upgrades it.
 
 mod active_reads;
 mod basis_generation;
@@ -22,6 +25,7 @@ mod corpus_index_state_store;
 mod decode;
 mod deletions;
 mod schema_declaration;
+pub(crate) mod shared_rows_retained_index;
 mod shared_rows_retained_predicate;
 mod state_reads;
 mod tombstone_reads;

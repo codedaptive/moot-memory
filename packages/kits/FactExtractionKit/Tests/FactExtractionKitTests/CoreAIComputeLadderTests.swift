@@ -88,9 +88,8 @@ func aThrownEngineRefusalLoadsOnTheGPU() async throws {
             userInfo: [NSLocalizedDescriptionKey: "Program load failed — no ANE resources (transient; retry)"])))])
 }
 
-@Test("a GPU-preferred model (the judge, NuExtract) never tries the engine")
+@Test("a GPU-preferred model (NuExtract) never tries the engine")
 func aGPUPreferredModelNeverTriesTheEngine() async throws {
-    #expect(CoreAIBonsaiBase.unit == .gpu)
     // Through the shared load: the engine guard, which only the engine rung runs under, never reads the log.
     let url = try asset()
     defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }

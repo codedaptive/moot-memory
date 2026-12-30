@@ -1,0 +1,39 @@
+[package]
+name = "corpus-kit-schema-migrations"
+autotests = false
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.86"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[package.metadata.moot-test]
+test-features = []
+extra-test-features = [["standalone-passages"]]
+
+[lib]
+name = "corpus_kit_schema_migrations"
+path = "src/lib.rs"
+
+[dependencies]
+corpus-kit = { path = ".." }
+persistence-kit = { package = "persistence-kit", git = "https://github.com/codedaptive/moot-system", tag = "v1.2.0" }
+persistence-kit-schema-migrations = { package = "persistence-kit-schema-migrations", git = "https://github.com/codedaptive/moot-system", tag = "v1.2.0" }
+queuekit = { package = "queuekit", git = "https://github.com/codedaptive/moot-system", tag = "v1.2.0" }
+synapsekit = { path = "../../../SynapseKit/rust" }
+
+[features]
+standalone-passages = ["corpus-kit/standalone-passages"]
+
+[dev-dependencies]
+persistence-kit = { package = "persistence-kit", git = "https://github.com/codedaptive/moot-system", tag = "v1.2.0", features = ["test-support"] }
+queuekit = { package = "queuekit", git = "https://github.com/codedaptive/moot-system", tag = "v1.2.0", features = ["persistencekit"] }
+rusqlite = { workspace = true }
+sqlcipher = { package = "sqlcipher", git = "https://github.com/codedaptive/moot-system", tag = "v1.2.0", features = ["test-support"] }
+substrate-types = { package = "substrate-types", git = "https://github.com/codedaptive/moot-core", tag = "v1.2.0" }
+uuid = { version = "1", features = ["v4"] }
+
+[[test]]
+name = "integration"
+path = "tests/integration/main.rs"
+test = false

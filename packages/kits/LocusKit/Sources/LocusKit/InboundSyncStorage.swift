@@ -18,7 +18,7 @@
 //    Tunnels), and an `adjectiveBitmap` sent under another letter case is
 //    refused.
 // 2. The device-local operational bits are recomputed
-//    (`InboundDeviceLocalBits`): drawer bits 27, 28 and 29 and kg_facts bit
+//    (`InboundDeviceLocalBits`): the masked drawer bits and kg_facts bit
 //    14 describe work done on this device, so a peer's value never sets them.
 // 3. A kg_facts row arriving for the first time is filed under the stricter
 //    of its sent access and its held source's
@@ -113,28 +113,12 @@ import OSLog
 import PersistenceKit
 import SubstrateTypes
 
-/// A `Storage` wrapper that applies LocusKit's inbound sync rules (the
-/// device-local bit rule, the fact arrival rule, a peer's source re-grade,
-/// S-3 against a peer's erase of an ever-accepted drawer, and R-7 against a
-/// write to a drawer erased here) on every sync-tagged write and on a drawer
-/// tombstone, on the storage and inside its transactions, and forwards
-/// everything else to `base`.
-///
-/// Compositions hand engines `SensitivityFilteredStorage`, which is built over
-/// this wrapper (optionally under GeniusLocusKit's `DerivationSyncStorage`);
-/// the rules then hold below the ceiling.
 public final class InboundSyncStorage: Storage, @unchecked Sendable {
-    // @unchecked: the one stored property, `base`, is immutable and is any
-    // Storage, which the protocol requires Sendable.
-
     let base: any Storage
+    let now: @Sendable () -> Date
 
-    /// Wrap `base`, the estate's storage the inbound rows land in.
-    ///
-    /// - Parameter base: The underlying Storage instance (SQLiteStorage,
-    ///   PostgreSQL or InMemoryStorage). Its row store is read unfiltered, so
-    ///   the stored row is seen whatever its sensitivity tier.
-    public init(wrapping base: any Storage) {
+    public init(wrapping base: any Storage, now: @escaping @Sendable () -> Date) {
         self.base = base
+        self.now = now
     }
 }

@@ -1,5 +1,4 @@
 // EngineLoadPolicyTests: reattempt tests. The suite and its traits are declared in EngineLoadPolicyTests.swift.
-// Past 150 lines: the engine re-attempt and CPU fallback cases of the load ladder, ten tests on the suite's fake encoders.
 
 import Foundation
 import Testing
@@ -10,9 +9,24 @@ import ModelRuntimeKit
 import CorpusKitTestSupport
 
 extension EngineLoadPolicyTests {
+    @Test("a re-attempt skips a missing engine entry: the model stays with the reason and the engine is not loaded")
+    func reattemptSkipsAMissingEngineEntry() async throws {
+        let policy = policy()
+        let entrypoint = CoreAIEntrypointAsset(url: try asset(hashed: true), functionPrefix: "",
+                                               inputNames: ["input_ids"], outputName: "embeddings")
+        let outcome = await policy.reattempt(from: .fallback(.gpu, reason: "x"), deadReason: { nil }) { _ in
+            try await CoreAIEntrypointModel.engineReattempt(entrypoint, policy: policy)
+        }
+        guard case .stayed(let placement) = outcome else { Issue.record("expected to stay"); return }
+        #expect(placement == .fallback(.gpu, reason: "neural-engine: compiled entry missing; not compiled at use"))
+        await #expect(throws: ModelComputeLadder.NoRung(reason: "neural-engine: compiled entry missing; not compiled at use")) {
+            _ = try await CoreAIEntrypointModel.engineReattempt(entrypoint, policy: policy)
+        }
+    }
+
     @Test("GPU only also stops the engine re-attempt")
     func gpuOnlyStopsTheReattempt() {
-        var policy = policy(AttemptLog())
+        var policy = policy()
         policy.gpuOnly = true
         let gpu = ComputePlacement.fallback(.gpu, reason: "MOOTX01_ENCODER_UNIT=gpu")
         #expect(!policy.reattemptDue(requested: .neuralEngine, placement: gpu, last: nil, now: ContinuousClock.now))
@@ -21,7 +35,7 @@ extension EngineLoadPolicyTests {
     @Test("a re-attempt from the GPU that the engine now accepts goes back to the engine")
     func reattemptReturnsToTheEngine() async {
         let log = AttemptLog()
-        let outcome = await policy(log).reattempt(from: .fallback(.gpu, reason: "busy"), deadReason: { nil }) { attempt -> String in
+        let outcome = await policy().reattempt(from: .fallback(.gpu, reason: "busy"), deadReason: { nil }) { attempt -> String in
             await log.record(attempt)
             return "engine model"
         }
@@ -33,7 +47,7 @@ extension EngineLoadPolicyTests {
     @Test("a re-attempt the engine refuses again keeps the GPU and updates the reason")
     func reattemptRefusedStaysOnTheGPU() async {
         let log = AttemptLog()
-        let outcome = await policy(log).reattempt(from: .fallback(.gpu, reason: "busy"), deadReason: { nil }) { attempt -> String in
+        let outcome = await policy().reattempt(from: .fallback(.gpu, reason: "busy"), deadReason: { nil }) { attempt -> String in
             await log.record(attempt)
             throw BrokenAsset()
         }
@@ -48,7 +62,7 @@ extension EngineLoadPolicyTests {
     func reattemptFromTheCPU(engine: CPUReattempt) async {
         let log = AttemptLog()
         let notes = NoteCount()
-        var reattempting = policy(log)
+        var reattempting = policy()
         if engine == .refusedUnderWait {
             reattempting.refusalRule = .wait
             reattempting.noteRefusal = { notes.add() }
@@ -77,62 +91,26 @@ extension EngineLoadPolicyTests {
         }
     }
 
-    @Test("when every unit refuses, the last error is thrown after the engine, the GPU and the CPU were tried")
-    func fallbackFailureThrows() async {
-        let log = AttemptLog()
-        await #expect(throws: BrokenAsset.self) {
-            _ = try await policy(log).load(requesting: .neuralEngine) { attempt -> Int in
-                await log.record(attempt); throw BrokenAsset()
-            }
-        }
-        #expect(await log.attempts == [.neuralEngine, .gpu, .cpu])
-    }
-
-    @Test("a GPU that refuses after the engine refused falls back to the CPU, with the engine's reason")
-    func engineThenGPURefusedFallsBackToCPU() async throws {
-        let log = AttemptLog()
-        let (_, placement) = try await policy(log).load(requesting: .neuralEngine) { attempt -> Int in
-            await log.record(attempt)
-            if attempt != .cpu { throw BrokenAsset() }
-            return 1
-        }
-        #expect(placement == .fallback(.cpu, reason: "malformed asset"))
-        #expect(await log.attempts == [.neuralEngine, .gpu, .cpu])
-    }
-
     @Test("a GPU request loads on the GPU with no engine attempt and no retry, and reports no fallback")
     func gpuRequestSkipsTheEngine() async throws {
         let log = AttemptLog()
-        let (_, placement) = try await policy(log).load(requesting: .gpu) { attempt -> Int in
+        let (_, placement) = try await policy().load([try asset()], modelID: "m", requesting: .gpu) { attempt -> Int in
             await log.record(attempt); return 1
         }
         #expect(placement == .on(.gpu) && placement.description == "gpu")
         #expect(await log.attempts == [.gpu])
-        #expect(await log.sleeps.isEmpty)
     }
 
-    @Test("a refused GPU request falls back to the CPU and says why")
-    func gpuRequestFallsBackToCPU() async throws {
-        let log = AttemptLog()
-        let (_, placement) = try await policy(log).load(requesting: .gpu) { attempt -> Int in
-            await log.record(attempt)
-            if attempt == .gpu { throw BrokenAsset() }
-            return 1
-        }
-        #expect(placement == .fallback(.cpu, reason: "malformed asset"))
-        #expect(placement.description == "cpu (fallback: malformed asset)")
-        #expect(await log.attempts == [.gpu, .cpu])
-    }
-
-    @Test("a CPU request is the last unit: one attempt, and its refusal is thrown")
+    @Test("a CPU request is the last unit: one attempt, and its error is thrown as a load failure naming the asset")
     func cpuRequestIsTheLastUnit() async throws {
         let log = AttemptLog()
-        let (_, placement) = try await policy(log).load(requesting: .cpu) { attempt -> Int in
+        let url = try asset()
+        let (_, placement) = try await policy().load([url], modelID: "m", requesting: .cpu) { attempt -> Int in
             await log.record(attempt); return 1
         }
         #expect(placement == .on(.cpu) && placement.description == "cpu")
-        await #expect(throws: BrokenAsset.self) {
-            _ = try await policy(log).load(requesting: .cpu) { attempt -> Int in
+        await #expect(throws: EncoderError.loadFailed("encoder.aimodel: malformed asset")) {
+            _ = try await policy().load([url], modelID: "m", requesting: .cpu) { attempt -> Int in
                 await log.record(attempt); throw BrokenAsset()
             }
         }
@@ -141,7 +119,7 @@ extension EngineLoadPolicyTests {
 
     @Test("only an encoder that asked for the engine re-attempts it, at most once per interval")
     func reattemptOnlyWhenTheEngineWasRequested() {
-        let policy = policy(AttemptLog())
+        let policy = policy()
         let now = ContinuousClock.now
         let off = ComputePlacement.fallback(.gpu, reason: "busy")
         #expect(policy.reattemptDue(requested: .neuralEngine, placement: off, last: nil, now: now))

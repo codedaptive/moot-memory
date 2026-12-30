@@ -24,6 +24,7 @@ pub enum LocusKitError {
     /// `DisciplineViolation`. Swift has no case: its untyped `throws` passes the
     /// `StorageError` itself through; this is the Rust form of the same behaviour.
     Storage(persistence_kit::StorageError),
+    MigrationRequired { stored: i64, required: i64 },
 
     /// No drawer exists for the supplied identifier.
     DrawerNotFound { id: String },

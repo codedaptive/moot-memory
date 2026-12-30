@@ -67,10 +67,8 @@ impl VectorStore {
                 Some(TypedValue::Text(t)) => t.clone(),
                 _ => continue,
             };
-            let vector_index = match row.get("vector_index") {
-                Some(TypedValue::Int(i)) => *i as u32,
-                _ => continue,
-            };
+            let Some(TypedValue::Int(i)) = row.get("vector_index") else { continue };
+            let Ok(vector_index) = u32::try_from(*i) else { continue };
             existing_keys.insert(VectorExactKey {
                 item_id,
                 vector_index,
@@ -178,6 +176,7 @@ impl VectorStore {
         // a qualifying HNSW query reloads topology and inserts missing rows
         // (SPEC B-13h). The resident binary index is rebuilt once from the table.
         // The membership bump makes an in-flight rebuild or load abandon.
+        self.ensure_commit_observer()?;
         let mut state = self.state.lock().map_err(|_| {
             SynapseKitError::StoreUnavailable("VectorStore: index mutex poisoned".into())
         })?;

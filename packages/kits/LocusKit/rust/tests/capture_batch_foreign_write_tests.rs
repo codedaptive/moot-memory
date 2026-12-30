@@ -1,3 +1,4 @@
+// codechi:test rit
 //! STORAGE-TX-WRITE-GATE at the capture-batch level, on SQLite. Thread A holds a
 //! capture batch's transaction open inside the source-mutation session's
 //! `finish`, and thread B, while it is open, adds a tunnel and folds a coverage

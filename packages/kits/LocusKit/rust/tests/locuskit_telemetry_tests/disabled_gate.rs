@@ -1,3 +1,4 @@
+// codechi:test rit
 //! No metric is emitted while monitoring is off.
 //!
 //! §1 Disabled gate

@@ -43,11 +43,7 @@ extension CrashRecoveryReclaimTests {
 
         // Estate in memory. The queue is a real SQLite file, opened below.
         let estate = InMemoryStorage(configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-#if CORPUSKIT_STANDALONE_PASSAGES
-        try await estate.migrate(to: CorpusSchemaProfile.standaloneDeclaration(passageIndexing: false))
-#else
-        try await estate.migrate(to: CorpusSchemaProfile.standaloneDeclaration())
-#endif
+        try await migrateStandaloneProfile(estate)
         let source = CorpusDocumentStore(storage: estate)
         let now = Date(timeIntervalSinceReferenceDate: 1_500_000)
         var initialChanges: [(change: CorpusContentChange, cursor: String?, writeInstant: Date)] = []

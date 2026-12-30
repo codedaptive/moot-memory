@@ -18,10 +18,6 @@ extension DrawerStore {
     /// Returns the total row count including tombstoned tunnels.
     /// Unlike `allTunnels().count`, no row is decoded and no row data is loaded.
     ///
-    /// Used by the composite topology-change signature
-    /// (`GeniusLocusKit.topologyChangeSignature(for:)`) so the autonomic governor
-    /// detects standalone tunnel writes, which produce no audit event, between cadences.
-    ///
     /// One `SELECT COUNT(*) FROM tunnels` through the row store.
     public func countTunnelRows() async throws -> Int {
         try await storage.rowStore.count(table: "tunnels", where: nil)

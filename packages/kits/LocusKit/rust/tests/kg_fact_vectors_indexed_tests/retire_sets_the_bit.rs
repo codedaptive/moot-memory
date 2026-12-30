@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Pin 8: withdrawal and the publication's retire set the bit on the retired row.
 
 use locus_kit::drawer::Drawer;

@@ -75,7 +75,7 @@ pub fn open(records: Vec<CorpusContentRecord>) -> (Arc<CorpusContentEngine>, Arc
         storage,
         CorpusContentConfiguration::new(CorpusOperatingMode::Attached, CorpusIndexUnitPolicy::WholeContent).unwrap(),
         Arc::new(Source(records)),
-        vec![EmbeddingModelConfig::CandleNL {
+        vec![EmbeddingModelConfig::Pretrained {
             provider: Box::new(RecordingDenseProvider { seen: Arc::clone(&seen) }),
         }],
     ).unwrap();

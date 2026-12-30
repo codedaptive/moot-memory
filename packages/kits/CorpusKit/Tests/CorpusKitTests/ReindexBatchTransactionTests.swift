@@ -160,11 +160,7 @@ struct ReindexBatchTransactionTests {
         let base = InMemoryStorage(configuration: EstateConfiguration(
             estateID: UUID(), backend: .inMemory, residencyHint: .ramResident))
         let storage = CorpusErasureFaultStorage(wrapping: base)
-#if CORPUSKIT_STANDALONE_PASSAGES
-        try await storage.migrate(to: CorpusSchemaProfile.standaloneDeclaration(passageIndexing: false))
-#else
-        try await storage.migrate(to: CorpusSchemaProfile.standaloneDeclaration())
-#endif
+        try await migrateStandaloneProfile(storage)
         defer { Task { await storage.close() } }
         let source = MemorySource()
         await source.put(id: "kept", text: "stable words")

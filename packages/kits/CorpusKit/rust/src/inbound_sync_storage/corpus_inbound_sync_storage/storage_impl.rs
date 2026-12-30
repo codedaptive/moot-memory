@@ -4,7 +4,7 @@ use super::super::{InboundRows, InboundTransaction};
 use super::CorpusInboundSyncStorage;
 use persistence_kit::{
     AuditLog, BlobStore, BulkWriteOptions, EstateConfiguration, IsolationLevel, RowStore,
-    SchemaDeclaration, SchemaKitRenameOutcome, SchemaLedgerVersion, Storage, StorageObserver,
+    SchemaDeclaration, SchemaKitRenameOutcome, SchemaLadderBase, SchemaLedgerVersion, Storage, StorageObserver,
     StorageResult, StorageTransaction, WalCheckpointMode, WalCheckpointResult,
 };
 use std::sync::Arc;
@@ -51,9 +51,8 @@ impl Storage for CorpusInboundSyncStorage {
         self.base.schema_ledger_version_for(kit_id)
     }
     fn table_exists(&self, name: &str) -> StorageResult<bool> { self.base.table_exists(name) }
-    /// Forwarded: the trait default answers `FeatureGated`, which would hide the base's
-    /// no-tables fact (S-243); a catalog fact is not an inbound row.
     fn has_no_tables(&self) -> StorageResult<bool> { self.base.has_no_tables() }
+    fn schema_ladder_base(&self) -> Option<SchemaLadderBase<'_>> { self.base.schema_ladder_base() }
     fn open_existing(&self, schema: &SchemaDeclaration) -> StorageResult<()> { self.base.open_existing(schema) }
     fn rename_schema_kit(&self, old_kit_id: &str, new_kit_id: &str) -> StorageResult<SchemaKitRenameOutcome> {
         self.base.rename_schema_kit(old_kit_id, new_kit_id)

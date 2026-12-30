@@ -28,7 +28,7 @@ struct LegacyCorpusFixtureTests {
     }
 
     @Test func legacyV3LiteralKeepsThePackedLayoutAndLiveDeclarationHasFullWidthStamps() {
-        let legacy = LegacyCorpusFixtures.legacyBundleStoreV3Declaration.layoutSignatureText()
+        let legacy = LegacyBundleFixture.legacyBundleStoreV3Declaration.layoutSignatureText()
         #expect(legacy.contains("col=content_hash"))
         #expect(!legacy.contains("col=physical_time"))
         #expect(!legacy.contains("col=logical_count"))

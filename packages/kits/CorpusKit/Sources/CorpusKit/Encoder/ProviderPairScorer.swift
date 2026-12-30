@@ -34,12 +34,12 @@ public struct ProviderPairScorer: PairScorer {
 
     public var backend: String { inference.backend }
 
-    /// The seam's placement.
+    public var deadReason: String? { inference.deadReason }
+
     public func computePlacement() async -> ComputePlacement? {
         await inference.computePlacement()
     }
 
-    /// Forwarded to the seam.
     public func reattemptEngine() async {
         await inference.reattemptEngine()
     }

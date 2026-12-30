@@ -1,3 +1,4 @@
+// codechi:test zit
 // This file is over 150 lines: it holds one behaviour's tests (the store's proposal persistence) and stays whole under the small-files conversion.
 //! Store-level conformance tests for the `Proposal` noun (conformance gate I-19).
 //!

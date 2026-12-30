@@ -11,18 +11,18 @@ import Testing
 import CorpusKitTestSupport
 
 extension ShadowReclaimGuardProviderTests {
-    /// SPEC B-30; twin: shadow_reclaim_guard_scoped_lsa_tests/estate_reclaim.rs T13.
+    /// SPEC B-30: a failed basis metadata read abandons the found orphan; Rust twin T13.
     @Test func t13EstateReclaimReadFailureAbandonsTheLsaV1Orphan() async throws {
         let estate = ShadowGuardEstate(name: "reclaim-read-fault")
         let model = "lsa-v1"
         let orphan = try await stageEstateLSAOrphan(estate, model: model)
         let storage = try await shadowGuardOpenProviderEstate(estate)
-        let cell = FaultCell(table: "corpus_provider_basis")
+        let cell = FaultCell(table: "corpus_provider_basis_meta")
         let faulting = FaultingStorage(wrapping: storage, cell: cell)
         let vectors = VectorStore(storage: faulting)
         #expect(try await vectors.buildingShadowGenerations()[model] == orphan)
-        cell.arm(.backendUnavailable(reason: "basis read fault"))
-        await #expect(throws: StorageError.backendUnavailable(reason: "basis read fault")) {
+        cell.arm(.backendUnavailable(reason: "basis metadata read fault"))
+        await #expect(throws: StorageError.backendUnavailable(reason: "basis metadata read fault")) {
             try await ScopedLSAIndex(storage: faulting, vectorStore: vectors).reclaimEstateLSA()
         }
         #expect(try await vectors.buildingShadowGenerations()[model] == nil)
@@ -55,6 +55,34 @@ extension ShadowReclaimGuardProviderTests {
         let published = try await vectors.servingGeneration(for: model)
         #expect(published == orphan,
                 "B-30: the reclaim publishes the orphan's G=\(orphan), not a new generation; published generation is \(published)")
+        #expect(try await BasisStore(storage: storage).trainedChunkCount(modelID: model, modelVersion: "1.1.0") == nil,
+                "the reclaim clears the lsa-v1 basis metadata row")
+        await storage.close()
+    }
+
+    /// T20: an interrupted reclaim must not leave metadata without basis parts; Rust twin T20.
+    @Test("T20 estate reclaim preserves basis parts when metadata deletion fails")
+    func t20EstateReclaimMetaDeleteFailurePreservesBasis() async throws {
+        let estate = ShadowGuardEstate(name: "t20")
+        let model = "lsa-v1"
+        _ = try await stageEstateLSAOrphan(estate, model: model)
+        let storage = try await shadowGuardOpenProviderEstate(estate)
+        let metaTable = "corpus_provider_basis_meta"
+        let basisTable = "corpus_provider_basis"
+        let metaPredicate = StoragePredicate.eq(Column(table: metaTable, name: "model_id"), .text(model))
+        let basisPredicate = StoragePredicate.eq(Column(table: basisTable, name: "model_id"), .text(model))
+        try #require(try await storage.rowStore.count(table: metaTable, where: metaPredicate) > 0)
+        try #require(try await storage.rowStore.count(table: basisTable, where: basisPredicate) > 0)
+
+        let cell = FaultCell(table: metaTable)
+        let faulting = DeleteFaultStorage(base: storage, cell: cell)
+        cell.arm(.backendUnavailable(reason: "metadata delete fault"))
+        await #expect(throws: StorageError.backendUnavailable(reason: "metadata delete fault")) {
+            try await ScopedLSAIndex(storage: faulting, vectorStore: VectorStore(storage: storage)).reclaimEstateLSA()
+        }
+        let metaRows = try await storage.rowStore.count(table: metaTable, where: metaPredicate)
+        let basisRows = try await storage.rowStore.count(table: basisTable, where: basisPredicate)
+        #expect(!(metaRows > 0 && basisRows == 0), "metadata must not survive without basis parts")
         await storage.close()
     }
 

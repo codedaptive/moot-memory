@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::*;
 
 // ─── T3: no-weakening guard ───────────────────────────────────────────────────

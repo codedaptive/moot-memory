@@ -1,3 +1,4 @@
+// codechi:test zit
 use super::{EstateError, LatticeAnchor, OwnerCredentials, RowID};
 
 mod estate_error_text_tests;

@@ -1,3 +1,4 @@
+// codechi:test zit
 //! reconcile_model_vectors: deletes stale rows, upserts expected ones, refuses
 //! cross-partition inputs, is idempotent.
 

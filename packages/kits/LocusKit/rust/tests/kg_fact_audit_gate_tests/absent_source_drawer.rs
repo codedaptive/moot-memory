@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Case 4: a source drawer missing from the estate gives a null anchor, not an error.
 
 use locus_kit::drawer_store::DrawerStore;

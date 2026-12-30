@@ -20,7 +20,7 @@ extension SensitivityOutboundTests {
         let f = try await Fixture()
         let key = UUID()
         try await store(f.inner, "drawers", key, restricted)
-        let ceiling = SensitivityFilteredStorage(wrapping: f.storage, ceiling: .secret)
+        let ceiling = SensitivityFilteredStorage(wrapping: f.storage, ceiling: .secret, now: TestInstant.clock)
         f.observer.feed("drawers")
         f.observer.feed("drawers")
         let inserts = observe(ceiling, "drawers", [.insert])
@@ -37,7 +37,7 @@ extension SensitivityOutboundTests {
         let (drawer, fact, later) = (UUID(), UUID(), UUID())
         try await store(f.inner, "drawers", drawer, restricted)
         try await store(f.inner, "kg_facts", fact, restricted)
-        let ceiling = SensitivityFilteredStorage(wrapping: f.storage, ceiling: .secret)
+        let ceiling = SensitivityFilteredStorage(wrapping: f.storage, ceiling: .secret, now: TestInstant.clock)
         try await ceiling.retractAndLowerCeiling(to: .elevated, tables: ["drawers"])
         try await ceiling.retractAndLowerCeiling(to: .elevated, tables: ["kg_facts"])
         let upstream = f.observer.feed("drawers")
@@ -58,7 +58,7 @@ extension SensitivityOutboundTests {
         let key = UUID()
         let ended = try await Fixture()
         try await store(ended.inner, "drawers", key, restricted)
-        let endedCeiling = SensitivityFilteredStorage(wrapping: ended.storage, ceiling: .secret)
+        let endedCeiling = SensitivityFilteredStorage(wrapping: ended.storage, ceiling: .secret, now: TestInstant.clock)
         ended.observer.feed("drawers").finish()
         let carried = await observe(endedCeiling, "drawers").drain("the ended subscription")
         #expect(carried.isEmpty, "the ended subscription carried nothing")
@@ -69,7 +69,7 @@ extension SensitivityOutboundTests {
 
         let gone = try await Fixture()
         try await store(gone.inner, "drawers", key, restricted)
-        let goneCeiling = SensitivityFilteredStorage(wrapping: gone.storage, ceiling: .secret)
+        let goneCeiling = SensitivityFilteredStorage(wrapping: gone.storage, ceiling: .secret, now: TestInstant.clock)
         gone.observer.feed("drawers")
         _ = goneCeiling.observer.observe(table: "drawers", events: everyEvent)
         await #expect(throws: SensitivityRetractionError.streamTerminated(table: "drawers", rowKey: key),
@@ -82,7 +82,7 @@ extension SensitivityOutboundTests {
         let f = try await Fixture()
         let (key, seen) = (UUID(), UUID())
         try await store(f.inner, "drawers", key, restricted)
-        let ceiling = SensitivityFilteredStorage(wrapping: f.storage, ceiling: .secret)
+        let ceiling = SensitivityFilteredStorage(wrapping: f.storage, ceiling: .secret, now: TestInstant.clock)
         let ending = f.observer.feed("drawers")
         let sent = change("drawers", .insert, seen, row(seen, 0))
         ending.yield(sent)
@@ -100,7 +100,7 @@ extension SensitivityOutboundTests {
         let f = try await Fixture()
         let fact = UUID()
         try await store(f.inner, "kg_facts", fact, restricted)
-        let ceiling = SensitivityFilteredStorage(wrapping: f.storage, ceiling: .secret)
+        let ceiling = SensitivityFilteredStorage(wrapping: f.storage, ceiling: .secret, now: TestInstant.clock)
         for table in ["kg_facts", "tunnels", "drawers"] { f.observer.feed(table) }
         let facts = observe(ceiling, "kg_facts")
         let tunnels = observe(ceiling, "tunnels")
@@ -124,7 +124,8 @@ extension SensitivityOutboundTests {
         try await store(f.inner, "drawers", key, restricted)
         let reads = GatedReads(base: f.inner.rowStore)
         let ceiling = SensitivityFilteredStorage(
-            wrapping: ScriptedStorage(inner: f.inner, rows: reads, scripted: f.observer, fault: nil), ceiling: .secret)
+            wrapping: ScriptedStorage(inner: f.inner, rows: reads, scripted: f.observer, fault: nil), ceiling: .secret,
+            now: TestInstant.clock)
         f.observer.feed("drawers").yield(change("drawers", .update, updated, nil))
         f.observer.feed("drawers")
         let first = observe(ceiling, "drawers")

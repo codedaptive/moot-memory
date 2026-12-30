@@ -6,15 +6,20 @@ import PersistenceKit
 /// Composition-owned lifecycle rows, independent of any engine's side declaration.
 public actor CorpusSyncEngineStateStore {
     static let tableName = "corpus_sync_engine_state"
-    static let schemaDeclaration = SchemaDeclaration(
+    package static let schemaDeclaration = SchemaDeclaration(
         kitID: "CorpusKitSyncEngineState", version: 1,
         tables: [TableDeclaration(name: tableName,
             columns: [.text("engine_kind", nullable: false), .text("initialization_state", nullable: false)],
             primaryKey: ["engine_kind"])], indices: [])
     private let storage: any Storage
 
-    /// Use a standalone estate whose Corpus open applied the state declaration.
-    public init(storage: any Storage) { self.storage = storage }
+    public static func openForStorage(storage: any Storage) async throws -> CorpusSyncEngineStateStore {
+        try await CorpusSchemaGate.openCurrent(
+            storage: storage, declarations: [schemaDeclaration], formerKitIDs: [])
+        return CorpusSyncEngineStateStore(storage: storage)
+    }
+
+    private init(storage: any Storage) { self.storage = storage }
 
     /// The recorded state, or nil for an engine never initialized by this composition.
     public func state(for kind: CorpusSyncEngineKind) async throws -> CorpusSyncEngineInitializationState? {

@@ -1,3 +1,4 @@
+// codechi:test rit
 // EstateFingerprintFamilies: seed derivation and replica determinism.
 
 use super::{sample, UUID_A, UUID_B};

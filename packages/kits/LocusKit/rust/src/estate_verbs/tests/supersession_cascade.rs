@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::support::*;
 
 // --- supersession cascade from a contested predecessor (LOCUSKIT_SPEC § B-2, Implicit) ---

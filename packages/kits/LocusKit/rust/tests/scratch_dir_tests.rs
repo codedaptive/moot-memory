@@ -1,3 +1,4 @@
+// codechi:test zit
 //! The scratch-directory guard removes its directory, and the SQLite files
 //! inside it, on a normal drop and on a panic that unwinds through the guard.
 //! The storage is declared after the guard, so it closes first, as in the

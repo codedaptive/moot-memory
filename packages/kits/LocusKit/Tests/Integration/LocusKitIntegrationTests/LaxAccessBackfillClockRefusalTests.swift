@@ -1,3 +1,5 @@
+import LocusKitSchemaMigrations
+import PersistenceKitSchemaMigrations
 import Foundation
 import PersistenceKit
 import SubstrateTypes
@@ -89,7 +91,7 @@ struct LaxAccessBackfillClockRefusalTests {
         _ = try await DrawerStore(storage: storage, hlc: seed, now: now)
 
         await #expect(throws: StorageError.constraintViolation(detail: InboundSyncStorage.clockExhaustedRefusal)) {
-            _ = try await AccessFieldRepair.backfill(storage: storage, now: now)
+            _ = try await repairLocusKitAccessFields(storage: storage, admission: mintSchemaUpgradeAdmission(), now: now)
         }
 
         let drawersAfter = try await storage.rowStore.query(

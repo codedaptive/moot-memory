@@ -17,7 +17,7 @@ impl Device {
 
     /// A device whose host provider carries the float lane, so both sources are float hits.
     pub(crate) fn open_float(tag: &str) -> Self {
-        Self::with_model(tag, EmbeddingModelConfig::CandleNL { provider: Box::new(WordVectorProvider) })
+        Self::with_model(tag, EmbeddingModelConfig::Pretrained { provider: Box::new(WordVectorProvider) })
     }
 
     pub(crate) fn with_model(tag: &str, model: EmbeddingModelConfig) -> Self {

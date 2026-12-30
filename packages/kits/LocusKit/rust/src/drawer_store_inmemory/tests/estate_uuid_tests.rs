@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The `estate_uuid` manifest value: valid, absent and corrupt classification, and the first-open audit uuid.
 use super::*;
 
@@ -17,12 +18,13 @@ fn estate_uuid_valid_persisted_derives_correct_node_id() {
     let stored = "11111111-1111-1111-1111-111111111111";
     let storage = Arc::new(InMemoryStorage::with_estate(Uuid::new_v4()));
     let core =
-        DrawerStoreCore::new(Arc::clone(&storage) as Arc<dyn Storage>, NOW, None).unwrap();
+        DrawerStoreCore::open_over(Arc::clone(&storage) as Arc<dyn Storage>, NOW, None, false)
+            .unwrap();
     // Overwrite the manifest with a known UUID, then re-open over the
     // same storage so classification runs against the known value.
     core.set_meta("estate_uuid", stored).unwrap();
     let reopened =
-        DrawerStoreCore::new(storage as Arc<dyn Storage>, NOW + 1, None).unwrap();
+        DrawerStoreCore::open_over(storage as Arc<dyn Storage>, NOW + 1, None, false).unwrap();
 
     // estate uuid resolves to the persisted value (not a fresh mint).
     assert_eq!(reopened.estate_uuid.to_string(), stored);
@@ -42,7 +44,8 @@ fn estate_uuid_valid_persisted_derives_correct_node_id() {
 fn estate_uuid_absent_opens_fresh_no_throw() {
     let storage = Arc::new(InMemoryStorage::with_estate(Uuid::new_v4()));
     let core =
-        DrawerStoreCore::new(Arc::clone(&storage) as Arc<dyn Storage>, NOW, None).unwrap();
+        DrawerStoreCore::open_over(Arc::clone(&storage) as Arc<dyn Storage>, NOW, None, false)
+            .unwrap();
     // Delete the estate_uuid row so the value is genuinely absent,
     // simulating an unseeded manifest (the legitimate fresh case).
     let deleted = storage
@@ -69,7 +72,8 @@ fn estate_uuid_absent_opens_fresh_no_throw() {
 fn estate_uuid_corrupt_fails_loud() {
     let storage = Arc::new(InMemoryStorage::with_estate(Uuid::new_v4()));
     let core =
-        DrawerStoreCore::new(Arc::clone(&storage) as Arc<dyn Storage>, NOW, None).unwrap();
+        DrawerStoreCore::open_over(Arc::clone(&storage) as Arc<dyn Storage>, NOW, None, false)
+            .unwrap();
     // Corrupt the persisted value in place.
     core.set_meta("estate_uuid", "not-a-uuid").unwrap();
 
@@ -92,7 +96,7 @@ fn estate_uuid_corrupt_fails_loud() {
     // re-opening over the same corrupt storage must Err, not collapse
     // to node 0 / a random UUID.
     let reopen =
-        DrawerStoreCore::new(storage as Arc<dyn Storage>, NOW + 1, None);
+        DrawerStoreCore::open_over(storage as Arc<dyn Storage>, NOW + 1, None, false);
     assert!(
         matches!(
             reopen,

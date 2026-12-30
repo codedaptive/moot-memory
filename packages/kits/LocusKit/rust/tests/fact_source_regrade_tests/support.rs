@@ -166,7 +166,7 @@ pub(super) fn file(f: &Fixture, id: &str, adjective: i64, operational: i64) {
 pub(super) fn deliver_source(f: &Fixture, adjective: i64) {
     let mut drawer = record(&f.storage, "drawers", &f.source.id);
     drawer.insert("adjectiveBitmap".into(), TypedValue::Bitmap(adjective));
-    InboundSyncStorage::new(f.storage.clone()).row_store().upsert_sync("drawers", drawer, &["id".into()]).unwrap();
+    InboundSyncStorage::new(f.storage.clone(), crate::support::fixed_clock::fixed_clock()).row_store().upsert_sync("drawers", drawer, &["id".into()]).unwrap();
 }
 
 /// Re-grades the fixture's source to `adjective`, on this device through the

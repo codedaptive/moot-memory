@@ -1,3 +1,4 @@
+// codechi:test rit
 //! An exportability change alone, local or from a peer, re-grades the facts, and a
 //! public source makes its locally filed facts public.
 
@@ -83,7 +84,7 @@ fn an_exportability_correction_alone_regrades_the_facts_and_making_the_source_pu
 fn a_peers_exportability_only_change_regrades_this_devices_facts_on_both_write_paths_and_public_reaches_its_locally_filed_facts() {
     for path in ["upsert_sync", "transaction"] {
         let f = fixture();
-        let seam = InboundSyncStorage::new(f.storage.clone());
+        let seam = InboundSyncStorage::new(f.storage.clone(), crate::support::fixed_clock::fixed_clock());
         let deliver = |exportability: i64| {
             let mut sent = record(&f.storage, "drawers", &f.source.id);
             // Exportability is bits 12-17; public is raw 32 (cookbook §2.3).

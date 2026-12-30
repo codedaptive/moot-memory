@@ -63,6 +63,7 @@ pub(crate) use drain_clock::epoch_millis;
 
 /// `CorpusContentEngine::with_drain_clock`. Lives in `content_engine/with_drain_clock.rs`.
 mod with_drain_clock;
+mod with_claim_gate;
 
 /// `CorpusContentEngine::engine_mode`. Lives in `content_engine/engine_mode.rs`.
 mod engine_mode;
@@ -73,6 +74,7 @@ mod reindex_pass_tries;
 mod before_settle_gate;
 mod young_grown_model_ids;
 mod settle_record_filter;
+mod settle_owed;
 
 /// The reindex pass's basis publication with its generation and the in-memory
 /// restore of the serving bases on an unpublished exit; the pass serves
@@ -110,11 +112,12 @@ mod backfill_coverage;
 mod drain_writes;
 pub(crate) use drain_writes::DrainWrites;
 
-/// The training entries, the young-basis settle, the retrain-owed read and the counts restore-miss probe: `content_engine/` `first_ingest_train_if_needed.rs`, `train_trainable_slots.rs`, `settle_young_basis_if_grown.rs`, `basis_retrain_owed.rs`, `counts_restore_misses.rs`.
+/// The training entries, the young-basis settle, the retrain-owed and provider-train-owed reads and the counts restore-miss probe: `content_engine/` `first_ingest_train_if_needed.rs`, `train_trainable_slots.rs`, `settle_young_basis_if_grown.rs`, `basis_retrain_owed.rs`, `provider_train_owed.rs`, `counts_restore_misses.rs`.
 mod first_ingest_train_if_needed;
 mod train_trainable_slots;
 mod settle_young_basis_if_grown;
 mod basis_retrain_owed;
+mod provider_train_owed;
 mod counts_restore_misses;
 
 /// The public value types: `content_engine/` `corpus_evidence.rs`, `corpus_content_hit.rs`, `content_index_job.rs`, `content_index_job_kind.rs`, `slot_scope.rs`, `keyword_reindex_report.rs`.
@@ -169,7 +172,8 @@ use physical_memory_bytes::physical_memory_bytes;
 mod provider_training_job;
 use provider_training_job::{PreparedProviderTraining, ProviderTrainingJob};
 
-/// The constructors: `content_engine/` `engine_open.rs`, `open_with_policy.rs`.
+mod engine_declarations;
+mod engine_former_ids;
 mod engine_open;
 mod open_with_policy;
 
@@ -177,9 +181,10 @@ mod open_with_policy;
 mod engine_hooks;
 mod engine_reads;
 
-/// Recall index destruction, provider reconciliation and the provider generation token: `content_engine/` `recall_index_admin.rs`, `reconcile_configured_providers.rs`.
+/// Recall index destruction, provider reconciliation, the provider-train duty's work and the provider generation token: `content_engine/` `recall_index_admin.rs`, `reconcile_configured_providers.rs`, `train_and_attest_providers.rs`.
 mod recall_index_admin;
 mod reconcile_configured_providers;
+mod train_and_attest_providers;
 
 /// Direct indexing and the whole-content batch kernel: `content_engine/` `index_content.rs`, `index_whole_content_batch.rs`.
 mod index_content;
@@ -195,6 +200,7 @@ mod index_record;
 mod prepare_index_record;
 mod replace_units;
 mod derived_state;
+mod release_retained_shared_rows;
 
 /// The feed cursor, the training constants and fault seams: `content_engine/feed_cursor.rs`.
 mod feed_cursor;
@@ -220,6 +226,7 @@ mod commit_direct_index;
 /// Recall and the BM25 queries: `content_engine/` `recall.rs`, `bm25_queries.rs`.
 mod recall;
 mod bm25_queries;
+mod keyword_index_residency;
 
 /// The canonical-ID indexing/recall engine. One engine serves BOTH
 /// operating modes; only the content source and configuration differ.
@@ -231,7 +238,8 @@ pub struct CorpusContentEngine {
     pub(crate) estate_clocks: Arc<crate::estate_clock::EstateClocks>,
     configuration: CorpusContentConfiguration,
     source: Arc<dyn CorpusContentSource>,
-    inverted_index: InvertedIndexStore,
+    pub(crate) inverted_index: Arc<InvertedIndexStore>,
+    pub(crate) rebuild_duty: Mutex<Option<Arc<crate::bm25_rebuild_duty::BM25RebuildDuty>>>,
     vector_store: Arc<VectorStore>,
     basis_store: BasisStore,
     counts_store: CorpusProviderCountsStore,
@@ -241,9 +249,9 @@ pub struct CorpusContentEngine {
         crate::provider_configuration_store::CorpusProviderConfigurationStore,
     claims: VectorRepresentationClaims,
     slots: Vec<ProviderSlot>,
-    /// Engine-owned content-reference queue state. See
-    /// content_engine_queue.rs.
     queue_state: Mutex<Option<crate::content_engine_queue::ContentQueueState>>,
+    #[cfg(any(test, feature = "test-seams"))]
+    pub(crate) lease_trace: Arc<crate::content_engine_queue::DrainLeaseTrace>,
     /// Process-local drain progress: finished jobs, and phases of a batch that finished one.
     /// Direct indexing never advances this counter; it is not persisted.
     pub(crate) drain_progress: AtomicU64,
@@ -277,6 +285,7 @@ pub struct CorpusContentEngine {
     /// The drain clock: read once per drain unit, after the batch commits, for
     /// the on-encoded instant only.
     drain_clock: DrainClock,
+    pub(crate) claim_gate: Option<Arc<dyn queuekit::QueueClaimGate>>,
     /// Declared encode speed. Sizes the embed concurrency.
     encode_speed: Mutex<EncodeSpeed>,
     /// Test-only drain failure-injection hook.

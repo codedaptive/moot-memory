@@ -1,3 +1,4 @@
+// codechi:test zit
 //! An old-format sidecar is rebuilt from the table on open.
 
 use super::*;

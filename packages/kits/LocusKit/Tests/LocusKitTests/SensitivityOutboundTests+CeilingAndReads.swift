@@ -26,7 +26,7 @@ extension SensitivityOutboundTests {
             let drawer = UUID()
             try await store(f.inner, "drawers", drawer, restricted)
             fault.arm(failure)
-            let ceiling = SensitivityFilteredStorage(wrapping: f.storage, ceiling: .secret)
+            let ceiling = SensitivityFilteredStorage(wrapping: f.storage, ceiling: .secret, now: TestInstant.clock)
             f.observer.feed("drawers")
             let output = observe(ceiling, "drawers")
             await #expect(throws: failure, "\(label): the scan's error is returned") {
@@ -45,7 +45,7 @@ extension SensitivityOutboundTests {
         let f = try await Fixture(fault: fault)
         let (above, after) = (UUID(), UUID())
         try await store(f.inner, "drawers", above, restricted)
-        let ceiling = SensitivityFilteredStorage(wrapping: f.storage, ceiling: .elevated)
+        let ceiling = SensitivityFilteredStorage(wrapping: f.storage, ceiling: .elevated, now: TestInstant.clock)
         let upstream = f.observer.feed("drawers")
         let followed = change("drawers", .insert, after, row(after, 0))
         upstream.yield(change("drawers", .update, above, nil))
@@ -62,7 +62,7 @@ extension SensitivityOutboundTests {
         let inner = try await sqliteProbe(sixTables(try OutboundVector.load().tables))
         let held = UUID()
         try await store(inner, "drawers", held, restricted)
-        let ceiling = SensitivityFilteredStorage(wrapping: inner, ceiling: .secret)
+        let ceiling = SensitivityFilteredStorage(wrapping: inner, ceiling: .secret, now: TestInstant.clock)
         let early = ceiling.rowStore
         _ = try await early.insertSync(table: "drawers", values: row(UUID(), restricted))
         try await ceiling.retractAndLowerCeiling(to: .elevated, tables: [])
@@ -87,7 +87,7 @@ extension SensitivityOutboundTests {
     @Test("the filtered observer reads the lowered ceiling per event")
     func theFilteredObserverReadsTheLoweredCeilingPerEvent() async throws {
         let f = try await Fixture()
-        let ceiling = SensitivityFilteredStorage(wrapping: f.storage, ceiling: .secret)
+        let ceiling = SensitivityFilteredStorage(wrapping: f.storage, ceiling: .secret, now: TestInstant.clock)
         let upstream = f.observer.feed("drawers")
         let output = observe(ceiling, "drawers")
         try await ceiling.retractAndLowerCeiling(to: .elevated, tables: [])
@@ -105,7 +105,7 @@ extension SensitivityOutboundTests {
         let keys = (0..<300).map { _ in UUID() }
         let rows = keys.map { StorageRow(values: row($0, restricted)) }
         let f = try await Fixture(rows: HeldRows(table: "drawers", rows: rows))
-        let ceiling = SensitivityFilteredStorage(wrapping: f.storage, ceiling: .secret)
+        let ceiling = SensitivityFilteredStorage(wrapping: f.storage, ceiling: .secret, now: TestInstant.clock)
         let upstream = f.observer.feed("drawers")
         let stream = ceiling.observer.observe(table: "drawers", events: everyEvent)
         // Start the output pump only after the scan, so none of the 300 events
@@ -128,7 +128,7 @@ extension SensitivityOutboundTests {
         let f = try await Fixture()
         try await store(f.inner, "drawers", UUID(), elevated)
         try await store(f.inner, "drawers", UUID(), 0)
-        let ceiling = SensitivityFilteredStorage(wrapping: f.storage, ceiling: .secret)
+        let ceiling = SensitivityFilteredStorage(wrapping: f.storage, ceiling: .secret, now: TestInstant.clock)
         let upstream = f.observer.feed("drawers")
         let output = observe(ceiling, "drawers")
         try await ceiling.retractAndLowerCeiling(to: .elevated, tables: ["drawers"])
@@ -147,7 +147,7 @@ extension SensitivityOutboundTests {
         let f = try await Fixture()
         try await store(f.inner, "drawers", UUID(), restricted)
         // Start below restricted so this call exercises a raise, not a lower.
-        let ceiling = SensitivityFilteredStorage(wrapping: f.storage, ceiling: .normal)
+        let ceiling = SensitivityFilteredStorage(wrapping: f.storage, ceiling: .normal, now: TestInstant.clock)
         #expect(ceiling.syncCeiling == .normal, "the constructed ceiling is normal")
         let upstream = f.observer.feed("drawers")
         let output = observe(ceiling, "drawers")

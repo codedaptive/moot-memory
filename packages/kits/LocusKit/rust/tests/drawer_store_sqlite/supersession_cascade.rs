@@ -1,3 +1,4 @@
+// codechi:test zit
 //! The supersession cascade on `SqliteDrawerStore`.
 
 use locus_kit::adjectives::State;

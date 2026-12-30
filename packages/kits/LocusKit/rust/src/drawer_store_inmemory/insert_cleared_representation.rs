@@ -8,12 +8,6 @@ use super::*;
 /// collision by construction — no caller writes representation columns and content
 /// in one statement.
 pub(crate) fn insert_cleared_representation(values: &mut BTreeMap<String, TypedValue>) {
-    // Covers every content-derived column: ssc_facts (Encoder Rerank
-    // Program §6 — NULL after a content write is the enrichment stage's
-    // "needs facts" predicate) and the subject trio. The matching
-    // bits (19, 27, 28, 29; factsExtracted and factsRejected are cleared too — a content
-    // write revokes the prior extraction result) clear through
-    // CLEARED_ON_CONTENT_WRITE in the same UPDATE.
     for column in [
         "ssc_facts",
         "subject",

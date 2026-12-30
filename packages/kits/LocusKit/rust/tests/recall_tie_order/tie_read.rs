@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The tie read: only admitted, tied, bodyless rows are read, its error propagates, an absent row sorts on held content.
 //! `TieReadStore` (a `DrawerStore` fake) and its fixture serve only these tests, so they stay here, not in support.rs.
 

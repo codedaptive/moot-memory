@@ -74,4 +74,41 @@ extension SharedResidentRecoveryTests {
         #expect(await store.lastServedGraphGeneration(for: floatModelID) == 1, "the next query must be served by the generation-1 graph")
         #expect(await store.hnswBuildCount[floatModelID] ?? 0 == builds, "the next query must use the kept graph, not a rebuilt one")
     }
+
+    @Test(.timeLimit(.minutes(1)))
+    func deleteAfterAnAddresslessObserverStartKeepsServingLanes() async throws {
+        let storage = try SQLiteStorage(configuration: EstateConfiguration(
+            estateID: UUID(),
+            backend: .sqlite(url: scratchURL("synapsekit-addressless-delete", "sqlite3"), busyTimeout: 5.0),
+            residencyHint: .ramResident))
+        try await storage.open(schema: VectorStore.schemaDeclaration)
+        let probe: [Float] = [1, 0, 0, 0]
+        try await insertRawVectorRow(into: storage.rowStore, cells: [
+            "item_id": .text("kept"), "model_id": .text(floatModelID),
+            "kind": .int(Int64(VectorKind.float32.rawValue)), "dim": .int(4),
+            "payload": .blob(Data(VectorPayload(floats: probe).bytes)),
+        ])
+        let otherID = UUID()
+        try await insertRawVectorRow(into: storage.rowStore, cells: [
+            "id": .uuid(otherID), "item_id": .text("other"), "model_id": .text("other-model"),
+            "kind": .int(Int64(VectorKind.int8.rawValue)),
+        ])
+
+        let store = VectorStore(storage: storage)
+        let receipts = InstallReceipts()
+        await store._setResidentNotificationInstallProbe { receipts.accept($0) }
+        await #expect(throws: RecoveryRollback.self) {
+            try await storage.transaction(isolation: .serializable) { (txn: any StorageTransaction) async throws -> Void in
+                try await store.addPayloads(floatInputs([FloatRow(item: "staged", vector: probe)]), into: txn.rowStore)
+                throw RecoveryRollback()
+            }
+        }
+        _ = try await store.findNearestFloat(probe: probe, modelID: floatModelID, limit: 3)
+        #expect(await store.floatIndexResident(for: floatModelID), "setup: the serving float index must be resident")
+
+        try await store.deleteSpanVectors(itemID: "other", modelID: "other-model")
+        await receipts.wait(for: otherID)
+
+        #expect(await store.floatIndexResident(for: floatModelID), "another model's delete must leave the serving float index resident")
+    }
 }

@@ -38,7 +38,7 @@ extension InboundDeviceLocalBitsTests {
         for path in ["upsertSync", "insertSync"] {
             let (storeB, storageB, urlB) = try await store()
             #expect(try await storeB.spanIndexDebtBatch(limit: 10).isEmpty)
-            let seam = SensitivityFilteredStorage(wrapping: storageB)
+            let seam = SensitivityFilteredStorage(wrapping: storageB, now: TestInstant.clock)
             if path == "upsertSync" {
                 _ = try await seam.rowStore.upsertSync(table: "drawers", values: synced, conflictColumns: ["id"])
             } else {

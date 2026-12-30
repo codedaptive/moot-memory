@@ -1,3 +1,4 @@
+// codechi:test zit
 //! HCF-4: endpoint identity after a missing compact index zero.
 
 // ── Endpoint identity after a missing compact index 0 ───────────────────

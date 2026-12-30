@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The shared-vector readers: `outbound` and `retractionIDs` from `sensitivity_ceiling_v1.json`.
 
 use std::collections::BTreeMap;
@@ -29,7 +30,7 @@ fn every_outbound_case_passes_suppresses_or_tombstones_as_the_shared_list_says()
     let f = fixture(None);
     for case in cases {
         let name = case["name"].as_str().expect("name");
-        let ceiling = SensitivityFilteredStorage::new(f.storage.clone(), tier(&case["ceiling"]));
+        let ceiling = SensitivityFilteredStorage::new(f.storage.clone(), tier(&case["ceiling"]), crate::support::fixed_clock::fixed_clock());
         let event = match case["event"].as_str().expect("event") {
             "insert" => StorageEvent::Insert,
             "update" => StorageEvent::Update,
@@ -84,7 +85,7 @@ fn every_retraction_id_case_names_the_key_the_shared_list_says() {
         }
         let rows: Arc<dyn RowStore> = Arc::new(HeldRows { table: "drawers".into(), rows: vec![StorageRow::new(values)] });
         let f = fixture(Some(rows));
-        let ceiling = SensitivityFilteredStorage::new(f.storage.clone(), AdjectiveSensitivity::Secret);
+        let ceiling = SensitivityFilteredStorage::new(f.storage.clone(), AdjectiveSensitivity::Secret, crate::support::fixed_clock::fixed_clock());
         let _upstream = f.observer.feed("drawers");
         let output = ceiling.observer().observe("drawers", events(&[StorageEvent::Delete])).expect("observe");
         let result = ceiling.retract_and_lower_ceiling(AdjectiveSensitivity::Elevated, &["drawers"]);

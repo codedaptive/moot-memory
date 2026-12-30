@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Accepted facts that arrive laxer than their source, and those the upgrade
 //! backfill finds, are contested.
 //!
@@ -28,7 +29,7 @@ fn accepted_facts_that_arrive_before_their_drawer_are_contested_when_a_stricter_
     let b = fixture_named("b");
     let id = ACCEPTED.replace("0000f0", "0000e0");
     fact.insert("id".into(), TypedValue::Text(id.clone()));
-    let seam = InboundSyncStorage::new(b.storage.clone());
+    let seam = InboundSyncStorage::new(b.storage.clone(), crate::support::fixed_clock::fixed_clock());
     seam.row_store().insert_sync("kg_facts", fact).unwrap();
     assert_eq!(bits(&row(&b.storage, "kg_facts", &id), "adjectiveBitmap") & 63, RowState::Accepted as i64);
     seam.row_store().upsert_sync("drawers", drawer, &["id".into()]).unwrap();
@@ -55,7 +56,7 @@ fn an_accepted_fact_arriving_under_a_stricter_held_source_is_filed_contested_and
     let in_block = "00000000-0000-4000-8000-00000000f00f";
     let mut sent_in_block = sent_tight.clone();
     sent_in_block.insert("id".into(), TypedValue::Text(in_block.into()));
-    let seam = InboundSyncStorage::new(f.storage.clone());
+    let seam = InboundSyncStorage::new(f.storage.clone(), crate::support::fixed_clock::fixed_clock());
     seam.row_store().insert_sync("kg_facts", sent_tight).unwrap();
     seam.transaction(IsolationLevel::Serializable, &mut |txn| {
         txn.row_store().insert_sync("kg_facts", sent_in_block.clone()).map(|_| ())
@@ -73,7 +74,7 @@ fn an_accepted_fact_arriving_under_a_stricter_held_source_is_filed_contested_and
     // is filed as sent, never widened.
     f.estate.mutate_at(&f.source.id, MutationKind::CorrectSensitivity(AdjectiveSensitivity::Normal), None, MUTATE_NOW).unwrap();
     f.estate.mutate_at(&f.source.id, MutationKind::CorrectTrust(Trust::Observed), None, MUTATE_NOW).unwrap();
-    InboundSyncStorage::new(f.storage.clone()).row_store().upsert_sync("kg_facts", sent_lax, &["id".into()]).unwrap();
+    InboundSyncStorage::new(f.storage.clone(), crate::support::fixed_clock::fixed_clock()).row_store().upsert_sync("kg_facts", sent_lax, &["id".into()]).unwrap();
     assert_eq!(bits(&row(&f.storage, "kg_facts", relaxed), "adjectiveBitmap"), sent_bits);
     assert!(events(&f, relaxed).is_empty());
 }

@@ -19,13 +19,12 @@ impl VectorStore {
     ) -> Result<ServingPayloads, SynapseKitError> {
         let mut serving = std::collections::HashMap::new();
         for row in rows {
-            let (position, generation) = Self::commit_address(&row.values)?;
+            let Ok((position, generation)) = Self::commit_address(&row.values) else { continue };
             if generation == generations.get(&position.model_id).copied().unwrap_or(0) {
-                let version = match row.get("model_version") {
-                    Some(TypedValue::Text(version)) => version.clone(),
-                    _ => return Err(SynapseKitError::DecodingFailure("missing model version".into())),
-                };
-                serving.insert(position, (decode_payload(row)?, version));
+                let (Ok(payload), Some(TypedValue::Text(version))) = (decode_payload(row), row.get("model_version"))
+                else { continue };
+                if payload.kind == VectorKind::Binary && payload.as_engram().is_err() { continue; }
+                serving.insert(position, (payload, version.clone()));
             }
         }
         Ok(serving)

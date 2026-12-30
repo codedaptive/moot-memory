@@ -1,11 +1,3 @@
-// BulkIngestTests.swift
-//
-// The import-scale bulk ingest suite: per-row append against one batch sidecar write, and deferred
-// sidecar windows against one build. Its other cases live in extensions, one file per behaviour:
-// +SingleAddAndBulkImport, +MemoryOnlyAndCrash, +IndexAgreementAndBackPressure,
-// +DeferredWindowAndFiledAt, +MemoryOnlyRevision, +SameBatchRevision, +SameBatchAcrossPaths and
-// +SameBatchValidationAndReopen. Its helpers are in +Fixtures and +RevisionExpectations.
-
 import Testing
 import EngramLib
 import PersistenceKit

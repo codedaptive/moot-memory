@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Mixed-case and ambiguous UUID identities.
 
 use locus_kit::error::LocusKitError;

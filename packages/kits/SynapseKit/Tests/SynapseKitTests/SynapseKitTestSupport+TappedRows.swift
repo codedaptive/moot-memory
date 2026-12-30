@@ -71,6 +71,12 @@ struct TappedRows: RowStore {
         try await tap.intercept(.count, table) { try await backing.count(table: table, where: predicate) }
     }
 
+    func countGrouped(table: String, groupBy: GroupKey, where predicate: StoragePredicate?) async throws -> [RowGroupCount] {
+        try await tap.intercept(.countGrouped, table) {
+            try await backing.countGrouped(table: table, groupBy: groupBy, where: predicate)
+        }
+    }
+
     func insertSync(table: String, values: [String: TypedValue]) async throws -> RowHandle {
         try await tap.intercept(.insertSync, table) { try await backing.insertSync(table: table, values: values) }
     }

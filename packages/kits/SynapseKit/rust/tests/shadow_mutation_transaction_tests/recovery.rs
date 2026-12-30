@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Recovery around a boundary: replayed notifications change nothing, and a
 //! recovery holding its permit keeps a boundary from committing between its
 //! read and its install. The two commit-worker tests, which wait on the real

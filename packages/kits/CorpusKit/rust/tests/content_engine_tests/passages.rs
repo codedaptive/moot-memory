@@ -22,9 +22,7 @@ fn passage_windows_use_token_overlap_deterministically() {
 #[test]
 fn passage_policy_is_bound_per_standalone_database() {
     let first = in_memory_storage();
-    first
-        .migrate(&corpus_kit::standalone_declaration(true))
-        .unwrap();
+    crate::common::schema_store::migrate_standalone_profile(first.as_ref(), true);
     let first_authority = corpus_kit::CorpusIndexConfigurationStore::new(Arc::clone(&first));
     let first_policy = CorpusIndexUnitPolicy::TokenWindows {
         window_tokens: 512,
@@ -45,9 +43,7 @@ fn passage_policy_is_bound_per_standalone_database() {
     assert!(matches!(mismatch, Err(CorpusKitError::InvalidConfiguration(_))));
 
     let second = in_memory_storage();
-    second
-        .migrate(&corpus_kit::standalone_declaration(true))
-        .unwrap();
+    crate::common::schema_store::migrate_standalone_profile(second.as_ref(), true);
     let second_authority = corpus_kit::CorpusIndexConfigurationStore::new(Arc::clone(&second));
     second_authority
         .bind(
@@ -65,9 +61,7 @@ fn passage_policy_is_bound_per_standalone_database() {
     // A pre-feature database with existing whole-content state cannot be
     // silently reinterpreted as passage-indexed.
     let existing = in_memory_storage();
-    existing
-        .migrate(&corpus_kit::standalone_declaration(true))
-        .unwrap();
+    crate::common::schema_store::migrate_standalone_profile(existing.as_ref(), true);
     let mut row = BTreeMap::new();
     row.insert("item_id".to_string(), TypedValue::Text("existing-doc".into()));
     row.insert("length".to_string(), TypedValue::Int(10));

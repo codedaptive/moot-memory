@@ -2420,18 +2420,28 @@ pub trait DrawerStore: Send + Sync {
     }
 
     /// Count all rows in the `tunnels` table, tombstoned ones included, with
-    /// one `COUNT(*)`; no row is decoded. Used by the composite topology-change signature
-    /// (`GeniusLocusKit.topologyChangeSignature`) so the autonomic governor
-    /// detects standalone tunnel writes that produce no audit event.
+    /// one `COUNT(*)`; no row is decoded.
     ///
     /// ## Default impl — fail-loud, never silently zero
     ///
     /// A backend that does not override this returns `DatabaseUnavailable`
-    /// rather than silently reporting zero tunnels, which would mask a
-    /// tunnel-rich estate as unchanged to the governor.
+    /// rather than silently reporting zero tunnels.
     fn count_tunnel_rows(&self) -> Result<usize, LocusKitError> {
         Err(LocusKitError::DatabaseUnavailable(
             "count_tunnel_rows not implemented for this DrawerStore impl".to_string(),
+        ))
+    }
+
+    /// The tunnel review-state counts (`status_counts::TunnelStateCounts`)
+    /// over every tunnel row, tombstoned included; withdrawn is the decoded
+    /// withdrawn (raw 3 and undeclared raws 4–7). One SQL `COUNT` each on
+    /// SQLite and PostgreSQL; InMemory counts by select-then-len. No row is
+    /// decoded.
+    ///
+    /// ## Default impl — fail-loud, never silently zero
+    fn count_tunnel_states(&self) -> Result<crate::status_counts::TunnelStateCounts, LocusKitError> {
+        Err(LocusKitError::DatabaseUnavailable(
+            "count_tunnel_states not implemented for this DrawerStore impl".to_string(),
         ))
     }
 

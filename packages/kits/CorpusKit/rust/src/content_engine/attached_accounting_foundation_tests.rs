@@ -32,6 +32,7 @@ mod row_validation_tests;
 mod counts_restore_tests;
 mod basis_load_tests;
 mod reset_tests;
+mod pre_v4_reset_tests;
 mod timestamp_text_tests;
 mod public_default_semantics_tests;
 mod local_store_seams;

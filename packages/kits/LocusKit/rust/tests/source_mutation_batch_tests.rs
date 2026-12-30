@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The source-mutation observer's session is finished once per source
 //! transaction, and once for a whole `capture_batch`, never once per drawer
 //! row: the derived-signal fold it feeds then costs one pass per batch, not

@@ -1,3 +1,4 @@
+// codechi:test rit
 //! `consolidate` emits metrics stamped in epoch seconds.
 //!
 //! §7 Event emission — Estate::capture / capture_tunnel / capture_batch

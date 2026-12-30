@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::*;
 
 // ─── fuse_scored: arbitrary N-lane ───────────────────────────────────────────

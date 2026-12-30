@@ -13,8 +13,6 @@
 //! - `rig_top`: that rig's `Rig::top`, the best binary hit a test reads.
 //! - `shared_resident_rig`: an InMemory estate behind `ForeignCommitStorage`
 //!   and a `GatedObserver`, for the shared resident recovery tests.
-//! - `postgres_live`: the v5 fixture, catalog query, `psql` helpers and the
-//!   throwaway database for the live PostgreSQL migration tests.
 //!
 //! `shadow_mutation_rig`, `held_observer`, `on_worker` and `rig_top` copy
 //! their fixtures from the helper modules of tests/shadow_mutation_transaction_tests/
@@ -27,7 +25,7 @@
 
 pub(crate) mod held_observer;
 pub(crate) mod on_worker;
-pub(crate) mod postgres_live;
+pub(crate) mod open_refusal_rig;
 pub(crate) mod rig_top;
 pub(crate) mod shadow_mutation_rig;
 pub(crate) mod shared_resident_rig;

@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Float vectors round-trip and rank by cosine, model-scoped, rebuild over the same
 //! storage, and match the cross-language rank fixture.
 

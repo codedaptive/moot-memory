@@ -230,7 +230,7 @@ fn covered_flood_items() -> Vec<(String, String, i64)> {
 struct DirectHandles {
     vector: Arc<VectorStore>,
     bundle: BundleStore,
-    inverted: InvertedIndexStore,
+    inverted: Arc<InvertedIndexStore>,
 }
 
 fn direct_handles(storage: &Arc<dyn Storage>, corpus: &Corpus) -> DirectHandles {

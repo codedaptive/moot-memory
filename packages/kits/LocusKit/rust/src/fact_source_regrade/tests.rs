@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::declared_state;
 use super::test_support::DECLARED;
 use substrate_types::RowState;

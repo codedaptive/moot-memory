@@ -3,7 +3,7 @@
 use super::{decode_trained_at_secs, BasisStore, PersistedBasis};
 use crate::error::CorpusKitResult;
 use crate::store_unavailable::store_unavailable;
-use persistence_kit::{Column, OrderClause, RowStore, StoragePredicate, TypedValue};
+use persistence_kit::{Column, IsolationLevel, OrderClause, RowStore, StoragePredicate, TypedValue};
 use std::sync::Arc;
 
 impl BasisStore {
@@ -19,7 +19,14 @@ impl BasisStore {
         model_id: &str,
         model_version: &str,
     ) -> CorpusKitResult<Option<PersistedBasis>> {
-        self.load_from(model_id, model_version, &self.storage.row_store())
+        let mut loaded = Ok(None);
+        self.storage
+            .transaction(IsolationLevel::ReadCommitted, &mut |txn| {
+                loaded = self.load_from(model_id, model_version, &txn.row_store());
+                Ok(())
+            })
+            .map_err(|e| store_unavailable("basis load", e))?;
+        loaded
     }
 
     /// Reassemble the basis in the caller's transactional view, without a separate transaction.

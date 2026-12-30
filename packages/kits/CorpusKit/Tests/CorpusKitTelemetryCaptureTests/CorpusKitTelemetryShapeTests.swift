@@ -92,7 +92,7 @@ struct CorpusKitTelemetryShapeTests {
         try await storage.migrate(to: InvertedIndexStore.schemaDeclaration)
         let bundleStore = BundleStore(storage: storage)
         let vectorStore = try VectorStore.shared(for: storage)
-        let invertedIndex = InvertedIndexStore(storage: storage)
+        let invertedIndex = try await InvertedIndexStore.openForStorage(storage: storage)
         try await invertedIndex.open()
 
         // Insert one chunk and its vector with monitoring OFF so the

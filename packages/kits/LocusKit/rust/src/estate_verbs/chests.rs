@@ -36,7 +36,7 @@ impl Estate {
                     ])),
                 )
                 .map_err(LocusKitError::Storage)?;
-            ranges.push(ChestRange { chest_node_id: chest.id.to_string(), low_key: low, count });
+            ranges.push(ChestRange { chest_node_id: crate::drawer_fingerprint::uuid_text(&chest.id), low_key: low, count });
         }
         Ok(ranges)
     }

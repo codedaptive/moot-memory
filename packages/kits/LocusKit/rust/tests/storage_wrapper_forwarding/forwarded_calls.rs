@@ -1,3 +1,4 @@
+// codechi:test zut
 //! Every forwarded call reaches the base; `table_exists` and
 //! `schema_ledger_version_for` give the base's answer.
 

@@ -5,7 +5,7 @@
 //! against the source/store contract.
 
 use corpus_kit::{
-    attached_declaration, attached_excluded_tables, content_digest, standalone_declaration,
+    attached_component_declarations, attached_excluded_tables, content_digest, standalone_component_declarations,
     CorpusContentChange, CorpusContentChangeBatch, CorpusContentConfiguration,
     CorpusContentSource, CorpusContentStore, CorpusDocumentStore,
     CorpusIndexState, CorpusIndexStateStore, CorpusIndexUnitPolicy, CorpusOperatingMode,

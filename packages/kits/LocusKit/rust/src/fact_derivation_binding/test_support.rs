@@ -23,11 +23,24 @@ pub(super) fn sqlite_at(path: &str) -> Arc<dyn Storage> {
     )).expect("open sqlite storage"))
 }
 
-/// Forwards everything to `inner` and records each `open_existing` by kit id.
-pub(super) struct Recording { inner: Arc<dyn Storage>, attached: Mutex<Vec<String>> }
+pub(super) struct Recording {
+    inner: Arc<dyn Storage>,
+    attached: Mutex<Vec<String>>,
+    migrations: Mutex<Vec<String>>,
+    has_no_tables_calls: Mutex<usize>,
+}
 
 impl Recording {
-    pub(super) fn over(inner: Arc<dyn Storage>) -> Arc<Self> { Arc::new(Recording { inner, attached: Mutex::new(Vec::new()) }) }
+    pub(super) fn over(inner: Arc<dyn Storage>) -> Arc<Self> {
+        Arc::new(Recording {
+            inner,
+            attached: Mutex::default(),
+            migrations: Mutex::default(),
+            has_no_tables_calls: Mutex::default(),
+        })
+    }
+    pub(super) fn has_no_tables_calls(&self) -> usize { *self.has_no_tables_calls.lock().unwrap() }
+    pub(super) fn migrations(&self) -> Vec<String> { self.migrations.lock().unwrap().clone() }
     pub(super) fn attached(&self) -> Vec<String> { self.attached.lock().unwrap().clone() }
 }
 
@@ -42,13 +55,21 @@ impl Storage for Recording {
         self.attached.lock().unwrap().push(schema.kit_id.clone());
         self.inner.open_existing(schema)
     }
+    fn open_existing_for_upgrade(&self, schema: &SchemaDeclaration) -> StorageResult<()> { self.inner.open_existing_for_upgrade(schema) }
+    fn database_has_user_tables(&self) -> StorageResult<bool> { self.inner.database_has_user_tables() }
     fn table_exists(&self, name: &str) -> StorageResult<bool> { self.inner.table_exists(name) }
-    fn has_no_tables(&self) -> StorageResult<bool> { self.inner.has_no_tables() }
+    fn has_no_tables(&self) -> StorageResult<bool> {
+        *self.has_no_tables_calls.lock().unwrap() += 1;
+        self.inner.has_no_tables()
+    }
     fn close(&self) -> StorageResult<()> { self.inner.close() }
     fn current_schema_version(&self) -> StorageResult<i32> { self.inner.current_schema_version() }
     fn current_schema_version_for(&self, kit_id: &str) -> StorageResult<i32> { self.inner.current_schema_version_for(kit_id) }
     fn rename_schema_kit(&self, old: &str, new: &str) -> StorageResult<SchemaKitRenameOutcome> { self.inner.rename_schema_kit(old, new) }
-    fn migrate(&self, schema: &SchemaDeclaration) -> StorageResult<()> { self.inner.migrate(schema) }
+    fn migrate(&self, schema: &SchemaDeclaration) -> StorageResult<()> {
+        self.migrations.lock().unwrap().push(schema.kit_id.clone());
+        self.inner.migrate(schema)
+    }
     fn transaction(&self, isolation: IsolationLevel, block: &mut dyn FnMut(&dyn StorageTransaction) -> StorageResult<()>) -> StorageResult<()> {
         self.inner.transaction(isolation, block)
     }

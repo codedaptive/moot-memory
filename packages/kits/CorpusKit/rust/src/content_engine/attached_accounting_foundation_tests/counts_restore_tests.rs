@@ -1,3 +1,4 @@
+// codechi:test rit
 // counts_restore_tests.rs: the counts restore through caller rows, real providers.
 
 use crate::corpus_provider_counts_store::{

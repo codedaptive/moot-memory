@@ -1,3 +1,4 @@
+// codechi:test zit
 // One behaviour's tests (open-time rebuild); 245 lines, stays whole under the small-files 300-line test rule.
 // -----------------------------------------------------------------------
 // Open-time rebuild: projected read must be output-identical

@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Rust twins of `SensitivityRetractionIDTests`: text ids are retracted under their UUID.
 
 use std::collections::BTreeMap;
@@ -30,7 +31,7 @@ fn retracted_keys(ids: &[&str]) -> (HashSet<Uuid>, AdjectiveSensitivity) {
             ("id".to_string(), TypedValue::Text(id.to_string())), ("adjectiveBitmap".to_string(), TypedValue::Int(RESTRICTED)),
         ])).expect("store");
     }
-    let ceiling = SensitivityFilteredStorage::new(p.base.clone(), AdjectiveSensitivity::Secret);
+    let ceiling = SensitivityFilteredStorage::new(p.base.clone(), AdjectiveSensitivity::Secret, crate::support::fixed_clock::fixed_clock());
     assert_eq!(ceiling.retract_and_lower_ceiling(AdjectiveSensitivity::Elevated, &[PROBE_TABLE]), Ok(()), "retracted");
     let output = ceiling.observer().observe("drawers", events(&[StorageEvent::Delete])).expect("observe");
     let keys = ids.iter().map(|id| {

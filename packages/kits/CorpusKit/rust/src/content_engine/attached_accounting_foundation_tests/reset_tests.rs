@@ -1,3 +1,4 @@
+// codechi:test rit
 // reset_tests.rs: the counts and basis resets: order, rollback and delete faults.
 
 use crate::basis_store::BasisStore;
@@ -35,7 +36,7 @@ fn reset_order_and_transaction_rollback() {
                 deletes: Arc::clone(&deletes),
                 fail_on: None,
             });
-            counts.delete_all_into(&recorder).map_err(to_storage_error)
+            counts.delete_all_into(&recorder, &CorpusProviderCountsStore::COUNTS_TABLES).map_err(to_storage_error)
         })
         .expect("reset counts");
     let expected: Vec<String> = [
@@ -60,7 +61,7 @@ fn reset_order_and_transaction_rollback() {
         .len();
     let outcome = storage.transaction(IsolationLevel::Serializable, &mut |txn| {
         let rows = txn.row_store();
-        counts.delete_all_into(&rows).map_err(to_storage_error)?;
+        counts.delete_all_into(&rows, &CorpusProviderCountsStore::COUNTS_TABLES).map_err(to_storage_error)?;
         basis.delete_all_into(&rows).map_err(to_storage_error)?;
         rows.insert(CHECKPOINTS, estate_values("ready", 1, 2, 2))?;
         Err(StorageError::BackendUnavailable {
@@ -92,7 +93,7 @@ fn reset_order_and_transaction_rollback() {
     storage
         .transaction(IsolationLevel::Serializable, &mut |txn| {
             let rows = txn.row_store();
-            counts.delete_all_into(&rows).map_err(to_storage_error)?;
+            counts.delete_all_into(&rows, &CorpusProviderCountsStore::COUNTS_TABLES).map_err(to_storage_error)?;
             basis.delete_all_into(&rows).map_err(to_storage_error)?;
             rows.insert(CHECKPOINTS, estate_values("ready", 1, 2, 2))?;
             Ok(())
@@ -112,23 +113,15 @@ fn reset_order_and_transaction_rollback() {
     );
 }
 
-/// Whole-reset order of the counts tables. The basis table follows as its own reset.
-const COUNTS_RESET_ORDER: [&str; 5] = [
-    "corpus_provider_count_references",
-    "corpus_provider_counts",
-    "corpus_provider_vocab",
-    "corpus_provider_term_dictionary",
-    "corpus_provider_term_payload",
-];
-
 const BASIS_TABLE: &str = "corpus_provider_basis";
+const BASIS_META_TABLE: &str = "corpus_provider_basis_meta";
 
 /// Every table the counts and basis resets touch, sorted and formatted row by row.
 fn table_snapshot(storage: &Arc<dyn Storage>) -> Vec<(String, Vec<String>)> {
-    COUNTS_RESET_ORDER
+    CorpusProviderCountsStore::COUNTS_TABLES
         .iter()
         .copied()
-        .chain([BASIS_TABLE])
+        .chain([BASIS_META_TABLE, BASIS_TABLE])
         .map(|table| {
             let mut rows: Vec<String> = storage
                 .row_store()
@@ -202,10 +195,10 @@ fn reset_delete_fault_stops_and_rolls_back() {
     let before = table_snapshot(&storage);
 
     // Whole counts reset: a fault on each table in turn.
-    for (index, fail_on) in COUNTS_RESET_ORDER.iter().enumerate() {
+    for (index, fail_on) in CorpusProviderCountsStore::COUNTS_TABLES.iter().enumerate() {
         let events = Arc::new(Mutex::new(Vec::new()));
         let (captured, outcome) = faulted_reset(&storage, &events, fail_on, |rows| {
-            counts.delete_all_into(rows)
+            counts.delete_all_into(rows, &CorpusProviderCountsStore::COUNTS_TABLES)
         });
         assert!(
             matches!(captured.as_ref().err(), Some(CorpusKitError::StoreUnavailable(_))),
@@ -214,7 +207,7 @@ fn reset_delete_fault_stops_and_rolls_back() {
         assert!(outcome.is_err(), "the caller transaction fails on {fail_on}");
         assert_eq!(
             *events.lock().unwrap(),
-            COUNTS_RESET_ORDER[..=index]
+            CorpusProviderCountsStore::COUNTS_TABLES[..=index]
                 .iter()
                 .map(|table| table.to_string())
                 .collect::<Vec<_>>(),
@@ -230,7 +223,7 @@ fn reset_delete_fault_stops_and_rolls_back() {
     // Composed block: the basis delete first, then the counts reset.
     let composed = |rows: &Arc<dyn RowStore>| {
         basis.delete_all_into(rows)?;
-        counts.delete_all_into(rows)
+        counts.delete_all_into(rows, &CorpusProviderCountsStore::COUNTS_TABLES)
     };
     let events = Arc::new(Mutex::new(Vec::new()));
     let (captured, outcome) = faulted_reset(&storage, &events, BASIS_TABLE, composed);
@@ -241,12 +234,12 @@ fn reset_delete_fault_stops_and_rolls_back() {
     assert!(outcome.is_err(), "the composed transaction fails on the basis delete");
     assert_eq!(
         *events.lock().unwrap(),
-        vec![BASIS_TABLE.to_string()],
+        vec![BASIS_META_TABLE.to_string(), BASIS_TABLE.to_string()],
         "a basis fault stops before the counts reset"
     );
     assert_eq!(table_snapshot(&storage), before, "basis rollback is byte-exact");
 
-    for (index, fail_on) in COUNTS_RESET_ORDER.iter().enumerate() {
+    for (index, fail_on) in CorpusProviderCountsStore::COUNTS_TABLES.iter().enumerate() {
         let events = Arc::new(Mutex::new(Vec::new()));
         let (captured, outcome) = faulted_reset(&storage, &events, fail_on, composed);
         assert!(
@@ -254,8 +247,8 @@ fn reset_delete_fault_stops_and_rolls_back() {
             "a counts fault on {fail_on} after the basis surfaces as StoreUnavailable"
         );
         assert!(outcome.is_err(), "the composed transaction fails on {fail_on}");
-        let mut expected = vec![BASIS_TABLE.to_string()];
-        expected.extend(COUNTS_RESET_ORDER[..=index].iter().map(|table| table.to_string()));
+        let mut expected = vec![BASIS_META_TABLE.to_string(), BASIS_TABLE.to_string()];
+        expected.extend(CorpusProviderCountsStore::COUNTS_TABLES[..=index].iter().map(|table| table.to_string()));
         assert_eq!(
             *events.lock().unwrap(),
             expected,

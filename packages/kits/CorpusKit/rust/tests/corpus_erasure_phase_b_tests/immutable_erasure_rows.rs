@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::*;
 
 // ── S-250: one immutable erasure row per erasure, folded to the maximum ──────

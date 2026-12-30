@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::*;
 
 #[test]
@@ -55,8 +56,9 @@ fn provider_addition_and_subtraction_reconcile_without_residue() {
     )
     .unwrap();
     big.reconcile_configured_providers(NOW).unwrap();
+    big.reindex_with_budget(NOW, &corpus_kit::RetrainingBudget::unbounded()).unwrap();
     assert_eq!(big.covered_count("random-indexing-v1").unwrap(), Some(2));
-    for table in ["corpus_provider_basis", "corpus_provider_counts"] {
+    for table in ["corpus_provider_basis", "corpus_provider_basis_meta", "corpus_provider_counts"] {
         assert_eq!(
             storage
                 .row_store()
@@ -113,6 +115,7 @@ fn provider_addition_and_subtraction_reconcile_without_residue() {
     for table in [
         "vectors",
         "corpus_provider_basis",
+        "corpus_provider_basis_meta",
         "corpus_provider_counts",
         "corpus_provider_coverage",
     ] {

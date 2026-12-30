@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Raw adjective values used by the I-22 and S-1 thresholds.
 
 use locus_kit::adjectives::{AdjectiveExportability, AdjectiveSensitivity, Trust};

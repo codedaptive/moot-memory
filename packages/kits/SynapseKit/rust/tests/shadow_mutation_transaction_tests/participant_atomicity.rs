@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Every participant commits or rolls back with the caller's own writes: a failed
 //! token advance or a stale caller guard discards its writes and memory effects.
 

@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::*;
 
 // ── C3: the latch propagates a failed pending count ────────────────────────

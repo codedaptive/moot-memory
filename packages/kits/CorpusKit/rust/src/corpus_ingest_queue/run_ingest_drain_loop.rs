@@ -1,6 +1,9 @@
 // run_ingest_drain_loop.rs: `run_ingest_drain_loop`, the encode drain worker's loop.
 
 use super::*;
+use crate::drain_claim_gate::{refused_claim, refused_pass};
+use crate::DrainClaimSite;
+use queuekit::QueueClaimGate;
 
 /// The foreground poll drain loop body. Each pass claims at most
 /// `INGEST_DRAIN_CLAIM_LIMIT` encode jobs and ingests them. Positive passes
@@ -9,6 +12,9 @@ use super::*;
 /// realtime latency floor; long enough that an idle corpus does not spin a core.
 /// Exits when the stop flag is set or the corpus or queue is gone, releasing
 /// the drain lease.
+///
+/// Each pass asks the claim gate at its start and again right before its claim;
+/// a no at either ask releases a held lease and waits out the retry pause.
 ///
 /// The queue is weak like the corpus: a worker that owned it would keep the
 /// estate's queue file open after every owner let go. The worker holds it
@@ -20,6 +26,7 @@ pub(super) fn run_ingest_drain_loop(
     queue: Weak<IngestQueue>,
     stop: Arc<AtomicBool>,
     lease: Option<DrainLease>,
+    claim_gate: Option<Arc<dyn QueueClaimGate>>,
     #[cfg(test)] standby_trace: Arc<StandbyTrace>,
 ) {
     // Publish the deferred resident index once a burst drains to empty, not per
@@ -31,9 +38,11 @@ pub(super) fn run_ingest_drain_loop(
     // Single-drainer lease bookkeeping: epoch-seconds of our last confirmed
     // hold. Refresh at most every DRAIN_LEASE_HEARTBEAT_SECS while holding (not
     // on every 15 ms pass) — well inside the lease TTL so the hold never lapses.
-    // No lease (in-memory estate) → always drain.
     let mut held_lease_at: Option<f64> = None;
     while !stop.load(Ordering::SeqCst) {
+        if refused_pass(claim_gate.as_ref(), lease.as_ref(), &mut held_lease_at, &stop) {
+            continue;
+        }
         if let Some(lease) = &lease {
             let now = wall_now_secs();
             let refresh_due = held_lease_at
@@ -89,6 +98,11 @@ pub(super) fn run_ingest_drain_loop(
                     held_lease_at = Some(now);
                 }
             }
+        }
+        if refused_claim(
+            DrainClaimSite::CorpusEncode, claim_gate.as_ref(), lease.as_ref(), &mut held_lease_at, &stop,
+        ) {
+            continue;
         }
         // One pass, one upgrade each: corpus first, then queue. Both are held
         // only while the pass works. A failed upgrade means every owner has

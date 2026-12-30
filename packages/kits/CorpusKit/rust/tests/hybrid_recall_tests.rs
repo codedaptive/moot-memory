@@ -1,3 +1,4 @@
+// codechi:test rit
 // Tests for HybridRecall + CorpusKitSync manifest.
 //
 // INTELLECTUS LOCK: Tests that call bundle_store.insert (which emits

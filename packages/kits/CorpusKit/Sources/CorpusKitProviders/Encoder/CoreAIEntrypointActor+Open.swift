@@ -5,59 +5,48 @@
 
 import Foundation
 import CorpusKit
+import ModelRuntimeKitProviders
 
 import CoreAI
 
 extension CoreAIEntrypointActor where Model == AIModel, Function == InferenceFunction {
 
-    /// One load attempt: the model on `unit` (its Core AI options), the
-    /// shape ladder read from its function names that start with
-    /// `functionPrefix`, and the smallest shape's entrypoint validated.
-    static func open(_ assetURL: URL, unit: ComputePlacement.Unit, functionPrefix: String, inputNames: [String],
-                     outputName: String) async throws -> (model: AIModel, ladder: ShapeLadder, probe: InferenceFunction) {
-        let model: AIModel
-        do {
-            // The engine attempt under the Neural Engine rule's guard: a compile
-            // that met an engine refusal (Core AI then compiles for the GPU
-            // without an error) is discarded and refused, and the policy treats
-            // it as the transient refusal it is (retried, then an explicit,
-            // reported fallback). The GPU and CPU attempts are that fallback and
-            // ask for no engine, so they are not guarded: a log that cannot be
-            // read must not take the fallback away too.
-            if unit == .neuralEngine {
-                model = try await CoreAIEngineGuard.compile(assetURL) {
-                    try await AIModel(contentsOf: assetURL, options: unit.specializationOptions)
-                }
-            } else {
-                model = try await AIModel(contentsOf: assetURL, options: unit.specializationOptions)
-            }
-        } catch let refusal as CoreAIEngineRefusal {
-            throw EncoderError.engineRefused(refusal.description)
-        } catch {
-            throw EncoderError.loadFailed("\(assetURL.lastPathComponent): \(error)")
-        }
+    static func open(_ asset: CoreAIEntrypointAsset, unit: ComputePlacement.Unit) async throws -> Loaded {
+        CoreAIModelOpens.noteAttempt()
+        let model = try await AIModel(contentsOf: asset.url, options: unit.specializationOptions)
         let ladder: ShapeLadder
         do {
-            ladder = try ShapeLadder(entrypointNames: model.functionNames, prefix: functionPrefix)
+            ladder = try ShapeLadder(entrypointNames: model.functionNames, prefix: asset.functionPrefix)
         } catch {
-            throw EncoderError.loadFailed("\(assetURL.lastPathComponent): \(error)")
+            throw EncoderError.loadFailed("\(asset.url.lastPathComponent): \(error)")
         }
         let probe = try validatedFunction(
-            model, named: ladder.entrypointName(for: ladder.smallest), inputNames: inputNames, outputName: outputName)
+            named: ladder.entrypointName(for: ladder.smallest), inputNames: asset.inputNames,
+            outputName: asset.outputName, lookup: model.loadFunction(named:))
         return (model, ladder, probe)
     }
 
-    /// The function `name` of `model`, checked for every input in
-    /// `inputNames` and the output `outputName`.
-    static func validatedFunction(_ model: AIModel, named name: String, inputNames: [String], outputName: String)
-        throws -> InferenceFunction {
-        let loaded: InferenceFunction?
+    static func engineAttempt(_ asset: CoreAIEntrypointAsset) async throws -> Loaded {
         do {
-            loaded = try model.loadFunction(named: name)
+            guard let engineGuard = CoreAIModelLoad.engineGuard else { return try await open(asset, unit: .neuralEngine) }
+            return try await engineGuard.compile(asset.url) { try await open(asset, unit: .neuralEngine) }
+        } catch let refusal as CoreAIEngineRefusal {
+            throw EncoderError.engineRefused(refusal.description)
+        } catch let error as EncoderError {
+            throw error
         } catch {
-            throw EncoderError.loadFailed("entrypoint '\(name)': \(error)")
+            throw EncoderError.loadFailed("\(asset.url.lastPathComponent): \(error)")
         }
-        guard let function = loaded else {
+    }
+
+    static func engineReattempt(_ asset: CoreAIEntrypointAsset, policy: EngineLoadPolicy) async throws -> Loaded {
+        try policy.skipMissingEngineEntry(asset.url)
+        return try await engineAttempt(asset)
+    }
+
+    static func validatedFunction(named name: String, inputNames: [String], outputName: String,
+                                  lookup: (String) throws -> InferenceFunction?) throws -> InferenceFunction {
+        guard let function = try lookup(name) else {
             throw EncoderError.loadFailed("no entrypoint '\(name)'")
         }
         let inputs = Set(function.descriptor.inputNames)

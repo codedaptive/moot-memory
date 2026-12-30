@@ -1,10 +1,8 @@
 import Foundation
 import Testing
 @testable import LocusKit
-import PersistenceKitSQLite
-import SQLite3
 
-/// Persistence and migration coverage for the diary `operationalBitmap` column
+/// Persistence coverage for the diary `operationalBitmap` column
 /// per spec § 5.6.
 ///
 /// Bit layout under test (per spec § 5.6, low-to-high):
@@ -15,8 +13,7 @@ import SQLite3
 ///   bit  13    requiresFollowup     (1 bit, exclusive)
 ///
 /// Mirrors `TunnelBitmapTests.swift`: SQLite-backed tests round-trip through
-/// `DrawerStore.addDiaryEntry` / `getDiaryEntry`, and a raw-SQLite fixture
-/// covers migration of a table that predates the `operationalBitmap` column.
+/// `DrawerStore.addDiaryEntry` / `getDiaryEntry`.
 @Suite("DiaryBitmapTests", .scratchDirectory)
 struct DiaryBitmapTests {
 
@@ -82,63 +79,6 @@ struct DiaryBitmapTests {
         #expect(loaded.actorClass == .user)
         #expect(loaded.batchMembership == .standalone)
         #expect(loaded.requiresFollowup == false)
-    }
-
-    @Test("Migration adds operationalBitmap column to a pre-07B diary table")
-    func preV07BMigrationRoundTrip() async throws {
-        // Build the pre-bitmap diary schema by hand against a raw SQLite
-        // handle, INSERT a legacy row, close, then reopen via
-        // DrawerStore so the ALTER guard runs its migration path.
-        // Reading the row back must yield operationalBitmap = 0 (the
-        // documented default for a backfilled row).
-        let url = freshStoreURL()
-        try FileManager.default.createDirectory(
-            at: url.deletingLastPathComponent(),
-            withIntermediateDirectories: true
-        )
-
-        var raw: OpaquePointer?
-        let flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE
-        #expect(try SQLiteOpen.sqliteOpenV2(url.path, &raw, flags, nil) == SQLITE_OK)
-        defer { if let raw = raw { sqlite3_close_v2(raw) } }
-
-        // Pre-bitmap schema: ten columns, no operationalBitmap.
-        let createPreV07B = """
-            CREATE TABLE diary (
-                id TEXT PRIMARY KEY NOT NULL,
-                agentName TEXT NOT NULL,
-                entry TEXT NOT NULL,
-                topic TEXT NOT NULL,
-                wing TEXT NOT NULL,
-                room TEXT NOT NULL,
-                filedAt TEXT NOT NULL,
-                embeddingModelID TEXT NOT NULL,
-                tombstonedAt TEXT,
-                removedByBatch TEXT
-            )
-            """
-        #expect(sqlite3_exec(raw, createPreV07B, nil, nil, nil) == SQLITE_OK)
-
-        let insertLegacy = """
-            INSERT INTO diary
-                (id, agentName, entry, topic, wing, room,
-                 filedAt, embeddingModelID, tombstonedAt, removedByBatch)
-            VALUES ('legacy', 'bilby', 'pre-07B row', 'test',
-                    'wing_bilby', 'diary', '2026-01-01T00:00:00.000Z',
-                    'test-model', NULL, NULL)
-            """
-        #expect(sqlite3_exec(raw, insertLegacy, nil, nil, nil) == SQLITE_OK)
-
-        sqlite3_close_v2(raw)
-        raw = nil
-
-        // Reopen via DrawerStore; the ALTER guard must add the
-        // column and the legacy row must come back with operationalBitmap = 0.
-        let store = try await DrawerStore(storage: TestStorage.sqlite(url), now: TestInstant.now)
-        let loaded = try #require(try await store.getDiaryEntry(id: "legacy"))
-        #expect(loaded.operationalBitmap == 0)
-        #expect(loaded.eventClass == .capture)
-        #expect(loaded.severity == .trace)
     }
 
     @Test("DiarySeverity is Comparable for retrieval filters")

@@ -1,3 +1,4 @@
+// codechi:test zit
 use std::collections::HashMap;
 
 use corpus_kit::scoped_centroids::ContainerCentroidFold;

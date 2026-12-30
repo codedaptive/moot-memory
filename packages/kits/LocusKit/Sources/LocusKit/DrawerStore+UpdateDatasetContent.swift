@@ -43,7 +43,7 @@ extension DrawerStore {
         //
         // Wrapped in a serializable transaction to read the current
         // operationalBitmap before writing, so the content-derived bits
-        // (19, 27, 28, 29) can be cleared in the same statement as
+        // can be cleared in the same statement as
         // the four distillation columns (§4 invariant: bit and columns
         // travel together). Pre-read cost is acceptable — dataset-content
         // writes are rare (signature computation only).
@@ -51,7 +51,7 @@ extension DrawerStore {
             guard let row = try await LocusID.preferredRow(table: "drawers", id: drawerId,
                 rows: txn.rowStore, columns: ["operationalBitmap"]) else { return 0 }
             let currentOp = Self.int64(row["operationalBitmap"])
-            // Content changed: clear the content-derived bits (19, 27, 28, 29)
+            // Content changed: clear the content-derived bits
             // so the span rows are re-encoded, in the same UPDATE
             // that NULLs the content-derived columns below.
             let clearedOp = currentOp & ~DrawerFeatureFlags.clearedOnContentWrite

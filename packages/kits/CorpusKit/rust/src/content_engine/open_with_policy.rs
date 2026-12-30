@@ -1,6 +1,8 @@
-// One function of 190 lines; it stays whole under the small-files conversion's no-logic-change rule.
-
 use super::*;
+use super::engine_declarations::engine_declarations;
+use super::engine_former_ids::engine_former_ids;
+use crate::open_current_schemas::open_current_schemas;
+use persistence_kit::StorageError;
 
 impl CorpusContentEngine {
     pub(super) fn open_with_policy(
@@ -15,40 +17,16 @@ impl CorpusContentEngine {
                 "CorpusContentEngine requires at least one embedding model".into(),
             ));
         }
-        let profile = match configuration.mode() {
-            CorpusOperatingMode::Standalone => {
-                #[cfg(feature = "standalone-passages")]
-                {
-                    let passages = matches!(
-                        configuration.index_unit(),
-                        CorpusIndexUnitPolicy::TokenWindows { .. }
-                    );
-                    standalone_declaration(passages)
-                }
-                #[cfg(not(feature = "standalone-passages"))]
-                {
-                    standalone_declaration(false)
-                }
-            }
-            CorpusOperatingMode::Attached => attached_declaration(),
-        };
         if readonly {
-            // A storage instance reads and writes only the tables declared on it.
-            // `open_existing` registers each declaration on this instance without
-            // DDL or ledger writes, and refuses a ledger version other than the
-            // declaration's or a table missing from disk or differing in layout
-            // (the Swift frozen open does the same, `CorpusContentEngine.swift`).
-            // It runs before any read below, the passages fingerprint included.
-            for declaration in [
-                profile,
-                VectorStore::schema_declaration(),
-                VectorRepresentationClaims::schema_declaration(),
-            ] {
-                storage.open_existing(&declaration).map_err(|e| {
-                    CorpusKitError::StoreUnavailable(format!(
-                        "read-only corpus open requires the existing {} schema {}: {e:?}. Open writable to upgrade first",
+            for declaration in engine_declarations(&configuration) {
+                storage.open_existing(&declaration).map_err(|e| match e {
+                    StorageError::FrozenSchemaRequiresMigration { stored_version, declared_version, .. } => {
+                        CorpusKitError::MigrationRequired { stored: stored_version, required: declared_version }
+                    }
+                    other => CorpusKitError::StoreUnavailable(format!(
+                        "read-only corpus open requires the existing {} schema {}: {other:?}: run `mootx01 upgrade`",
                         declaration.kit_id, declaration.version
-                    ))
+                    )),
                 })?;
             }
             #[cfg(feature = "standalone-passages")]
@@ -62,9 +40,11 @@ impl CorpusContentEngine {
                 }
             }
         } else {
-            storage
-                .migrate(&profile)
-                .map_err(|e| CorpusKitError::StoreUnavailable(format!("{e:?}")))?;
+            open_current_schemas(
+                storage.as_ref(),
+                &engine_declarations(&configuration),
+                &engine_former_ids(),
+            )?;
             #[cfg(feature = "standalone-passages")]
             if configuration.mode() == CorpusOperatingMode::Standalone {
                 crate::index_configuration_store::CorpusIndexConfigurationStore::new(Arc::clone(
@@ -72,44 +52,13 @@ impl CorpusContentEngine {
                 ))
                 .bind(configuration.index_unit())?;
             }
-            // SECURITY: the vector-tier ledger rows (store and claims) are keyed by their
-            // ids. Migrating under the current ids without moving those rows replays both
-            // ladders from version 0: the vector ladder folds every row's generation to 0.
-            // Both id renames run first; a conflicted ledger (rows under both ids) is left
-            // as it is with one warning and the estate still opens. Each migrate below reads
-            // its ladder position from the current-id row, so nothing replays.
-            VectorStore::prepare_schema_ledger(storage.as_ref())
-                .map_err(|e| CorpusKitError::StoreUnavailable(format!("{e:?}")))?;
-            storage
-                .migrate(&VectorStore::schema_declaration())
-                .map_err(|e| CorpusKitError::StoreUnavailable(format!("{e:?}")))?;
-            VectorRepresentationClaims::prepare_schema_ledger(storage.as_ref())
-                .map_err(|e| CorpusKitError::StoreUnavailable(format!("{e:?}")))?;
-            storage
-                .migrate(&VectorRepresentationClaims::schema_declaration())
-                .map_err(|e| CorpusKitError::StoreUnavailable(format!("{e:?}")))?;
-
         }
-        // The keyword postings live in the estate tables the profile declared
-        // above and are written through this same storage.
         let inverted_index = if readonly {
             InvertedIndexStore::open_readonly_for_storage(&storage)
                 .map_err(|e| CorpusKitError::StoreUnavailable(format!("{e:?}")))?
         } else {
-            InvertedIndexStore::new(Arc::clone(&storage))
+            InvertedIndexStore::shared_for(&storage)
         };
-        // One store per storage instance, shared by every opener of this
-        // function (`open` and `open_readonly`). The registry key is the storage
-        // object, not the path: a Corpus or another engine over this storage
-        // gets the same VectorStore, and two storage instances over one file get
-        // two. Every holder shares that store's deferred-index bracket:
-        // `begin_deferred_index` inside an open bracket is a no-op,
-        // `publish_resident_index` ends the bracket for all holders, and a delete
-        // or replace through any holder first publishes an open dirty bracket,
-        // which ends it for all holders. The schema is migrated above (a
-        // read-only open checks it compatible above instead), so this is
-        // `shared_for`, not `open_shared`. A sidecar that differs from the live
-        // store's is refused and maps to `InvalidConfiguration`.
         let vector_store = VectorStore::shared_for(
             Arc::clone(&storage),
             VectorStore::default_sidecar_path(&storage),
@@ -141,6 +90,7 @@ impl CorpusContentEngine {
             configuration,
             source,
             inverted_index,
+            rebuild_duty: Mutex::new(None),
             vector_store,
             basis_store,
             counts_store,
@@ -150,6 +100,8 @@ impl CorpusContentEngine {
             claims,
             slots,
             queue_state: Mutex::new(None),
+            #[cfg(any(test, feature = "test-seams"))]
+            lease_trace: Arc::default(),
             drain_progress: AtomicU64::new(0),
             drain_busy_failure: AtomicU64::new(0),
             counts_reload_required: AtomicBool::new(false),
@@ -163,6 +115,7 @@ impl CorpusContentEngine {
             reindex_pass_tries: std::sync::atomic::AtomicUsize::new(0),
             on_encoded: Mutex::new(None),
             // Sanctioned outermost real-clock default; tests inject with `with_drain_clock`.
+            claim_gate: None,
             drain_clock: Arc::new(SystemTime::now),
             encode_speed: Mutex::new(EncodeSpeed::Foreground),
             ingest_failure_hook: Mutex::new(None),

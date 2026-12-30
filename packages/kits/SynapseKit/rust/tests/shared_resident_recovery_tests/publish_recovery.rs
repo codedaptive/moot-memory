@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Recovery owed by publication: a publish whose sidecar write failed retries and
 //! serves exactly the committed rows, and caller staging that rolls back is never
 //! served or published.

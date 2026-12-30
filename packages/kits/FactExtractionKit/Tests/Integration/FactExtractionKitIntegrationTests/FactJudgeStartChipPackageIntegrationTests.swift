@@ -76,28 +76,15 @@ private enum JudgeLoadStopped: Error { case standIn }
         }
     }
 
-    @Test(arguments: ["bonsai-heads-v1", "bonsai-lora-v1"])
-    func bonsaiInvalidChipIsRefusedBeforeFileVerification(architecture: String) throws {
+    @Test func invalidChipIsRefusedBeforeFileVerification() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        let heads = architecture == "bonsai-heads-v1"
-        let files = heads
-            ? ["base": "base.aimodel", "heads": "heads.aimodel", "tokenizer": "tokenizer.json"]
-            : ["base": "base.aimodel", "adapter": "adapter.safetensors",
-               "answer_rows": "answer_rows.safetensors", "tokenizer": "tokenizer.json"]
-        var pins = ["base.aimodel/main.mlirb": Self.digest, "tokenizer.json": Self.digest]
-        if heads {
-            pins["heads.aimodel/main.mlirb"] = Self.digest
-        } else {
-            pins["adapter.safetensors"] = Self.digest
-            pins["answer_rows.safetensors"] = Self.digest
-        }
         let manifest: [String: Any] = [
-            "schema_version": 2, "architecture": architecture, "runtime": "coreai",
-            "prompt_format": heads ? "bonsai-heads-claim-v1" : "bonsai-lora-chat-v1",
-            "template_sha256": Self.digest, "files": files, "max_tokens": 1024,
-            "files_sha256": pins, "start_chip": "tpu"
+            "schema_version": 2, "architecture": "cross-encoder-judge-v1", "runtime": "coreai",
+            "prompt_format": "cross-encoder-nli-chunkmax-v1", "template_sha256": Self.digest,
+            "files": ["model": "model.aimodel", "tokenizer": "tokenizer.json"], "max_tokens": 512,
+            "files_sha256": ["model.aimodel/main.mlirb": Self.digest, "tokenizer.json": Self.digest], "start_chip": "tpu"
         ]
         try JSONSerialization.data(withJSONObject: manifest).write(to: root.appendingPathComponent(FactJudgePackage.manifestName))
         #expect(throws: FactExtractionError.invalidRequest("judge manifest start_chip must be gpu, neural_engine or cpu")) {

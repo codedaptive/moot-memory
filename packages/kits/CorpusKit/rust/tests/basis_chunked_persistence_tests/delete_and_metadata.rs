@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::*;
 
 // ── §6 delete_all removes all rows including multi-part bases ──
@@ -30,7 +31,10 @@ fn delete_all_removes_multi_part_rows() {
         .expect("query-before");
     assert!(!before.is_empty(), "precondition: rows must exist before delete_all");
 
+    assert_eq!(storage.row_store().count("corpus_provider_basis_meta", None).expect("meta before"), 2);
+
     store.delete_all().expect("delete_all");
+    assert_eq!(storage.row_store().count("corpus_provider_basis_meta", None).expect("meta after"), 0);
 
     let after = storage
         .row_store()

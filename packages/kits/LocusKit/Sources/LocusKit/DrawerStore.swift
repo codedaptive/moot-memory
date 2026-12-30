@@ -82,80 +82,27 @@ public actor DrawerStore {
     /// it is parsed to a UUID here so the write path never re-parses.
     let estateUuid: UUID
 
-    /// Construct against a Storage and open the LocusKit schema, then attach
-    /// the side declarations the ledger already carries
-    /// (`attachSideDeclarations`). The schema open is idempotent:
-    /// re-opening an existing estate is a no-op for tables, generated
-    /// columns, triggers, and indices.
-    /// v1 manifest defaults are populated on first open (each key is
-    /// inserted only when absent, so values written on a prior open stay).
-    ///
-    /// - Parameter hlc: an injected generator from the top entity (holder
-    ///   mode): the estate's shared clock takes the injected node and
-    ///   advances to at least its state; or `nil` for top mode: the shared
-    ///   clock, node `EstateClock.nodeID(estateText:)` of the stored
-    ///   estate uuid, seeded from `now`. With no stored estate
-    ///   uuid the store's clock is its own, node 0 unless injected.
-    /// - Parameter now: the instant this open runs at. A non-frozen
-    ///   open stamps the manifest `created_at` / `last_modified` on first
-    ///   open (kept on later ones); in top mode (`hlc == nil`) it seeds the clock.
-    ///   `now` has no default: every caller passes its instant
-    ///   (`Estate.create`, `Estate.open`, both backfill `run`s and
-    ///   `TwentyRowEstateFixture.drawerCount(of:now:)` forward their caller's
-    ///   `now`).
     public init(
         storage: any Storage, hlc: HLCGenerator? = nil, frozen: Bool = false, now: Date
     ) async throws {
         self.storage = storage
-        if frozen { try await storage.openExisting(schema: LocusKitSchema.schema) }
-        else { try await storage.open(schema: LocusKitSchema.schema) }
-        try await Self.attachSideDeclarations(storage: storage)
-        // Stored-property init order matters: vocabulary, then the
-        // manifest, then the estate uuid read back from it, then the
-        // clock keyed on that uuid. The manifest population is a static
-        // helper so it runs before the `let` stored properties are set.
-        // Freeze the write-gate vocabulary once (freeze-at-instantiation).
+        let created = try await LocusKitSchema.openCurrent(storage, frozen: frozen)
+        try await Self.attachSideDeclarations(storage: storage, fresh: created)
         switch LocusKitVocabulary.frozen() {
         case .success(let v): self.vocabulary = v
         case .failure(let e):
             throw LocusKitError.invalidContent(
                 "LocusKit vocabulary failed to freeze: \(e)")
         }
-        // Manifest must exist before estate identity is read: populate
-        // first (writes estate_uuid once if absent), then resolve the
-        // estate uuid from it, then derive the maker node id from that
-        // same value. This keeps the store's stamping uuid, the manifest
-        // uuid, and the HLC maker node id consistent on first open. The
-        // manifest stamps come from `now`, which the caller passes, so this
-        // init itself reads no wall clock.
         if !frozen { try await Self.populateV1ManifestDefaults(storage: storage, now: now) }
-        // Resolve the estate identity once, distinguishing two cases that
-        // must NOT be conflated:
-        //   • ABSENT manifest value (fresh estate, key never written) →
-        //     the legitimate fresh-estate path. populate guarantees the
-        //     key is present on a normal open, so `.absent` here means a
-        //     genuinely empty/unseeded manifest, not corruption.
-        //   • PRESENT-but-malformed UUID (non-parseable text — wrong
-        //     length, bad characters, truncation) → data corruption. We
-        //     throw `corruptStoredValue` rather than fabricating a random
-        //     UUID / node 0, which would silently mask the corruption.
-        // A single read+classify keeps the estate uuid and the HLC maker
-        // node id derived from the SAME manifest value, so they can never
-        // disagree.
         let identity = try await Self.classifyEstateUuid(storage: storage)
         switch identity {
         case .present(let uuid, _):
             self.estateUuid = uuid
         case .absent:
-            if frozen { throw EstateError.substrateUnavailable("frozen estate has no persisted identity") }
-            // Fresh estate: no persisted identity to honour. Mint one for
-            // this store's stamping. A corrupt value never reaches here.
+            if frozen { throw LocusKitError.databaseUnavailable("frozen estate has no persisted identity") }
             self.estateUuid = UUID()
         }
-        // The clock is keyed on the SAME classified value: a valid persisted
-        // uuid's raw text names the estate's shared clock; an absent value
-        // gets an unshared clock at node 0 (fresh). A corrupt value already
-        // threw above, so it never reaches here.
         switch (identity, hlc) {
         case (.present(_, let rawText), let injected?):
             self.hlc = EstateClock.install(estateText: rawText, generator: injected)
@@ -168,13 +115,6 @@ public actor DrawerStore {
         case (.absent, nil):
             self.hlc = EstateClock(generator: HLCGenerator(nodeID: 0))
         }
-        // Top mode: seed the clock with the caller's `now`. Without a seed,
-        // a restart starts the clock at physical time 0 and the next stamp
-        // could sort at or before audit events committed before the
-        // restart. The seed only advances the clock (a stamp takes the max
-        // of the clock and `now`), so the next stamp is strictly after the
-        // committed ones only when `now` is not behind them. A refused seed
-        // fails the open.
         _ = try self.hlc.stamp(now: EpochMillis.from(now))
     }
 }

@@ -75,6 +75,8 @@ struct TripwireStorage: Storage {
     var encryptionPending: Bool { base.encryptionPending }
     func open(schema: SchemaDeclaration) async throws { try await base.open(schema: schema) }
     func openExisting(schema: SchemaDeclaration) async throws { try await base.openExisting(schema: schema) }
+    func openExistingForUpgrade(schema: SchemaDeclaration) async throws { try await base.openExistingForUpgrade(schema: schema) }
+    func databaseHasUserTables() async throws -> Bool { try await base.databaseHasUserTables() }
     func tableExists(_ name: String) async throws -> Bool { try await base.tableExists(name) }
     func hasNoTables() async throws -> Bool { try await base.hasNoTables() }
     func close() async { await base.close() }

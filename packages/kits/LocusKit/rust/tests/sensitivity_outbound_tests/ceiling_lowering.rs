@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The ceiling is lowered before the scan, a failed read withholds, and the row stores read the lowered ceiling.
 
 use std::sync::Arc;
@@ -26,7 +27,7 @@ fn the_ceiling_is_lowered_before_the_scan_and_stays_lowered_when_the_scan_fails(
         let cell = FaultCell::for_table("kg_facts");
         cell.arm(failure.clone());
         let ceiling = SensitivityFilteredStorage::new(Arc::new(FaultingStorage::new(f.storage.clone(), cell.clone())),
-                                                      AdjectiveSensitivity::Secret);
+                                                      AdjectiveSensitivity::Secret, crate::support::fixed_clock::fixed_clock());
         let _upstream = f.observer.feed("drawers");
         let output = ceiling.observer().observe("drawers", every_event()).expect("observe");
         assert_eq!(ceiling.retract_and_lower_ceiling(AdjectiveSensitivity::Elevated, tables),
@@ -46,7 +47,7 @@ fn a_values_less_update_whose_row_read_fails_is_withheld() {
     store(&f.inner, "drawers", above, Some(RESTRICTED));
     let cell = FaultCell::for_table("drawers");
     let ceiling = SensitivityFilteredStorage::new(Arc::new(FaultingStorage::new(f.storage.clone(), cell.clone())),
-                                                  AdjectiveSensitivity::Elevated);
+                                                  AdjectiveSensitivity::Elevated, crate::support::fixed_clock::fixed_clock());
     let upstream = f.observer.feed("drawers");
     let followed = change("drawers", StorageEvent::Insert, after, Some(row(after, Some(0))));
     upstream.send(change("drawers", StorageEvent::Update, above, None)).expect("seed the upstream");
@@ -65,7 +66,7 @@ fn the_row_stores_read_the_lowered_ceiling() {
     inner.open(&SchemaDeclaration::new("SensitivityOutboundProbe", 1, six_tables())).expect("schema");
     let held = Uuid::new_v4();
     store(&inner, "drawers", held, Some(RESTRICTED));
-    let ceiling = SensitivityFilteredStorage::new(inner.clone(), AdjectiveSensitivity::Secret);
+    let ceiling = SensitivityFilteredStorage::new(inner.clone(), AdjectiveSensitivity::Secret, crate::support::fixed_clock::fixed_clock());
     let early = ceiling.row_store();
     early.insert_sync("drawers", row(Uuid::new_v4(), Some(RESTRICTED))).expect("restricted is admitted under secret");
     assert_eq!(ceiling.retract_and_lower_ceiling(AdjectiveSensitivity::Elevated, &[]), Ok(()), "lowered");

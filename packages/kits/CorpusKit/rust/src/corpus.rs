@@ -7,14 +7,6 @@
 //! Concurrency: `InvertedIndexStore`, `VectorStore` and `BundleStore` all
 //! write through the one `Arc<dyn Storage>`, which serializes its writers;
 //! each guards its own cached state. The struct is `Send + Sync`.
-//!
-//! Platform note: a host-supplied provider rides in `CandleNL`. The kit
-//! bundles no model weights and links no ML-runtime crate (external deps are
-//! prohibited). The distributional cases (`RandomIndexing`, `Lsa`) are trained
-//! on the estate's own content and carry their provider. The kit owns the
-//! FNV-1a tokenization and the FloatSimHash projection; shared
-//! (text -> pooled vector) output is bit-identical across the Swift and Rust
-//! ports (SPEC § 8.2).
 
 use crate::basis_store::{BasisStore, PersistedBasis};
 use crate::corpus_provider_counts_store::CorpusProviderCountsStore;
@@ -62,10 +54,17 @@ pub(crate) use float_lane::discrimination_signal_from_outcome;
 
 /// `Corpus::with_drain_clock`. Lives in `corpus/with_drain_clock.rs`.
 mod with_drain_clock;
+mod with_claim_gate;
 
 // One public item per file in `corpus/`; a private helper used only by that item stays in
 // its file, a shared-constants file is named for its constants, and an impl block has its own file.
 mod commit_chunk_sizes;
+mod corpus_declarations;
+use corpus_declarations::corpus_declarations;
+
+pub(crate) mod corpus_upgrade_declarations;
+
+use crate::open_current_schemas::{former_ids, open_current_schemas};
 mod corpus_path_reason;
 mod corpus_retraining_progress;
 mod corpus_retraining_report;
@@ -124,6 +123,7 @@ mod open;
 mod open_many;
 #[cfg(any(test, feature = "test-seams"))]
 mod open_with_provider;
+mod owed_erasure_cleanup;
 mod persist_maintained_counts;
 mod publish_vector_index;
 mod ranking_sources;

@@ -1,3 +1,4 @@
+// codechi:test zit
 // ProviderPairScorer: seam placement, span order across batches, batching, and the refused seam answers.
 use std::sync::Arc;
 

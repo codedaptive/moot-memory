@@ -38,7 +38,7 @@ struct SensitivityFilteredBlockTests {
         let url = TestStorage.tempURL()
         let base = TestStorage.sqlite(url)
         try await base.open(schema: Self.schema)
-        let filtered = SensitivityFilteredStorage(wrapping: base, ceiling: .elevated)
+        let filtered = SensitivityFilteredStorage(wrapping: base, ceiling: .elevated, now: TestInstant.clock)
         await #expect(throws: SensitivityCeilingError.self) {
             try await filtered.transaction { txn in
                 _ = try await txn.rowStore.insertSync(table: "items", values: row("secret", tier: .secret))
@@ -52,7 +52,7 @@ struct SensitivityFilteredBlockTests {
         let url = TestStorage.tempURL()
         let base = TestStorage.sqlite(url)
         try await base.open(schema: Self.schema)
-        let filtered = SensitivityFilteredStorage(wrapping: base, ceiling: .elevated)
+        let filtered = SensitivityFilteredStorage(wrapping: base, ceiling: .elevated, now: TestInstant.clock)
         await #expect(throws: RolledBack.self) {
             try await filtered.transaction { txn in
                 _ = try await txn.rowStore.insertSync(table: "items", values: row("synced", tier: .normal))

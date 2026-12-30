@@ -24,7 +24,7 @@ extension InboundDeviceLocalBitsTests {
                 ColumnDeclaration(name: "addedBy", type: .text, nullable: true),
                 ColumnDeclaration(name: "operationalBitmap", type: .bitmap, nullable: false)],
                 primaryKey: ["id"])]))
-        let seam = SensitivityFilteredStorage(wrapping: base)
+        let seam = SensitivityFilteredStorage(wrapping: base, now: TestInstant.clock)
         let imported = Int64(CaptureChannel.importedFile.rawValue)
         let vault = DrawerFeatureFlags.isVaultClass.rawValue
         let links = DrawerFeatureFlags.hasLinks.rawValue

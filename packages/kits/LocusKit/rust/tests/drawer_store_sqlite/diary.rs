@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Diary round trip and last-N ordering on `SqliteDrawerStore`.
 
 use locus_kit::diary_entry::DiaryEntry;

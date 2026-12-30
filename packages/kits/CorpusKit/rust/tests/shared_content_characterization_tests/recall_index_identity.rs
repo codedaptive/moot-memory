@@ -1,3 +1,4 @@
+// codechi:test rit
 // Recall index identity: chunk-UUID keys in every lane and the source_ids_for_chunks translation join.
 use persistence_kit::TypedValue;
 use std::collections::BTreeSet;

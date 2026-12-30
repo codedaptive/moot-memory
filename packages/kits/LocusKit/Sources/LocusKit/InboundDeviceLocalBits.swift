@@ -14,8 +14,7 @@ import SubstrateTypes
 /// examples only. The rewritten value goes through the sync-tagged write, so it
 /// is never echoed back to the peer.
 ///
-/// **drawers** (mask `drawerMask`: bit 27 `spanIndexed`, bit 28
-/// `factsExtracted`, bit 29 `factsRejected`). Bit 27 says span rows exist in
+/// **drawers** (mask `drawerMask`). Bit 27 says span rows exist in
 /// this device's `vectors` table, which does not sync; bits 28 and 29 say
 /// what this device settled under its own active recipe and its own
 /// acceptance. A peer's set bit would otherwise take the drawer out of this
@@ -79,10 +78,9 @@ import SubstrateTypes
 ///
 /// Every other column, and every other table, passes through unchanged.
 enum InboundDeviceLocalBits {
-    /// Drawer bits 27, 28 and 29: the drawer bits this device recomputes on
-    /// every inbound row.
     static let drawerMask: Int64 = DrawerFeatureFlags.spanIndexed.rawValue
         | DrawerFeatureFlags.factsExtracted.rawValue | DrawerFeatureFlags.factsRejected.rawValue
+        | DrawerFeatureFlags.subjectNotSubject.rawValue
 
     /// The inbound row with its device-local bits set from what this device
     /// knows and, on a drawer, the vault-class bit 30 kept when held and added

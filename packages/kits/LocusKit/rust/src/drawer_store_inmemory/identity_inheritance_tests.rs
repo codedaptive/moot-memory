@@ -1,3 +1,4 @@
+// codechi:test zit
 //! The assignment rule behind `inherit_stored_fact_identities` (LOCUSKIT_SPEC
 //! § FACT_EXTRACTION, Identity refresh).
 use super::*;

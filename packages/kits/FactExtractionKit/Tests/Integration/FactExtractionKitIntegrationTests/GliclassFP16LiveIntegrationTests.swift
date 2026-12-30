@@ -2,6 +2,7 @@
 import CoreAI
 import FactExtractionKit
 @testable import FactExtractionKitProviders
+import FactExtractionKitTestSupport
 import Foundation
 import ModelRuntimeKit
 import Testing
@@ -33,6 +34,7 @@ import Testing
     func scoresReferenceSpans() async throws {
         let folder = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["MOOT_GLICLASS_FP16_MEMBER"]), isDirectory: true)
         try reportReceipt(folder: folder)
+        let parity = try ReceiptParity(directory: folder)
         let manifest = try GliclassMemberManifest(directory: folder, runtime: "gliclass-coreai")
         let referenceURL = folder.appendingPathComponent("reference.json")
         try #require(FileManager.default.fileExists(atPath: referenceURL.path),
@@ -60,9 +62,11 @@ import Testing
             }
         }
         await scorer.unload()
+        let decision = ParityDecision.of(withinBar: parity.withinBar, gap: maximum, bar: 0.01)
         print("GLiClass FP16 \(folder.lastPathComponent) max |sigmoid(logit/T) - reference probability|: \(maximum) "
               + "over \(reference.spans.count) spans, within 0.01: \(maximum <= 0.01) (text_features \(manifest.textFeatures), "
-              + "manifest T \(manifest.temperature), reference T \(reference.temperature))")
+              + "manifest T \(manifest.temperature), reference T \(reference.temperature)) \(parity.report) parity=\(decision)")
+        #expect(decision != .overBar, "max_abs \(maximum)")
     }
 
     private func reportReceipt(folder: URL) throws {

@@ -28,7 +28,6 @@ mod fact_source;
 mod associations;
 mod regrade_and_deletion;
 mod inbound_lookups;
-mod source_identity_join;
 mod non_uuid_ids;
 mod exact_physical_copy;
 mod uuid_typed_inmemory;

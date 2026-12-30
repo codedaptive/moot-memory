@@ -1,28 +1,20 @@
+import Darwin
 import Foundation
 import Testing
 import FactExtractionKit
-import FactExtractionKitProviders
+@testable import FactExtractionKitProviders
+import FactExtractionKitTestSupport
 import ModelRuntimeKit
 
 /// The judge through the model runtime, and the stage-ordered prefetch of the
 /// selected extractor. Rust twins: `fact_judge_runtime` unit tests,
 /// `selected_tiny_fact_extractor` prefetch test.
 @Suite struct FactJudgeRuntimeTests {
-    /// The product's judge construction (`CoreAIHostedClassifier.backend`'s
-    /// judge arm: a fresh judge of the registered package), as a factory of its own.
-    struct JudgeFactory: ModelRuntimeBackendFactory {
-        let registry: FactJudgeBackendRegistry
-        func load(descriptor: ModelPackageDescriptor) async throws -> any ModelRuntimeBackend {
-            guard let package = registry.package(for: descriptor.packageID) else { throw RuntimeFailure.unsupportedPackage }
-            return FactJudgeRuntimeBackend(judge: try package.freshJudge())
-        }
-    }
-
     @Test("a judge scores through the runtime: charged, loaded, unloaded when idle and loaded again")
     func judgeThroughTheRuntime() async throws {
-        let root = try FactJudgeStageConformanceTests.package([:])
+        let root = try FactJudgeStageVector.package([:])
         defer { try? FileManager.default.removeItem(at: root) }
-        let package = try FactJudgePackage(directory: root, templateSHA256: FactJudgeStageConformanceTests.digest)
+        let package = try FactJudgePackage(directory: root, templateSHA256: FactJudgeStageVector.digest())
         let descriptor = try FactJudgeRuntime.descriptor(package: package)
         // The stub has no model: its charge is its installed bytes, every file an asset.
         #expect(descriptor.estimatedPeakBytes == descriptor.installedBytes)
@@ -32,7 +24,7 @@ import ModelRuntimeKit
         registry.register(package, for: descriptor.packageID)
         let manager = ModelRuntimeManager(limitBytes: 1 << 30, hostPolicy: .inline, factory: JudgeFactory(registry: registry))
         let judge = RuntimeFactJudge(descriptor: descriptor, manager: manager)
-        for span in FactJudgeStageConformanceTests.spans {
+        for span in FactJudgeStageVector.spans() {
             for template in span.templates {
                 let candidate = FactJudgeCandidate(template: template, variant: nil, fields: [:])
                 let direct = try await package.judge.judge(candidate, spanText: span.text, source: .localOnly)
@@ -42,7 +34,7 @@ import ModelRuntimeKit
         #expect(await manager.status(now: Date()).loadedPackages.contains(descriptor.packageID))
         await manager.releaseIdle(now: Date().addingTimeInterval(3_600))
         #expect(!(await manager.status(now: Date()).loadedPackages.contains(descriptor.packageID)))
-        let span = FactJudgeStageConformanceTests.spans[0]
+        let span = FactJudgeStageVector.spans()[0]
         let candidate = FactJudgeCandidate(template: span.templates[0], variant: nil, fields: [:])
         #expect(try await judge.judge(candidate, spanText: span.text, source: .localOnly) == (try await package.judge.judge(candidate, spanText: span.text, source: .localOnly)))
         // Released at once when idle, and loaded again by the next score.
@@ -73,14 +65,14 @@ import ModelRuntimeKit
         RuntimeFailure.assetMismatch, .unsupportedPackage, .inferenceFailed, .unavailableBackend
     ])
     func judgeLoadFailureRetainsCategory(_ failure: RuntimeFailure) async throws {
-        let root = try FactJudgeStageConformanceTests.package([:])
+        let root = try FactJudgeStageVector.package([:])
         defer { try? FileManager.default.removeItem(at: root) }
-        let package = try FactJudgePackage(directory: root, templateSHA256: FactJudgeStageConformanceTests.digest)
+        let package = try FactJudgePackage(directory: root, templateSHA256: FactJudgeStageVector.digest())
         let descriptor = try FactJudgeRuntime.descriptor(package: package)
         let manager = ModelRuntimeManager(limitBytes: 1 << 30, hostPolicy: .inline,
             factory: RefusingFactory(failure: failure))
         let judge = RuntimeFactJudge(descriptor: descriptor, manager: manager)
-        let span = FactJudgeStageConformanceTests.spans[0]
+        let span = FactJudgeStageVector.spans()[0]
         let candidate = FactJudgeCandidate(template: span.templates[0], variant: nil, fields: [:])
         let expected: FactExtractionError = failure == .unavailableBackend
             ? .unavailable("judge model: \(failure)")
@@ -110,11 +102,11 @@ import ModelRuntimeKit
 
     @Test("a prefetch runs every finder, then every Tiny entry, then every judge score, and the extraction reads them")
     func prefetchRunsStageByStage() async throws {
-        let root = try FactJudgeStageConformanceTests.package([:])
+        let root = try FactJudgeStageVector.package([:])
         defer { try? FileManager.default.removeItem(at: root) }
-        let stub = try FactJudgePackage(directory: root, templateSHA256: FactJudgeStageConformanceTests.digest).judge
+        let stub = try FactJudgePackage(directory: root, templateSHA256: FactJudgeStageVector.digest()).judge
         let library = try FactJudgeStageConformanceTests.library()
-        let spans = FactJudgeStageConformanceTests.spans
+        let spans = FactJudgeStageVector.spans()
         let log = Log()
         let generator = try FactJudgeStageConformanceTests.extractor(judge: nil)
         let reference = try await FactJudgeStageConformanceTests.extractor(judge: stub)
@@ -149,11 +141,11 @@ import ModelRuntimeKit
 
     @Test("a cancelled batch's prefetch calls no model and keeps nothing")
     func cancelledPrefetchCallsNoModel() async throws {
-        let root = try FactJudgeStageConformanceTests.package([:])
+        let root = try FactJudgeStageVector.package([:])
         defer { try? FileManager.default.removeItem(at: root) }
-        let stub = try FactJudgePackage(directory: root, templateSHA256: FactJudgeStageConformanceTests.digest).judge
+        let stub = try FactJudgePackage(directory: root, templateSHA256: FactJudgeStageVector.digest()).judge
         let library = try FactJudgeStageConformanceTests.library()
-        let spans = FactJudgeStageConformanceTests.spans
+        let spans = FactJudgeStageVector.spans()
         let log = Log()
         let generator = try FactJudgeStageConformanceTests.extractor(judge: nil)
         let extractor = SelectedTinyFactExtractor(spec: generator.spec, library: library,
@@ -181,7 +173,7 @@ import ModelRuntimeKit
     @Test("the registry keeps each judge's template digest")
     func registryKeepsEachJudgesTemplateDigest() throws {
         // A stub judge whose manifest pins the template digest "t", registered under its descriptor's package id.
-        let first = try FactJudgeStageConformanceTests.package(["manifest": ["template_sha256": "t"] as [String: Any]])
+        let first = try FactJudgeStageVector.package(["manifest": ["template_sha256": "t"] as [String: Any]])
         defer { try? FileManager.default.removeItem(at: first) }
         let firstPackage = try FactJudgePackage(directory: first, templateSHA256: "t")
         let descriptor = try FactJudgeRuntime.descriptor(package: firstPackage)
@@ -197,30 +189,132 @@ import ModelRuntimeKit
             installedBytes: descriptor.installedBytes, estimatedPeakBytes: descriptor.estimatedPeakBytes)
         #expect(registry.judgeTemplateSHA256(for: unregistered) == nil)
         // A later activation's package under the same package id replaces the earlier one's digest.
-        let second = try FactJudgeStageConformanceTests.package(["manifest": ["template_sha256": "u"] as [String: Any]])
+        let second = try FactJudgeStageVector.package(["manifest": ["template_sha256": "u"] as [String: Any]])
         defer { try? FileManager.default.removeItem(at: second) }
         let secondPackage = try FactJudgePackage(directory: second, templateSHA256: "u")
         registry.register(secondPackage, for: descriptor.packageID)
         #expect(registry.judgeTemplateSHA256(for: descriptor) == "u")
     }
 
-    // SPEC § Measured-peak receipts of finder members and judges: a model judge's charge is its pinned receipt.
-    @Test("a fp16 cross-encoder judge is charged its pinned receipt's peak, never without one or below its installed bytes")
-    func fp16JudgeReceiptRule() throws {
-        let rows: [(String, String?, Result<Int64, RuntimeFailure>)] = [
-            ("no receipt", nil, .failure(.assetMismatch)),
+    // Rust twin of the log rows: fact_judge_runtime::tests::descriptor_logs_one_line_when_a_model_judges_peak_is_below_installed.
+    @Test("a model judge is charged its receipt's peak, or its installed bytes with one log line when the peak is below them", arguments: [
+            ("no receipt", nil, .success(nil)),
+            ("no peak", #"{"schema_version":1}"#, .success(nil)),
             ("peak above installed", #"{"schema_version":1,"measured_peak_bytes":1000000000}"#, .success(1_000_000_000)),
-            ("peak below installed", #"{"schema_version":1,"measured_peak_bytes":1}"#, .failure(.unsupportedPackage))
-        ]
-        for (name, receipt, expected) in rows {
-            let extras = receipt.map { ["export-receipt.json": $0] } ?? [:]
-            let root = try CrossEncoderJudgeV2Tests.writePackage(CrossEncoderJudgeV2Tests.fp16Manifest(pinning: extras), extraFiles: extras)
+            ("peak below installed", #"{"schema_version":1,"measured_peak_bytes":1}"#, .success(nil)),
+            ("does not parse", "not json", .success(nil)),
+            ("other schema", #"{"schema_version":2,"measured_peak_bytes":1000000000}"#, .success(nil)),
+            ("symlinked", #"{"schema_version":1,"measured_peak_bytes":1000000000}"#, .failure(.unsupportedPackage)),
+            ("oversized", String(repeating: " ", count: ModelReceiptFile.maximumBytes + 1), .failure(.unsupportedPackage)),
+            ("pin differs", #"{"schema_version":1,"measured_peak_bytes":1000000000}"#, .failure(.assetMismatch)),
+            ("unreadable", #"{"schema_version":1,"measured_peak_bytes":1000000000}"#, .success(nil)),
+            ("directory at path", #"{"schema_version":1,"measured_peak_bytes":1000000000}"#, .failure(.unsupportedPackage)),
+            ("fifo at path", #"{"schema_version":1,"measured_peak_bytes":1000000000}"#, .failure(.unsupportedPackage)),
+            ("dangling receipt link", #"{"schema_version":1,"measured_peak_bytes":1000000000}"#, .failure(.unsupportedPackage)),
+            ("dangling model link", nil, .failure(.unsupportedPackage)),
+            ("unpinned with a peak", #"{"schema_version":1,"measured_peak_bytes":1000000000}"#, .success(1_000_000_000)),
+            ("unpinned unparsable", "not json", .success(nil)),
+        ] as [(String, String?, Result<Int64?, RuntimeFailure>)])
+    func aModelJudgeIsChargedItsReceiptPeakOrItsInstalledBytes(
+        _ name: String, receipt: String?, expected: Result<Int64?, RuntimeFailure>
+    ) throws {
+            let pinned = !name.hasPrefix("unpinned")
+            let extras = pinned ? receipt.map { ["export-receipt.json": $0] } ?? [:] : [:]
+            let root = try CrossEncoderJudgeV2Package.writePackage(CrossEncoderJudgeV2Package.fp16Manifest(pinning: extras), extraFiles: extras)
             defer { try? FileManager.default.removeItem(at: root) }
-            let package = try FactJudgePackage(directory: root, templateSHA256: CrossEncoderJudgeV2Tests.digest)
-            let got: Result<Int64, RuntimeFailure>
-            do { got = .success(try FactJudgeRuntime.descriptor(package: package).estimatedPeakBytes) }
-            catch let failure as RuntimeFailure { got = .failure(failure) }
+            let package = try FactJudgePackage(directory: root, templateSHA256: CrossEncoderJudgeV2Package.digest)
+            let receiptURL = root.appendingPathComponent("export-receipt.json")
+            defer {
+                if name == "unreadable" {
+                    try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: receiptURL.path)
+                }
+            }
+            switch name {
+            case "unreadable":
+                try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: receiptURL.path)
+            case "directory at path":
+                try FileManager.default.removeItem(at: receiptURL)
+                try FileManager.default.createDirectory(at: receiptURL, withIntermediateDirectories: false)
+            case "fifo at path":
+                try FileManager.default.removeItem(at: receiptURL)
+                #expect(mkfifo(receiptURL.path, 0o644) == 0)
+            case "dangling receipt link":
+                try FileManager.default.removeItem(at: receiptURL)
+                try FileManager.default.createSymbolicLink(at: receiptURL, withDestinationURL: root.appendingPathComponent("missing"))
+            case "dangling model link":
+                let modelURL = root.appendingPathComponent("model.aimodel/main.mlirb")
+                try FileManager.default.removeItem(at: modelURL)
+                try FileManager.default.createSymbolicLink(at: modelURL, withDestinationURL: root.appendingPathComponent("missing"))
+            case "unpinned with a peak", "unpinned unparsable":
+                try Data(try #require(receipt).utf8).write(to: receiptURL)
+            case "symlinked":
+                let target = root.appendingPathComponent("receipt-target.json")
+                try FileManager.default.moveItem(at: receiptURL, to: target)
+                try FileManager.default.createSymbolicLink(at: receiptURL, withDestinationURL: target)
+            case "pin differs":
+                try Data("{}".utf8).write(to: receiptURL)
+            default:
+                break
+            }
+            let got: Result<Int64?, RuntimeFailure>
+            do {
+                var logged: [String] = []
+                let descriptor = try FactJudgeRuntime.descriptor(package: package) { logged.append($0) }
+                got = .success(descriptor.estimatedPeakBytes == descriptor.installedBytes ? nil : descriptor.estimatedPeakBytes)
+                let lines = name == "peak below installed"
+                    ? ["FactExtractionKit: judge \(root.lastPathComponent) export receipt measured_peak_bytes 1 is below installed \(descriptor.installedBytes); charging installed"]
+                    : []
+                #expect(logged == lines, "\(name)")
+            } catch let failure as RuntimeFailure { got = .failure(failure) }
             #expect(got == expected, "\(name)")
+    }
+
+    @Test("a judge that pins an absent receipt loads without it; a changed receipt or another missing file is refused",
+          arguments: [
+              ("absent receipt", [:], [:], nil, nil, nil),
+              ("receipt bytes differ", [:], ["export-receipt.json": "{}"], nil,
+               .invalidRequest("judge package file hash differs"), nil),
+              ("other pinned file missing", ["other.bin": "x"], [:], nil,
+               .invalidRequest("judge package file set differs"), nil),
+              ("oversized receipt in place of its pin", [:],
+               ["export-receipt.json": String(repeating: " ", count: ModelReceiptFile.maximumBytes + 1)], nil,
+               nil, .unsupportedPackage),
+              ("receipt of exactly the maximum in place of its pin", [:],
+               ["export-receipt.json": String(repeating: " ", count: ModelReceiptFile.maximumBytes)], nil,
+               .invalidRequest("judge package file hash differs"), nil),
+              ("receipt of exactly the maximum matching its pin", [:],
+               ["export-receipt.json": String(repeating: " ", count: ModelReceiptFile.maximumBytes)],
+               String(repeating: " ", count: ModelReceiptFile.maximumBytes), nil, nil),
+          ] as [(String, [String: String], [String: String], String?, FactExtractionError?, RuntimeFailure?)])
+    func aJudgeThatPinsAnAbsentReceiptLoadsWithoutIt(_ name: String, otherPins: [String: String],
+                                                     written: [String: String], pinnedReceipt: String?,
+                                                     initFailure: FactExtractionError?,
+                                                     descriptorFailure: RuntimeFailure?) throws {
+        let pins = otherPins.merging(["export-receipt.json": pinnedReceipt ?? #"{"schema_version":1,"measured_peak_bytes":1000000000}"#]) { a, _ in a }
+        let root = try CrossEncoderJudgeV2Package.writePackage(CrossEncoderJudgeV2Package.fp16Manifest(pinning: pins),
+                                                             extraFiles: written)
+        defer { try? FileManager.default.removeItem(at: root) }
+        if let initFailure {
+            #expect(throws: initFailure, "\(name)") {
+                try FactJudgePackage(directory: root, templateSHA256: CrossEncoderJudgeV2Package.digest)
+            }
+            return
         }
+        let package: FactJudgePackage
+        do {
+            package = try FactJudgePackage(directory: root, templateSHA256: CrossEncoderJudgeV2Package.digest)
+        } catch {
+            Issue.record("\(name): package initialization unexpectedly failed: \(error)")
+            return
+        }
+        if let descriptorFailure {
+            #expect(throws: descriptorFailure, "\(name)") {
+                try FactJudgeRuntime.descriptor(package: package)
+            }
+            return
+        }
+        let descriptor = try FactJudgeRuntime.descriptor(package: package)
+        #expect(descriptor.estimatedPeakBytes == descriptor.installedBytes)
+        #expect(descriptor.assets.contains { $0.name == "judge/export-receipt.json" } == (written["export-receipt.json"] != nil))
     }
 }

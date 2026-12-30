@@ -1,4 +1,4 @@
-// derived_state.rs: `CorpusContentEngine` `delete_derived_rows`, `derived_vector_keys`, `release_retained_shared_rows`, `shared_representation_families` and `clear_derived_state`.
+// derived_state.rs: `CorpusContentEngine` `delete_derived_rows`, `derived_vector_keys`, `shared_representation_families` and `clear_derived_state`.
 
 use super::*;
 
@@ -30,8 +30,8 @@ impl CorpusContentEngine {
     /// The exact vector keys of `unit_keys` at every slot's model and every
     /// claimed lane, skipping the families in `shared`. The keys carry no
     /// generation, so `delete_vectors` removes every generation stored at each
-    /// position.
-    fn derived_vector_keys(
+    /// position. `pub(super)` because `release_retained_shared_rows.rs` calls it.
+    pub(super) fn derived_vector_keys(
         &self,
         unit_keys: &BTreeSet<String>,
         shared: &HashSet<String>,
@@ -48,31 +48,6 @@ impl CorpusContentEngine {
             }
         }
         keys
-    }
-
-    /// Release sweep (ruling R-71, point 3). Deletes the vector rows that a
-    /// removal left in a shared family, for every tombstone still owed one, and
-    /// clears the tombstones' shared-rows bit once no family is shared any more.
-    /// Families another consumer still claims are skipped, so their rows stay.
-    /// With no owed tombstone this is one bitmask read.
-    pub(super) fn release_retained_shared_rows(&self) -> CorpusKitResult<()> {
-        let ids = self.index_state.shared_rows_retained_content_ids()?;
-        if ids.is_empty() {
-            return Ok(());
-        }
-        let shared = self.shared_representation_families()?;
-        let mut unit_keys: BTreeSet<String> = BTreeSet::new();
-        for id in &ids {
-            unit_keys.extend(self.unit_keys(id)?);
-        }
-        let vector_keys = self.derived_vector_keys(&unit_keys, &shared);
-        self.vector_store
-            .delete_vectors(&vector_keys)
-            .map_err(|e| CorpusKitError::StoreUnavailable(format!("{e:?}")))?;
-        if shared.is_empty() {
-            self.index_state.clear_shared_rows_retained(&ids)?;
-        }
-        Ok(())
     }
 
     /// Representation families (model_id|lane) this engine's slots write

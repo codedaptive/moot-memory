@@ -1,3 +1,4 @@
+// codechi:test rit
 // ProviderSpanEncoder over a fake provider: placement, prefixes, normalisation, order, empty span, wrong dimension.
 use std::sync::Mutex;
 

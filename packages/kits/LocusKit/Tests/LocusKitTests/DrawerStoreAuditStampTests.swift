@@ -60,7 +60,9 @@ private struct AuditStampStorage: Storage, RowStore {
     func openExisting(schema: SchemaDeclaration) async throws {}
     func close() async {}
     func currentSchemaVersion() async throws -> Int { 0 }
-    func currentSchemaVersion(for kitID: String) async throws -> Int { 0 }
+    func currentSchemaVersion(for kitID: String) async throws -> Int {
+        kitID == LocusKitSchema.kitID ? LocusKitSchema.version : 0
+    }
     func renameSchemaKit(from oldKitID: String, to newKitID: String) async throws -> SchemaKitRenameOutcome {
         throw AuditStampStorageError.unexpectedOperation
     }

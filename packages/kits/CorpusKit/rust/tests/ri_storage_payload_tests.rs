@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Whole-record float rows are stored through `RIRepresentation::storage_payload`
 //! on every CorpusContentEngine write path, so both ports persist the same bytes
 //! for each RI identity. Expected
@@ -60,7 +61,7 @@ fn engine_on(
 ) -> (CorpusContentEngine, Arc<dyn Storage>) {
     let storage: Arc<dyn Storage> = Arc::new(InMemoryStorage::new(
         EstateConfiguration::new(Uuid::new_v4(), BackendConfiguration::InMemory)));
-    storage.migrate(&corpus_kit::standalone_declaration(false)).expect("migrate standalone profile");
+    crate::common::schema_store::migrate_standalone_profile(storage.as_ref(), false);
     let store = Arc::new(CorpusDocumentStore::new(Arc::clone(&storage)));
     store.put("random indexing storage payload parity", ID, captured_at_millis).expect("put");
     let mut vector = prefix.to_vec();
@@ -70,7 +71,7 @@ fn engine_on(
         CorpusContentConfiguration::new(CorpusOperatingMode::Standalone, CorpusIndexUnitPolicy::WholeContent)
             .expect("configuration"),
         store as Arc<dyn CorpusContentSource>,
-        vec![EmbeddingModelConfig::CandleNL {
+        vec![EmbeddingModelConfig::Pretrained {
             provider: Box::new(FixtureVectorProvider { model_id: case.model_id.clone(), vector }),
         }],
     )

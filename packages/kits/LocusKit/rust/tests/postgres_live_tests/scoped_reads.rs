@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Wing- and room-scoped reads on a `PostgresDrawerStore` return their rows.
 
 use std::sync::Arc;

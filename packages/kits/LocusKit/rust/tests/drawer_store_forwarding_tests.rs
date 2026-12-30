@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Exercise selected `DrawerStore` counts, flag, tunnel review, and subject-debt
 //! methods on SQLite through `Estate` and an `Arc<dyn DrawerStore>` used as a
 //! generic store. The assertions check results for these inputs, including that

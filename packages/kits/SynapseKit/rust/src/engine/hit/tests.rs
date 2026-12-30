@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Unit tests of `DenseHit`.
 
 use super::*;

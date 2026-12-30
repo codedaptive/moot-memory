@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The encode-completion audit marker.
 use super::*;
 
@@ -8,7 +9,7 @@ use super::*;
 #[test]
 fn encode_marker_seals_event() {
     let storage = Arc::new(InMemoryStorage::with_estate(Uuid::new_v4()));
-    let store = DrawerStoreCore::new(storage, NOW, None).unwrap();
+    let store = DrawerStoreCore::open_over(storage, NOW, None, false).unwrap();
     let id = tid("marker-a2");
     let mut d = Drawer::new(
         &id,
@@ -41,7 +42,7 @@ fn encode_marker_seals_event() {
 #[test]
 fn encode_marker_absent_row_no_op() {
     let storage = Arc::new(InMemoryStorage::with_estate(Uuid::new_v4()));
-    let store = DrawerStoreCore::new(storage, NOW, None).unwrap();
+    let store = DrawerStoreCore::open_over(storage, NOW, None, false).unwrap();
     let ghost = Uuid::new_v4().to_string();
     store
         .append_encode_complete_marker(&ghost, 1, "unit-x", NOW + 100)
@@ -54,7 +55,7 @@ fn encode_marker_absent_row_no_op() {
 #[test]
 fn encode_marker_empty_session_refused() {
     let storage = Arc::new(InMemoryStorage::with_estate(Uuid::new_v4()));
-    let store = DrawerStoreCore::new(storage, NOW, None).unwrap();
+    let store = DrawerStoreCore::open_over(storage, NOW, None, false).unwrap();
     let id = tid("marker-a2-empty");
     let mut d = Drawer::new(&id, "content", "test-parent", "bilby", NOW, "test-v1");
     d.udc_code = "001".to_string();

@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Commit effects on publication: a committed boundary owes publication at
 //! once, a registry publish retires the old graph, the resident publish and
 //! rebuild serve the new generation, and a failed resident publish retries

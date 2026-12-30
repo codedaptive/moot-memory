@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The outbound filter over the real SQLite backend's own observer.
 
 use std::collections::BTreeMap;
@@ -14,7 +15,7 @@ use super::support::*;
 #[test]
 fn a_local_upsert_of_an_above_ceiling_row_reaches_the_filtered_stream_as_a_tombstone_only() {
     let p = sqlite_probe(six_tables());
-    let ceiling = SensitivityFilteredStorage::new(p.base.clone(), AdjectiveSensitivity::Elevated);
+    let ceiling = SensitivityFilteredStorage::new(p.base.clone(), AdjectiveSensitivity::Elevated, crate::support::fixed_clock::fixed_clock());
     let output = ceiling.observer().observe("drawers", every_event()).expect("observe");
     let (above, at) = (Uuid::new_v4(), Uuid::new_v4());
     let id = ["id".to_string()];
@@ -35,7 +36,7 @@ fn a_sqlite_update_that_raises_a_row_above_the_ceiling_emits_a_tombstone() {
     let (raised, touched) = (Uuid::new_v4(), Uuid::new_v4());
     store(&p.base, "drawers", raised, Some(ELEVATED));
     store(&p.base, "drawers", touched, Some(ELEVATED));
-    let ceiling = SensitivityFilteredStorage::new(p.base.clone(), AdjectiveSensitivity::Elevated);
+    let ceiling = SensitivityFilteredStorage::new(p.base.clone(), AdjectiveSensitivity::Elevated, crate::support::fixed_clock::fixed_clock());
     let output = ceiling.observer().observe("drawers", events(&[StorageEvent::Update])).expect("observe");
     let by_id = |key: Uuid| StoragePredicate::Eq(Column::new("drawers", "id"), TypedValue::Text(key.to_string()));
     let rows = ceiling.row_store();
@@ -59,7 +60,7 @@ fn a_tier_rise_tombstone_reflected_back_as_delete_sync_deletes_nothing() {
     let p = sqlite_probe(six_tables());
     let key = Uuid::new_v4();
     store(&p.base, "drawers", key, Some(RESTRICTED));
-    let ceiling = SensitivityFilteredStorage::new(p.base.clone(), AdjectiveSensitivity::Secret);
+    let ceiling = SensitivityFilteredStorage::new(p.base.clone(), AdjectiveSensitivity::Secret, crate::support::fixed_clock::fixed_clock());
     let output = ceiling.observer().observe("drawers", events(&[StorageEvent::Delete])).expect("observe");
     assert_eq!(ceiling.retract_and_lower_ceiling(AdjectiveSensitivity::Elevated, &["drawers"]), Ok(()), "retracted");
     let tombstone = next(&output, "the retraction");

@@ -1,8 +1,3 @@
-// BulkIngestTests+Fixtures.swift
-//
-// The engram, input, scratch URL, fixture directory and error helpers of BulkIngestTests
-// (BulkIngestTests.swift), and the inputs of its revision cases.
-
 import Testing
 import EngramLib
 import PersistenceKit
@@ -38,14 +33,6 @@ extension BulkIngestTests {
 
     func sqliteURL() -> URL {
         scratchURL("synapsekit-bulk", "sqlite3")
-    }
-
-    /// Tests/Fixtures/bulk_ingest, resolved from this source file's path.
-    func fixtureDirectory() -> URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()   // Tests/SynapseKitTests
-            .deletingLastPathComponent()   // Tests
-            .appendingPathComponent("Fixtures/bulk_ingest", isDirectory: true)
     }
 
     /// True only when `error` is `SynapseKitError.nonFiniteVector`.

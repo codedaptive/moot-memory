@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Wing reads over more rooms than one statement binds.
 
 use locus_kit::drawer::Drawer;

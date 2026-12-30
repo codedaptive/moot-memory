@@ -1,3 +1,4 @@
+// codechi:test zut
 use crate::drawer_operational::DrawerFeatureFlags;
 
 #[test]

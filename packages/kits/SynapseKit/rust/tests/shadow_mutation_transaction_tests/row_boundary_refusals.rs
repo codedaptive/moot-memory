@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Refusals at the storage behind the session rows: past as-of reads are gated,
 //! and claims and storage identity are checked.
 

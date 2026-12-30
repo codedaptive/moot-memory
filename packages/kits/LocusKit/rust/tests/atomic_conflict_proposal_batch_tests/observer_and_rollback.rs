@@ -1,3 +1,4 @@
+// codechi:test rit
 //! g8 and the error-rollback gate: an empty batch opens no session, and an
 //! observer finish fault rolls the batch back.
 

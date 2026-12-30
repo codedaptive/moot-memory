@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Fact source reads and writes across spellings.
 
 use locus_kit::adjectives::AdjectiveSensitivity;

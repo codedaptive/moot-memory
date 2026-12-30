@@ -1,3 +1,4 @@
+// codechi:test zit
 use super::*;
 
 // ─── Tests: inspect is deterministic and read-only ───────────────────────────

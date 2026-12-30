@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Vector 3: undeclared target state raws expunge as Rejected; declared ones match the pinned table.
 
 use locus_kit::adjectives::AdjectiveSensitivity;

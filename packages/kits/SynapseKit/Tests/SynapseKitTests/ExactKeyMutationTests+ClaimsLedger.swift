@@ -45,6 +45,24 @@ extension ExactKeyMutationTests {
         #expect(try await claims.isUnclaimed(key: key))
     }
 
+    @Test(arguments: [Int64(-1), Int64(UInt32.max) + 1])
+    func claimsSkipOutOfRangeVectorIndices(invalidIndex: Int64) async throws {
+        let storage = try makeScratchStorage()
+        try await storage.migrate(to: VectorRepresentationClaims.schemaDeclaration)
+        for index in [invalidIndex, 7] {
+            _ = try await storage.rowStore.insert(table: "vector_rep_claims", values: [
+                "model_id": .text("model"),
+                "model_version": .text("v1"),
+                "vector_index": .int(index),
+                "consumer": .text("corpus"),
+                "claimed_at": .timestamp(now)
+            ])
+        }
+        let claims = VectorRepresentationClaims(storage: storage)
+        let valid = VectorRepresentationKey(modelID: "model", modelVersion: "v1", vectorIndex: 7)
+        #expect(try await claims.claims(consumer: "corpus") == [valid])
+    }
+
     @Test func claimsLedgerEnumeratesAndBulkReleasesPerConsumer() async throws {
         let storage = try makeScratchStorage()
         try await storage.migrate(to: VectorRepresentationClaims.schemaDeclaration)

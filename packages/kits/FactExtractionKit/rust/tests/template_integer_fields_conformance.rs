@@ -1,3 +1,4 @@
+// codechi:test zit
 //! The shared `Tests/Conformance/template_integer_fields_v1.json` vector pins
 //! how a template's integer fields decode: an integral number written as `2.0`
 //! or `4e0` is an integer (as Swift's `JSONDecoder` reads it), a non-integral

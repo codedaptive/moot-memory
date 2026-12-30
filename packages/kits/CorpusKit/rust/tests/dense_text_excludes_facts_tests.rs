@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Whole-content vector lanes embed the record's dense text, not its keyword supplement.
 
 use crate::dense_text::{open, record, NOW};

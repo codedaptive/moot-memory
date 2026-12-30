@@ -1,3 +1,4 @@
+// codechi:test zit
 use crate::provenance::Confirmation;
 
 // --- Confirmation raw values (cookbook §2.5 bits 18-23) ---

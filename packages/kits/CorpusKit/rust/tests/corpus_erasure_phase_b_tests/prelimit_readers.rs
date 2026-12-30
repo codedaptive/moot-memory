@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::*;
 
 // ── S-251 prelimit and reader gates: the direct hybrid, dense and keyword readers ─

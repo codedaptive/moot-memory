@@ -1,3 +1,4 @@
+// codechi:test zit
 use super::support::*;
 
 fn sample_source() -> crate::source_catalog_entry::SourceCatalogEntry {

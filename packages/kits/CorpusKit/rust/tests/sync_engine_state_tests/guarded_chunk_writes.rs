@@ -1,3 +1,4 @@
+// codechi:test rit
 // Past 150 lines: the two § 13.4 lifecycle-guard cases of the inbound seam; the first covers every lifecycle state the guard reads.
 use super::*;
 
@@ -93,7 +94,8 @@ fn guarded_chunk_requires_resolved_lifecycle() {
     corrupt_lifecycle_row(&corrupt.storage);
     let corrupt_spied = Spied::over(&corrupt);
     assert!(
-        CorpusSyncEngineStateStore::new(Arc::clone(&corrupt_spied.storage))
+        CorpusSyncEngineStateStore::open_for_storage(&corrupt_spied.storage)
+            .expect("open the engine state store")
             .state(CorpusSyncEngineKind::Federation)
             .is_err(),
         "precondition: the stored lifecycle is unreadable"

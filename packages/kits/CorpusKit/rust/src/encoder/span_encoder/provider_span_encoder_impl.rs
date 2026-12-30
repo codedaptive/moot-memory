@@ -19,6 +19,10 @@ impl SpanEncoder for ProviderSpanEncoder {
         self.inference.compute_placement()
     }
 
+    fn dead_reason(&self) -> Option<String> {
+        self.inference.dead_reason()
+    }
+
     fn encode_spans(&self, spans: &[&str]) -> Result<Vec<Vec<f32>>, EncoderError> {
         let chunks: Vec<&[&str]> = spans.chunks(self.batch_size).collect();
         let workers = self.threads.min(chunks.len());

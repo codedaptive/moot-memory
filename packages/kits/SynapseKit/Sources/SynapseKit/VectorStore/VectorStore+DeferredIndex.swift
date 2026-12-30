@@ -64,8 +64,9 @@ extension VectorStore {
     /// Rebuild the resident MIH + brute-force index once from the final resident
     /// array snapshot, ending deferred-index mode.
     ///
-    /// An idle window is a no-op only when no publication is owed and no queued
-    /// notification needs installing. A failed publication or caller-transaction
+    /// Every publish leaves the commit observer started. An idle window rebuilds
+    /// nothing only when no publication is owed and no queued notification needs
+    /// installing. A failed publication or caller-transaction
     /// staging requires a full rebuild under its own storage transaction. Success
     /// means that snapshot is installed on this handle, not that later commits
     /// are acknowledged; those follow through their ordered notifications. Failure
@@ -78,6 +79,7 @@ extension VectorStore {
         defer { shadowAdmission?.leaveOrdinary() }
         await _acquirePublicationTurn()
         defer { _releasePublicationTurn() }
+        try await _observeCommittedChangesWithAddresses()
         deferredIndexActive = false
         _discardLocallyMirroredChanges()
         do {

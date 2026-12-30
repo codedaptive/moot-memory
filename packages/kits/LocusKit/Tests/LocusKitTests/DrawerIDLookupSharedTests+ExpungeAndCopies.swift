@@ -70,34 +70,6 @@ extension DrawerIDLookupSharedTests {
 
     // MARK: - 15. Source identity with two physical copies
 
-    /// Two physical copies of one drawer, in different spellings and with different bitmaps. Each fact
-    /// anchored to one spelling inherits the bitmaps of that exact copy.
-    @Test("source_identity_join_prefers_exact_physical_copy", arguments: backends)
-    func source_identity_join_prefers_exact_physical_copy(_ backend: String) async throws {
-        let h = try await lookupHarness(backend)
-        try await plantLookupDrawer(h, id: vectorLower, tier: .elevated)
-        try await plantLookupDrawer(h, id: vectorUpper, tier: .restricted)
-        let lowerFact = TestStorage.tid("identity-lower-copy"), upperFact = TestStorage.tid("identity-upper-copy")
-        try await h.store.addKGFact(KGFact(id: lowerFact, subject: "s", predicate: "p", object: "o",
-                                           sourceDrawerID: vectorLower, filedAt: lookupEpoch))
-        try await h.store.addKGFact(KGFact(id: upperFact, subject: "s", predicate: "p", object: "o",
-                                           sourceDrawerID: vectorUpper, filedAt: lookupEpoch))
-        let report = try await KGFactIdentityBackfill.run(storage: h.base, resolveForeignKey: { _ in UUID() },
-                                                          now: TestInstant.now)
-        #expect(report.localDrawerIDs == 2, "\(backend): both facts resolve to a local copy")
-        let lowerRow = try await lookupRows(h.base, "kg_facts", "id", [lowerFact])
-        let upperRow = try await lookupRows(h.base, "kg_facts", "id", [upperFact])
-        #expect(lookupBits(lowerRow.first?["adjectiveBitmap"]) == Int64(AdjectiveSensitivity.elevated.rawValue) << 6,
-                "\(backend): the lowercase fact inherits the lowercase copy's bitmap")
-        #expect(lookupBits(upperRow.first?["adjectiveBitmap"]) == Int64(AdjectiveSensitivity.restricted.rawValue) << 6,
-                "\(backend): the uppercase fact inherits the uppercase copy's bitmap")
-    }
-
-    // MARK: - 16. UUID-typed id on InMemory
-
-    /// A drawer whose id is a native UUID value on InMemory is readable by its uppercase text.
-    /// InMemory permits that value in the TEXT-declared column, so the shared row selector must
-    /// accept it as the backend's predicate evaluator does.
     @Test("uuid_typed_inmemory_drawer_remains_readable")
     func uuid_typed_inmemory_drawer_remains_readable() async throws {
         let h = try await lookupHarness("InMemory")

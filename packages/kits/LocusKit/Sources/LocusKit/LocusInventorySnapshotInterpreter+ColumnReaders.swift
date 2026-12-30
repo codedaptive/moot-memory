@@ -74,16 +74,26 @@ extension LocusInventorySnapshotInterpreter {
         return value
     }
 
+    /// Requires a native timestamp or valid ISO8601 text; otherwise throws a corrupt-row error.
     static func timestamp(_ row: StorageRow, _ table: String, _ column: String) throws -> Date {
-        guard case .timestamp(let value)? = row[column] else { throw corrupt(table, column, "must be a timestamp") }
-        return value
+        switch row[column] {
+        case .timestamp(let value): return value
+        case .text(let text):
+            guard let date = ISO8601.date(from: text) else {
+                throw corrupt(table, column, "must be a timestamp or ISO8601 text")
+            }
+            return date
+        default: throw corrupt(table, column, "must be a timestamp")
+        }
     }
 
+    /// Reads a timestamp or ISO8601 text, returning nil for missing cells, null or unparseable text.
     static func optionalTimestamp(_ row: StorageRow, _ table: String, _ column: String) throws -> Date? {
         guard let value = row[column] else { return nil }
         switch value {
         case .null: return nil
         case .timestamp(let result): return result
+        case .text(let text): return ISO8601.date(from: text)
         default: throw corrupt(table, column, "must be a timestamp or null")
         }
     }

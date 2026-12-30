@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Pins the PostgreSQL statements of the VectorStore v5 → v6 hop.
 //! The Swift port asserts the same statements.
 

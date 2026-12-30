@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Gate for LOCUSKIT_SPEC B-11: the scan bound counts admissible rows.
 //!
 //! One drawer in room `solo` filed before 300 drawers in room `crowd`: the

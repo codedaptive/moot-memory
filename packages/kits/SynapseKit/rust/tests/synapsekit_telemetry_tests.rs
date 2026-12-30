@@ -1,3 +1,4 @@
+// codechi:test rit
 // Over 150 lines: `in_child` re-runs each test by the path `module_path!()` gives in this
 // module, so every test must stay in this one module; moving them would change logic.
 

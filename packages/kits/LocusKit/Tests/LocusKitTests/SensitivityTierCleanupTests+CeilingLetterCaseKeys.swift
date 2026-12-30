@@ -24,7 +24,7 @@ extension SensitivityTierCleanupTests {
         let url = TestStorage.tempURL()
         let base = TestStorage.sqlite(url)
         try await base.open(schema: Self.probeSchema)
-        let ceiling = SensitivityFilteredStorage(wrapping: base, ceiling: .elevated)
+        let ceiling = SensitivityFilteredStorage(wrapping: base, ceiling: .elevated, now: TestInstant.clock)
         // A secret bitmap the ceiling must refuse. Guards against a case variant
         // of the key passing the ceiling and SQLite storing it under the real column.
         let secret = TypedValue.bitmap(48 << 6)

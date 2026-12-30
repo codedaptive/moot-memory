@@ -1,3 +1,4 @@
+// codechi:test rit
 //! A peer's delete_sync of a gone drawer is ledgered; a live drawer's is not.
 
 use persistence_kit::*;

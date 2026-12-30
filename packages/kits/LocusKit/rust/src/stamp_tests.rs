@@ -1,3 +1,4 @@
+// codechi:test rit
 use substrate_types::hlc::HLCGenerator;
 
 use crate::error::LocusKitError;

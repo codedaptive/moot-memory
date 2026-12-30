@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Interrupted-lifecycle cases: partial shadow rows, and recall across a swap.
 
 use super::*;

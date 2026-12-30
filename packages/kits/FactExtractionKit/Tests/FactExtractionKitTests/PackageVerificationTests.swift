@@ -5,12 +5,6 @@ import ModelRuntimeKit
 import Testing
 @testable import FactExtractionKitProviders
 
-/// The checks around a model load: a Bonsai judge re-verifies its files
-/// before the call that compiles its model, and the NuExtract runtime backend
-/// after every new worker launch. Rust twins: `fact_judge_package.rs`
-/// (re-verify before load) and `runtime_fact_extractor_mootai_tests.rs`
-/// (`runtime_fact_extractor`'s `mootai_host_tests`:
-/// `a_file_changed_before_a_new_mootai_launch_fails_that_generation_and_every_later_one`).
 @Suite("Package verification around a load")
 struct PackageVerificationTests {
     /// Records each check and each scoring call, in order.
@@ -64,12 +58,11 @@ struct PackageVerificationTests {
         func stop() { running = false }
     }
 
-    /// Rust twin: `a_file_changed_before_a_new_mootai_launch_fails_that_generation_and_every_later_one`.
-    @Test("A file changed before a new mootai launch fails that generation and every later one")
-    func aFileChangedBeforeANewMootAILaunchFailsThatGenerationAndEveryLaterOne() async throws {
+    private func fixture(packageID: String? = nil) async throws ->
+        (root: URL, weights: URL, extractor: CountingExtractor, backend: any ModelRuntimeBackend,
+         generate: () async throws -> RuntimeGeneration) {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("launch-verify-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
         let weights = root.appendingPathComponent("weights.bin")
         try Data("weights".utf8).write(to: weights)
         let asset = ModelAsset(name: "model/weights.bin", path: weights.path,
@@ -77,7 +70,7 @@ struct PackageVerificationTests {
         let draft = ModelPackageDescriptor(packageID: "", checkpointRevision: "r", assets: [asset], tokenizerHash: "",
             architecture: "a", precision: "p", backendABI: "b", adapterVersion: "v", supportedTaskKinds: ["structured-generation"],
             languages: ["en"], inputLimit: 64, outputLimit: 64, installedBytes: 7, estimatedPeakBytes: 7)
-        let descriptor = ModelPackageDescriptor(packageID: try draft.derivedPackageID(), checkpointRevision: "r",
+        let descriptor = ModelPackageDescriptor(packageID: try packageID ?? draft.derivedPackageID(), checkpointRevision: "r",
             assets: [asset], tokenizerHash: "", architecture: "a", precision: "p", backendABI: "b", adapterVersion: "v",
             supportedTaskKinds: ["structured-generation"], languages: ["en"], inputLimit: 64, outputLimit: 64,
             installedBytes: 7, estimatedPeakBytes: 7)
@@ -92,6 +85,14 @@ struct PackageVerificationTests {
             try await backend.generate(StructuredGenerationRequest(requestID: UUID(), renderedInput: prompt,
                 maximumOutputTokens: 64, deadline: Date(timeIntervalSinceNow: 60)))
         }
+        return (root, weights, extractor, backend, generate)
+    }
+
+    /// Rust twin: `a_file_changed_before_a_new_mootai_launch_fails_that_generation_and_every_later_one`.
+    @Test("A file changed before a new mootai launch fails that generation and every later one")
+    func aFileChangedBeforeANewMootAILaunchFailsThatGenerationAndEveryLaterOne() async throws {
+        let (root, weights, _, backend, generate) = try await fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
         _ = try await generate()
         // The same mootai child keeps running: no second check while it lives.
         try Data("weighTs".utf8).write(to: weights)
@@ -101,5 +102,16 @@ struct PackageVerificationTests {
         await #expect(throws: RuntimeFailure.assetMismatch) { _ = try await generate() }
         try Data("weights".utf8).write(to: weights)
         await #expect(throws: RuntimeFailure.assetMismatch) { _ = try await generate() }
+    }
+
+    /// Rust twin: `an_invalid_identity_after_a_mootai_launch_is_refused_as_unsupported_package`.
+    @Test("An invalid identity found after a mootai launch is refused as unsupportedPackage, then for good")
+    func anInvalidIdentityAfterAMootAILaunchIsRefusedAsUnsupportedPackage() async throws {
+        let (root, _, extractor, _, generate) = try await fixture(packageID: "wrong")
+        defer { try? FileManager.default.removeItem(at: root) }
+        await #expect(throws: RuntimeFailure.unsupportedPackage) { _ = try await generate() }
+        #expect(await extractor.launches == 1)
+        await #expect(throws: RuntimeFailure.unsupportedPackage) { _ = try await generate() }
+        #expect(await extractor.launches == 1)
     }
 }

@@ -42,8 +42,8 @@ public final class CoreAIPairInference: PairInference, @unchecked Sendable {
     /// profile's `maxSequence`, so the factory's clamp does not fire.
     public var fixedLength: Int? { ladder.maxLength }
 
-    private let embed: CoreAIEntrypointModel
-    private let encode: CoreAIEntrypointModel
+    let embed: CoreAIEntrypointModel
+    let encode: CoreAIEntrypointModel
     /// The shapes both assets carry (the embed asset's ladder).
     let ladder: ShapeLadder
     /// The pair tokenizer, `maxTokens` = the profile's `maxSequence`.
@@ -55,23 +55,17 @@ public final class CoreAIPairInference: PairInference, @unchecked Sendable {
     /// the engine retry and the reported fallback in the order neural-engine,
     /// gpu, cpu). The caller always names the unit; the factories default it
     /// to the engine.
-    ///
-    /// - Throws: `EncoderError.modelUnavailable` when either asset is missing,
-    ///   `EncoderError.loadFailed` when the framework rejects one, one lacks a
-    ///   prefixed entrypoint, its inputs or its output, or the two carry
-    ///   different shapes, `EncoderError.deadlineExceeded` when a load attempt
-    ///   did not return within its bound (`CoreAICallBounds`).
     public init(modelDirectory: URL, profile: CrossEncoderProfile, tokenizer: WordPieceTokenizer,
                 computeUnit: ComputePlacement.Unit) async throws {
         let assets = try CoreAITwoAssetNames(artifactName: profile.artifactName).locate(in: modelDirectory)
-        self.embed = try await CoreAIEntrypointModel(
-            assetURL: assets.embed, modelID: profile.modelID, functionPrefix: CoreAITwoAssetNames.embedFunctionPrefix,
-            inputNames: [Self.inputHiName, Self.inputLoName, Self.tokenTypeIDsName],
-            outputName: Self.embeddingsName, computeUnit: computeUnit)
-        self.encode = try await CoreAIEntrypointModel(
-            assetURL: assets.encode, modelID: profile.modelID, functionPrefix: CoreAITwoAssetNames.encodeFunctionPrefix,
-            inputNames: [Self.embeddingsName, Self.attentionMaskName],
-            outputName: Self.logitsName, computeUnit: computeUnit)
+        let models = try await CoreAIEntrypointModel.load(
+            [CoreAIEntrypointAsset(url: assets.embed, functionPrefix: CoreAITwoAssetNames.embedFunctionPrefix,
+                                   inputNames: [Self.inputHiName, Self.inputLoName, Self.tokenTypeIDsName],
+                                   outputName: Self.embeddingsName),
+             CoreAIEntrypointAsset(url: assets.encode, functionPrefix: CoreAITwoAssetNames.encodeFunctionPrefix,
+                                   inputNames: [Self.embeddingsName, Self.attentionMaskName], outputName: Self.logitsName)],
+            modelID: profile.modelID, computeUnit: computeUnit)
+        (self.embed, self.encode) = (models[0], models[1])
         self.ladder = try Self.matchedShapes(embed: embed.ladder, encode: encode.ladder)
         self.tokenizer = tokenizer
         self.modelID = profile.modelID
@@ -89,9 +83,8 @@ public final class CoreAIPairInference: PairInference, @unchecked Sendable {
         return embed
     }
 
-    /// Where the assets were loaded to run: the embed asset's placement when
-    /// it is a fallback, else the encode asset's, so a fallback on either is
-    /// reported.
+    public var deadReason: String? { embed.gate.deadReason ?? encode.gate.deadReason }
+
     public func computePlacement() async -> ComputePlacement? {
         let embedPlacement = await embed.computePlacement()
         return embedPlacement.fallbackReason != nil ? embedPlacement : await encode.computePlacement()
@@ -113,13 +106,6 @@ public final class CoreAIPairInference: PairInference, @unchecked Sendable {
 
     /// One chunk through embed then encode on its shape's entrypoints: read
     /// the `[B]` logits back and keep the real rows'.
-    ///
-    /// - Throws: `EncoderError.modelDead` once either model is dead,
-    ///   `EncoderError.deadlineExceeded` when a lookup or a prediction overran
-    ///   its bound, `EncoderError.inferenceFailed` when an output has the
-    ///   wrong shape or otherwise (a `CancellationError` Core AI threw
-    ///   included), or `CancellationError` when the caller was cancelled
-    ///   (`CoreAIEntrypointModel.run`).
     func logits(for batch: BatchInputs) async throws -> [Float] {
         let embedded = try await embed.run(
             shape: batch.shape,

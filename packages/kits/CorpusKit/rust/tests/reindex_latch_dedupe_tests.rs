@@ -1,3 +1,4 @@
+// codechi:test rit
 //! reindex_latch_dedupe_tests.rs — manifest-flag dedupe for the reindex latch.
 //!
 //! Discriminating tests for the manifest-flag dedupe in

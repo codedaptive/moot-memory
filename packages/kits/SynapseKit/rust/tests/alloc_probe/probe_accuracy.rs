@@ -1,3 +1,4 @@
+// codechi:test zut
 //! The probe's own checks: it counts the blocks it is asked about, and only on
 //! the measuring thread.
 

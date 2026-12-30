@@ -1,3 +1,4 @@
+// codechi:test zut
 //! Each scratch guard names a distinct directory under the system temp directory.
 
 use crate::scratch;

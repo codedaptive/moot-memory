@@ -1,3 +1,4 @@
+// codechi:test zit
 //! add_payload and add_payloads refuse non-finite floats; binary writes are unaffected.
 
 use super::*;

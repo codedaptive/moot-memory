@@ -14,15 +14,10 @@ extension RoomTopicStore {
         let model = try Self.modelID(roomID: roomID)
         let epoch = try await serving(model)
         guard let (old, _) = try await load(model, epoch) else { return currentDocuments.count >= 3 }
-        let live = Dictionary(uniqueKeysWithValues: currentDocuments.map { ($0.id, $0) })
-        let previous = Set(old.members.map(\.id))
-        // Re-bin and changed/revoked source authority cannot wait for drift.
-        if old.members.contains(where: { member in
-            guard let row = live[member.id] else { return false }
-            return row.chestID != member.chestID || row.revision != member.revision || row.digest != member.digest
-        }) { return true }
-        let delta = previous.symmetricDifference(Set(live.keys)).count
-        return delta * 10 >= max(1, old.members.count)
+        return topicBasisNeedsRebuild(old.members, live: currentDocuments.map {
+            .init(id: $0.id, chestID: $0.chestID, revision: $0.revision, digest: $0.digest,
+                  state: $0.rawState, tier: $0.rawSensitivity)
+        })
     }
 
     public func owedRooms(_ rooms: [String: String]) async throws -> [String] {

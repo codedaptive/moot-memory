@@ -153,6 +153,7 @@ impl VectorStore {
         #[cfg(test)]
         self.run_write_mirror_interleave(WriteMirrorSite::Committed)?;
 
+        if !binary_records.is_empty() { self.ensure_commit_observer()?; }
         {
             let mut state = self.state.lock().map_err(|_| {
                 SynapseKitError::StoreUnavailable("VectorStore: index mutex poisoned".into())

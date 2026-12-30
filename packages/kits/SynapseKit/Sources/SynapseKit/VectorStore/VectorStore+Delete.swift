@@ -28,13 +28,10 @@ extension VectorStore {
         defer { shadowAdmission?.leaveOrdinary() }
         // Publish any in-flight deferred burst first (see deleteVector).
         if deferredIndexDirty { try await publishResidentIndex() }
-        _ = try await storage.rowStore.delete(
-            table: "vectors",
-            where: .and([
-                .eq(Column(table: "vectors", name: "item_id"), .text(itemID)),
-                .eq(Column(table: "vectors", name: "model_id"), .text(modelID))
-            ])
-        )
+        try await _deleteRowsWithCredit(where: .and([
+            .eq(Column(table: "vectors", name: "item_id"), .text(itemID)),
+            .eq(Column(table: "vectors", name: "model_id"), .text(modelID))
+        ]))
         residentRevision.bump()
         await _acquirePublicationTurn()
         defer { _releasePublicationTurn() }
@@ -58,7 +55,13 @@ extension VectorStore {
         if indexBuilt {
             // Resolve the item's live keys through the brute-force index's
             // per-item slot map (the backing store for both indexes).
-            let removed = try await _tombstoneResident(itemID: itemID) { $0.modelID == modelID }
+            let removed: UInt32
+            do {
+                removed = try await _tombstoneResident(itemID: itemID) { $0.modelID == modelID }
+            } catch {
+                _markPublicationOwed(for: [])
+                throw error
+            }
             if removed > 0 {
                 liveBinaryCount = liveBinaryCount > removed ? liveBinaryCount - removed : 0
                 _selectIndex()
@@ -106,6 +109,7 @@ extension VectorStore {
     public func destroyAllVectors() async throws {
         try shadowAdmission?.enterOrdinary()
         defer { shadowAdmission?.leaveOrdinary() }
+        try await _recordCommitAddressesIfObserving()
         _ = try await storage.rowStore.delete(
             table: "vectors",
             where: .like(Column(table: "vectors", name: "id"), "%")

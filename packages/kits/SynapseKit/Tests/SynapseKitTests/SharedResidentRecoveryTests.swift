@@ -5,7 +5,7 @@
 //
 // A failed publication leaves the handle owed. The next publish rebuilds the
 // serving resident state from the committed `vectors` rows, so it serves what
-// is committed and nothing that was rolled back. Eight roots, each with a Rust
+// is committed and nothing that was rolled back. Nine roots, each with a Rust
 // twin of the same snake_case name (R-14 / R-260):
 //   failedPublishRetryServesCommittedRows   failed publish, retry serves the committed rows
 //   rolledBackStagingIsAbsentAfterPublish   rolled-back caller staging is never served
@@ -15,7 +15,11 @@
 //   shadowTransactionKeepsServingGraphResident    a committed shadow float batch leaves the serving graph resident (B-16a)
 //   recoveryPreservesCumulativeShadowPeak         the shadow peak counts committed writes and survives recovery (B-16a)
 //   retiredGenerationDeleteKeepsServingLanes      a retired-generation delete leaves the serving float lane and graph resident
-// A ninth, racingWriteSurvivesRecovery (a committed write forces recovery to
+//   foreignCommitInAddPayloadsWindowServesCommittedRow a foreign commit in the batch window is served on return
+// Its Rust twin, foreign_commit_in_add_payloads_window_serves_committed_row, is in
+// rust/src/vector_store/write_mirror_tests/add_payloads_window.rs and covers the committed seam only;
+// Rust has no float-apply suspension.
+// A tenth, racingWriteSurvivesRecovery (a committed write forces recovery to
 // reread before installation), races a real writer task against recovery and is
 // in the integration group:
 // Tests/Integration/SynapseKitIntegrationTests/SharedResidentRecoveryIntegrationTests.swift.
@@ -32,7 +36,7 @@
 //
 // This file declares the suite and its traits. Its cases live in extensions, one
 // file per behaviour: +FailedPublish, +Notifications, +DeleteNotification,
-// +ServingLanes and +RetiredGeneration. Its member alias is in +Fixtures. Shared
+// +ServingLanes, +RetiredGeneration and +AddPayloadsWindow. Its member alias is in +Fixtures. Shared
 // fixtures: SynapseKitTestSupport+*.swift.
 
 import Testing

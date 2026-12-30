@@ -1,5 +1,6 @@
 import FactExtractionKit
 import ModelRuntimeKit
+import ModelRuntimeKitProviders
 
 #if os(macOS) && canImport(CoreAI)
 import CoreAI
@@ -31,31 +32,26 @@ enum ArcticGraphForm: Equatable {
     /// moves down from it.
     var unit: FactComputeUnit { self == .standalone ? .gpu : .neuralEngine }
 
-    /// The graph for each of `lengths` with its id form, keyed by length:
-    /// `load` gets the form's entrypoint for that length, and every head in
-    /// `headOrder` must be among the graph's `outputs`. A standalone graph's
-    /// form is `.int32IDs` and neither its `inputs` nor `tokenizer` is read; a
-    /// finder member's is read from its `inputs` and its `tokenizer` file
-    /// (`ArcticIDForm.member`).
-    ///
-    /// - Throws: when `load` returns no graph, `RuntimeFailure.unsupportedPackage`
-    ///   for `.standalone` and `RuntimeFailure.assetMismatch` for `.finderMember`
-    ///   (R-347); `RuntimeFailure.assetMismatch` in both forms when a graph lacks
-    ///   a head in `headOrder`, and for `.finderMember` when a graph's inputs
-    ///   are neither member form, or are the Int16 form in a `tokenizer.json`
-    ///   member (`ArcticIDForm.member`); an error `load` throws passes unchanged.
-    func graphs<Graph>(lengths: [Int], headOrder: [String], tokenizer: ArcticMemberTokenizer.File,
-                       outputs: (Graph) -> [String],
-                       inputs: (Graph) -> [String: GraphInput],
-                       load: (String) throws -> Graph?) throws -> [Int: (graph: Graph, ids: ArcticIDForm)] {
-        var graphs: [Int: (graph: Graph, ids: ArcticIDForm)] = [:]
+    func functions<Graph>(lengths: [Int], load: (String) throws -> Graph?) throws -> [Int: Graph] {
+        var functions: [Int: Graph] = [:]
         for length in lengths {
             guard let graph = try load(entrypoint(length: length)) else {
                 throw self == .standalone ? RuntimeFailure.unsupportedPackage : RuntimeFailure.assetMismatch
             }
+            functions[length] = graph
+        }
+        return functions
+    }
+
+    func graphs<Graph>(_ functions: [Int: Graph], headOrder: [String], tokenizer: ArcticMemberTokenizer.File,
+                       outputs: (Graph) -> [String],
+                       inputs: (Graph) -> [String: CoreAIValueDescription]) throws -> [Int: (graph: Graph, ids: ArcticIDForm)] {
+        var graphs: [Int: (graph: Graph, ids: ArcticIDForm)] = [:]
+        for (length, graph) in functions {
             guard Set(headOrder).isSubset(of: Set(outputs(graph))) else { throw RuntimeFailure.assetMismatch }
             graphs[length] = (graph, self == .standalone
-                ? .int32IDs : try ArcticIDForm.member(inputs(graph), length: length, tokenizer: tokenizer))
+                ? try ArcticIDForm.standalone(inputs(graph), length: length)
+                : try ArcticIDForm.member(inputs(graph), length: length, tokenizer: tokenizer))
         }
         return graphs
     }

@@ -1,3 +1,4 @@
+// codechi:test rit
 //! `insert_capture_batch`: a mixed batch written in input order, and its non-empty field checks.
 use super::*;
 

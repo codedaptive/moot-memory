@@ -54,8 +54,6 @@ struct DrawerFingerprintConformanceTests {
         #expect(vector.cases.count == 3)
         for item in vector.cases {
             let estate = try #require(UUID(uuidString: item.estateUUID), "\(item.name): estate")
-            // The stores pass `uuidString` (DrawerStore, AccessFieldRepair,
-            // DrawerFingerprintRefresh); seedText pins its letter case.
             #expect(estate.uuidString == item.seedText, "\(item.name): seed text")
             let families = EstateFingerprintFamilies(estateUUID: estate.uuidString)
             let computed = Self.hex(families.fingerprint(of: try Self.drawer(item)).toBytes())

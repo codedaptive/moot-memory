@@ -118,6 +118,12 @@ pub use direct_spans::SpanVectorHit;
 mod container_vectors;
 mod get_payload;
 mod vectors_for_item;
+mod exact_key_columns;
+mod decode_exact_key;
+mod vector_positions;
+mod delete_undecodable_vectors;
+mod has_serving_vectors;
+mod vector_keys;
 mod shared_registry;
 mod resident_float_indices;
 use resident_float_indices::ResidentFloatIndices;
@@ -148,6 +154,8 @@ mod shadow_mutation;
 mod shared_registry_tests;
 #[cfg(test)]
 mod append_tests;
+#[cfg(test)]
+mod open_scans_tests;
 #[cfg(test)]
 mod float_coherence_tests;
 #[cfg(test)]
@@ -182,6 +190,7 @@ mod prepare_schema_ledger_for;
 mod row_predicate;
 mod session_effects;
 mod commit_observer;
+mod commit_inventory;
 mod commit_staging;
 mod recovery;
 mod commit_notifications;
@@ -226,6 +235,7 @@ mod float_records;
 mod serving_gen_predicate;
 mod generation_routing;
 mod binary_records;
+mod sidecar_count_matches;
 mod tombstones;
 mod begin_shadow_generation;
 mod publish_shadow_generation;

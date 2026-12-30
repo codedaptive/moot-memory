@@ -1,12 +1,11 @@
 use std::collections::BTreeMap;
-use std::sync::Arc;
+use crate::setup::storage;
 
 use corpus_kit::{
     default_keyword_tokens, recall, BundleStore, Chunk, CorpusContentEngine,
     EmbeddingModelConfig, FloatLaneOutcome, HybridRecallConfiguration, InvertedIndexStore,
 };
 use engram_lib::Engram;
-use persistence_kit::{inmemory::InMemoryStorage, Storage};
 use queuekit::HLC;
 use synapsekit::engine::mih::MIHBandCount;
 use synapsekit::{EmbeddingProvider, FloatMetric, SynapseKitError, VectorStore};
@@ -45,15 +44,9 @@ impl EmbeddingProvider for FixtureProvider {
     }
 }
 
-fn storage() -> Arc<dyn Storage> {
-    Arc::new(InMemoryStorage::with_estate(Uuid::new_v4()))
-}
-
 fn engine(population: usize) -> CorpusContentEngine {
-    // CandleNL is the existing Rust carrier for a non-trainable custom provider;
-    // Swift's randomIndexing carrier accepts the same non-trainable fixture.
     let subject = CorpusContentEngine::standalone_on(storage(), vec![
-        EmbeddingModelConfig::CandleNL { provider: Box::new(FixtureProvider) },
+        EmbeddingModelConfig::Pretrained { provider: Box::new(FixtureProvider) },
     ]).expect("open canonical engine");
     for text in &TEXTS[..population] {
         subject.ingest(text, text, NOW).expect("index canonical content");

@@ -789,6 +789,10 @@ impl DrawerStore for SqliteDrawerStore {
         self.0.count_tunnel_rows()
     }
 
+    fn count_tunnel_states(&self) -> Result<crate::status_counts::TunnelStateCounts, LocusKitError> {
+        self.0.count_tunnel_states()
+    }
+
     fn count_kg_fact_rows(&self) -> Result<usize, LocusKitError> {
         self.0.count_kg_fact_rows()
     }

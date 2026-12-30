@@ -12,11 +12,6 @@ private let checkpointAnswer = WalCheckpointResult(busy: true, log: 7, checkpoin
 
 extension StorageWrapperForwardingTests {
 
-    /// A test double that delegates its implemented members to `base`, except for
-    /// scripted `encryptionPending`, `hasNoTables()` and `auditTableExists()` outcomes,
-    /// and `checkpointWAL(mode:)`, which it answers itself with `checkpointAnswer`.
-    /// It records selected calls, including bulk-write options and the checkpoint
-    /// mode, so a test can see what the wrapper handed to it.
     final class RecordingStorage: Storage, @unchecked Sendable {
         let base: any Storage
         /// The answer the double gives for `encryptionPending`. A wrapper that
@@ -26,16 +21,22 @@ extension StorageWrapperForwardingTests {
         /// the real base's fact. A wrapper must preserve either outcome unchanged.
         let hasNoTablesOutcome: Result<Bool, StorageError>?
         let auditTableExistsOutcome: Result<Bool, StorageError>?
+        let databaseHasUserTablesOutcome: Result<Bool, StorageError>?
+        let openExistingForUpgradeOutcome: Result<Void, StorageError>?
         private let lock = NSLock()
         private var recorded: [String] = []
 
         init(base: any Storage, encryptionPending: Bool = false,
              hasNoTablesOutcome: Result<Bool, StorageError>? = nil,
-             auditTableExistsOutcome: Result<Bool, StorageError>? = nil) {
+             auditTableExistsOutcome: Result<Bool, StorageError>? = nil,
+             databaseHasUserTablesOutcome: Result<Bool, StorageError>? = nil,
+             openExistingForUpgradeOutcome: Result<Void, StorageError>? = nil) {
             self.base = base
             self.encryptionPending = encryptionPending
             self.hasNoTablesOutcome = hasNoTablesOutcome
             self.auditTableExistsOutcome = auditTableExistsOutcome
+            self.databaseHasUserTablesOutcome = databaseHasUserTablesOutcome
+            self.openExistingForUpgradeOutcome = openExistingForUpgradeOutcome
         }
 
         var calls: [String] { lock.lock(); defer { lock.unlock() }; return recorded }
@@ -51,6 +52,13 @@ extension StorageWrapperForwardingTests {
         func openExisting(schema: SchemaDeclaration) async throws {
             note("openExisting")
             try await base.openExisting(schema: schema)
+        }
+        func openExistingForUpgrade(schema: SchemaDeclaration) async throws {
+            note("openExistingForUpgrade \(schema.kitID)")
+            guard let openExistingForUpgradeOutcome else {
+                return try await base.openExistingForUpgrade(schema: schema)
+            }
+            try openExistingForUpgradeOutcome.get()
         }
         func tableExists(_ name: String) async throws -> Bool {
             note("tableExists \(name)")
@@ -109,6 +117,11 @@ extension StorageWrapperForwardingTests {
             note("auditTableExists")
             guard let auditTableExistsOutcome else { return try await base.auditTableExists() }
             return try auditTableExistsOutcome.get()
+        }
+        func databaseHasUserTables() async throws -> Bool {
+            note("databaseHasUserTables")
+            guard let databaseHasUserTablesOutcome else { return try await base.databaseHasUserTables() }
+            return try databaseHasUserTablesOutcome.get()
         }
     }
 }

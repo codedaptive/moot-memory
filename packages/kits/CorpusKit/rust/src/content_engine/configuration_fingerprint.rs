@@ -58,8 +58,7 @@ impl CorpusContentEngine {
                         provider.model_version().to_string(),
                         true,
                     ),
-                    // CandleNL: the provider carries its own model identity.
-                    EmbeddingModelConfig::CandleNL { provider } => (
+                    EmbeddingModelConfig::Pretrained { provider } => (
                         provider.model_id().to_string(),
                         provider.model_version().to_string(),
                         false,

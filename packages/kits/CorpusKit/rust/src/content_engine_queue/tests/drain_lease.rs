@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::super::*;
 use crate::{
     content::CorpusContentStore, CorpusContentChange, CorpusContentConfiguration,
@@ -101,7 +102,7 @@ fn killed_peers_claim_is_reclaimed_when_the_drainer_takes_the_lease_back() {
         ))
         .expect("open sqlite"),
     );
-    storage.migrate(&crate::standalone_declaration(false)).expect("content schema");
+    crate::schema_profile::test_profile_store::migrate_standalone_profile(storage.as_ref(), false);
     let source = Arc::new(CorpusDocumentStore::new(Arc::clone(&storage)));
     let record = source
         .put("peer killed after claiming reference", "drawer-peer-killed", NOW_MILLIS)

@@ -1,6 +1,9 @@
 // run_import_drain_loop.rs: `run_import_drain_loop`, the import drain worker's loop.
 
 use super::*;
+use crate::drain_claim_gate::{refused_claim, refused_pass};
+use crate::DrainClaimSite;
+use queuekit::QueueClaimGate;
 
 /// The IMPORT poll drain loop body — the discrete bulk-import twin of
 /// `run_ingest_drain_loop`. Same shape: lease-guarded single drainer,
@@ -12,15 +15,22 @@ use super::*;
 /// mid-import leaves durable "cur" rows; the next entry into holding reclaims
 /// them to "new" so the import resumes where it died. It holds the queue weakly
 /// and releases it before the corpus, as the encode loop does.
+///
+/// Each pass asks the claim gate at its start and again right before its claim;
+/// a no at either ask releases a held lease and waits out the retry pause.
 pub(super) fn run_import_drain_loop(
     corpus: Weak<Corpus>,
     queue: Weak<IngestQueue>,
     stop: Arc<AtomicBool>,
     lease: Option<DrainLease>,
+    claim_gate: Option<Arc<dyn QueueClaimGate>>,
     #[cfg(test)] standby_trace: Arc<StandbyTrace>,
 ) {
     let mut held_lease_at: Option<f64> = None;
     while !stop.load(Ordering::SeqCst) {
+        if refused_pass(claim_gate.as_ref(), lease.as_ref(), &mut held_lease_at, &stop) {
+            continue;
+        }
         if let Some(lease) = &lease {
             let now = wall_now_secs();
             let refresh_due = held_lease_at
@@ -68,6 +78,11 @@ pub(super) fn run_import_drain_loop(
                     held_lease_at = Some(now);
                 }
             }
+        }
+        if refused_claim(
+            DrainClaimSite::CorpusImport, claim_gate.as_ref(), lease.as_ref(), &mut held_lease_at, &stop,
+        ) {
+            continue;
         }
         let Some(corpus) = corpus.upgrade() else {
             break;

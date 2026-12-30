@@ -108,7 +108,12 @@ impl VectorStore {
         state.store_revision = state.store_revision.wrapping_add(1);
     }
 
+    /// Open a durable mutation, holding recovery installs off until the guard drops.
+    /// Takes the state lock: never call it with that lock held.
     pub(super) fn begin_durable_mutation(&self) -> Result<DurableMutation<'_>, SynapseKitError> {
+        // Every store-issued delete passes through here. Its SQLite notification
+        // carries only the row id, so the addresses are recorded before it runs.
+        self.ensure_commit_inventory_if_observing()?;
         let mut state = self.state.lock()
             .map_err(|e| SynapseKitError::StoreUnavailable(e.to_string()))?;
         state.store_revision = state.store_revision.wrapping_add(1);

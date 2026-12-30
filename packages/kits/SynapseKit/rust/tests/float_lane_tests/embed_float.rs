@@ -1,3 +1,4 @@
+// codechi:test rit
 //! embed_float: the pooled vector, empty input, the default opt-out.
 
 use super::*;

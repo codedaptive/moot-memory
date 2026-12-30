@@ -1,3 +1,4 @@
+// codechi:test rit
 //! BruteForceIndex, MIHIndex and VectorStore::find_nearest return the expected
 //! ordered top-K.
 

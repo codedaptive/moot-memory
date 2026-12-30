@@ -1,3 +1,4 @@
+// codechi:test rit
 //! S-3: a drawer that was ever accepted is never expunged.
 use super::*;
 

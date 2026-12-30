@@ -39,8 +39,8 @@ enum JudgeGate {
     /// after the package's first scored call (nil when none was recorded).
     ///
     /// - Throws: `JudgeValidationFailure` naming the package and every failed case.
-    static func run(_ package: FactJudgePackage, name: String) async throws -> ModelPlacement? {
-        let url = package.directory.appendingPathComponent("reference_vectors.json")
+    static func run(_ package: FactJudgePackage, labDirectory: URL, name: String) async throws -> ModelPlacement? {
+        let url = labDirectory.appendingPathComponent("reference_vectors.json")
         let vectors = try JSONDecoder().decode(Vectors.self, from: Data(contentsOf: url))
         var failures: [String] = []
         var placement: ModelPlacement?

@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Liveness: store listing and counts admit only Cluster A, on both stores.
 
 use locus_kit::estate::Estate;

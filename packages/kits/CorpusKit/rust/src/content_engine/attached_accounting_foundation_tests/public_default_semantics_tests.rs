@@ -1,3 +1,4 @@
+// codechi:test zit
 // public_default_semantics_tests.rs: the public counts and basis paths keep their default semantics.
 
 use crate::basis_store::BasisStore;

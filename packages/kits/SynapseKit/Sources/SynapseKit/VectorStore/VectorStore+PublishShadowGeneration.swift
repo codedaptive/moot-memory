@@ -37,6 +37,7 @@ extension VectorStore {
 
         try shadowAdmission?.enterOrdinary()
         defer { shadowAdmission?.leaveOrdinary() }
+        try await _observeCommittedChangesWithAddresses()
         // Collect the shadow generation for each model before the flip.
         var shadowByModel: [String: Int64] = [:]
         for modelID in modelIDs {

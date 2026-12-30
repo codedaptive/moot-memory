@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The demotion is a move the lifecycle table admits.
 //!
 //! The demotion passes the table check (LOCUSKIT_SPEC § FACT_SOURCE_REGRADE, Scope, Accepted facts)

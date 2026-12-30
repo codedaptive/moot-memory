@@ -14,9 +14,6 @@ impl CorpusContentEngine {
     /// publish flips the serving generation and writes those basis rows in one
     /// transaction, so a reindex never persists a basis apart from its
     /// generation, then the HNSW graph is rebuilt from the new serving rows.
-    /// Non-trainable slots (stateless / Deterministic / CandleNL) write
-    /// directly to the serving generation; the deferred-index bracket batches
-    /// their resident-index updates.
     ///
     /// Before anything else the call finds the building shadows this job owns
     /// (SPEC B-30): the trainable slot models whose registry row is `building`.
@@ -72,22 +69,21 @@ impl CorpusContentEngine {
                 .filter_map(|id| records.get(id))
                 .map(|record| (record.id.as_str(), default_keyword_tokens(&lexical_index_text(record))))
                 .collect();
-            // One estate transaction per chunk: the chunk's postings commit
-            // together, and the estate's other writers wait for the commit.
             let inverted_index = &self.inverted_index;
-            let chunk_written = self.storage
+            let mut changes = Vec::with_capacity(documents.len());
+            inverted_index.begin_writes();
+            self.storage
                 .transaction(persistence_kit::IsolationLevel::Serializable, &mut |txn| {
+                    changes.clear();
                     let rows = txn.row_store();
                     for (id, tokens) in &documents {
-                        inverted_index.index_into(id, tokens, rows.as_ref())?;
+                        changes.push(inverted_index.index_into(id, tokens, rows.as_ref())?);
                     }
                     Ok(())
                 })
-                .map_err(|error| CorpusKitError::StoreUnavailable(format!("{error:?}")));
-            // After the commit or the rollback: a query that loaded while the
-            // transaction was open must not keep what it read then.
-            inverted_index.invalidate();
-            chunk_written?;
+                .inspect_err(|_| inverted_index.abandon_writes())
+                .map_err(|error| CorpusKitError::StoreUnavailable(format!("{error:?}")))?;
+            inverted_index.commit_writes(&changes);
             report.missing += chunk.len() - documents.len();
             report.reindexed += documents.len();
         }

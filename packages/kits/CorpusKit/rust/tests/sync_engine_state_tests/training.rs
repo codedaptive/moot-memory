@@ -1,3 +1,4 @@
+// codechi:test zit
 use super::*;
 
 /// S-251 training: once its erasure is held, a trainable model trains and embeds exactly its live

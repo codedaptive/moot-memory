@@ -49,9 +49,9 @@ extension ContentDrainBusyStoreTests {
             let storage = InMemoryStorage(
                 configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
     #if CORPUSKIT_STANDALONE_PASSAGES
-            try await storage.migrate(to: CorpusSchemaProfile.standaloneDeclaration(passageIndexing: false))
+            try await migrateStandaloneProfile(storage)
     #else
-            try await storage.migrate(to: CorpusSchemaProfile.standaloneDeclaration())
+            try await migrateStandaloneProfile(storage)
     #endif
             let store = CorpusDocumentStore(storage: storage)
             let record = try await store.put(

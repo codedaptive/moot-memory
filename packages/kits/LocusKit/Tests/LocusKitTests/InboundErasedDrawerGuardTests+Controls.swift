@@ -53,8 +53,8 @@ extension InboundErasedDrawerGuardTests {
             ("sqlite", TestStorage.sqlite(url))]
         for (name, base) in bases {
             try await base.open(schema: schema)
-            for (label, storage) in [("seam", InboundSyncStorage(wrapping: base) as any Storage),
-                                     ("ceiling", SensitivityFilteredStorage(wrapping: base))] {
+            for (label, storage) in [("seam", InboundSyncStorage(wrapping: base, now: TestInstant.clock) as any Storage),
+                                     ("ceiling", SensitivityFilteredStorage(wrapping: base, now: TestInstant.clock))] {
                 let live = "\(name)-\(label)-live"
                 _ = try await storage.rowStore.upsertSync(table: "drawers",
                     values: ["id": .text(live), "content": .text("live"), "tombstonedAt": .null],

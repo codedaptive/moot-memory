@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Source refs on a native UUID store: regrade and canonical deletion.
 
 use std::collections::BTreeMap;

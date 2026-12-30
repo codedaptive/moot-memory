@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::*;
 
 #[test]
@@ -6,9 +7,7 @@ fn queue_revisions_advance_restart_stable_governor_anchors() {
     use corpus_kit_providers::RandomIndexingProvider;
 
     let (storage, _temp_dir, _sqlite_path) = make_scratch_storage();
-    storage
-        .migrate(&corpus_kit::standalone_declaration(false))
-        .expect("standalone content schema");
+    crate::common::schema_store::migrate_standalone_profile(storage.as_ref(), false);
     let source = Arc::new(CorpusDocumentStore::new(Arc::clone(&storage)));
     source
         .put("training anchor vocabulary", "anchor", NOW_MILLIS)

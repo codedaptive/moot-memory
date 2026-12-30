@@ -9,15 +9,10 @@ import QueueKit
 
 public extension CorpusContentEngine {
 
-    // MARK: - Drain worker
-
-    /// One pass of the engine's drain loop: lease bookkeeping, one
-    /// `drainContentPassOnce`, then the deferred resident-index publish once
-    /// a burst has drained to empty. Returns the updated bookkeeping and the
-    /// pause before the next pass (nothing mid-burst, the standby interval
-    /// while another process holds the lease, the poll cadence otherwise).
-    /// The worker task holds `self` only for the pass (see `mountIngestQueue`).
     internal func contentDrainPass(_ input: DrainLoopState) async -> (state: DrainLoopState, pause: Duration) {
+        if await DrainClaimGate.refuses(claimGate) {
+            return DrainClaimGate.refusedPass(input, lease: drainLease)
+        }
         var state = input
         if let lease = drainLease {
             let now = Date()
@@ -74,29 +69,31 @@ public extension CorpusContentEngine {
                 state.heldLeaseAt = now
             }
         }
+        // A refusal takes the refused pass, not the idle pass: the idle pass can publish the vector index.
+        if await DrainClaimGate.refusesClaim(claimGate, at: .contentDrain) {
+            return DrainClaimGate.refusedPass(state, lease: drainLease)
+        }
+        return await runContentDrainPass(state)
+    }
+
+    private func runContentDrainPass(_ input: DrainLoopState) async -> (state: DrainLoopState, pause: Duration) {
+        var state = input
         do {
-            let pass = try await drainContentPassOnce()
-            if pass.deferredBusy > 0 {
-                // Some jobs went back to pending because the store was busy.
-                // Anything else the pass indexed still needs its publish.
-                if pass.claimed > pass.deferredBusy { state.pendingPublish = true }
-                // The pause is computed before `state` is returned: the tuple
-                // would otherwise capture `state` ahead of the backoff update.
-                let pause = busyPause(&state, "\(pass.deferredBusy) job(s) left pending")
-                return (state, pause)
-            }
-            state.busyBackoff = nil
+            let pass = try await drainContentPassOnce(settleGate: claimGate)
             if pass.claimed > 0 {
-                state.pendingPublish = true
+                if let at = pass.settleSkippedAt { state.settleOwedAt = at }
+                if pass.claimed > pass.deferredBusy { state.pendingPublish = true }
+                if pass.deferredBusy > 0 {
+                    let pause = busyPause(&state, "\(pass.deferredBusy) job(s) left pending")
+                    return (state, pause)
+                }
+                state.busyBackoff = nil
                 return (state, .zero)
             }
-            if state.pendingPublish {
-                try await publishVectorIndex()
-                state.pendingPublish = false
-            }
+            let pause = try await finishIdlePass(&state)
+            return (state, pause)
         } catch {
             if Self.isStoreBusy(error) {
-                // The pass released its claimed jobs; wait out the lock.
                 let pause = busyPause(&state, "pass abandoned: \(error)")
                 return (state, pause)
             }
@@ -104,6 +101,30 @@ public extension CorpusContentEngine {
             contentEngineLog.error("content drain loop error: \(error, privacy: .public)")
         }
         return (state, .milliseconds(15))
+    }
+
+    private func finishIdlePass(_ state: inout DrainLoopState) async throws -> Duration {
+        if let owedAt = state.settleOwedAt {
+            if await DrainClaimGate.refuses(claimGate) { return DrainClaimGate.retryPause }
+            do {
+                if try await settleOwed(at: owedAt) { state.settleOwedAt = nil }
+            } catch {
+                if Self.isStoreBusy(error) {
+                    noteIngestDrainBusyFailure()
+                    throw error
+                }
+                state.settleOwedAt = nil
+                state.busyBackoff = nil
+                contentEngineLog.error("content drain: owed young-basis settle failed: \(error, privacy: .public)")
+                return .milliseconds(15)
+            }
+        }
+        state.busyBackoff = nil
+        if state.pendingPublish {
+            try await publishVectorIndex()
+            state.pendingPublish = false
+        }
+        return .milliseconds(15)
     }
 
     /// Advance the worker's busy backoff and say so: the next pause in the

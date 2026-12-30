@@ -1,3 +1,4 @@
+// codechi:test rit
 // Past 150 lines: the two shared-vector cases, every vector classified as declared and the fixture covering every class; the second guards the first.
 use super::*;
 

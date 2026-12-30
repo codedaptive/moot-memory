@@ -1,3 +1,4 @@
+// codechi:test zut
 //! `has_no_tables` passes the base's answer through unchanged (PERSISTENCEKIT_SPEC B-34).
 
 use std::sync::Arc;

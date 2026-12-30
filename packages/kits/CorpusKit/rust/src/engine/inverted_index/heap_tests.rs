@@ -1,3 +1,4 @@
+// codechi:test zut
 // heap_tests.rs: unit tests of the top-k heap's reservation and tie-break.
 
 use super::top_k_heap::TopKHeap;

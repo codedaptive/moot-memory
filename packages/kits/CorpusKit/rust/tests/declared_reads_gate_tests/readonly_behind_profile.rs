@@ -1,11 +1,8 @@
+// codechi:test rit
 use super::*;
 
-/// C2 pin: a read-only open over an estate whose attached-profile ledger
-/// row is one version behind the declaration is refused with `StoreUnavailable`, and
-/// nothing is upgraded. The ledger is lowered with a raw connection, as an estate last
-/// written by an older build would carry it.
 #[test]
-fn readonly_open_over_a_behind_profile_ledger_is_store_unavailable() {
+fn readonly_open_over_a_behind_profile_ledger_requires_migration() {
     let scratch = ScratchDir::new("declared-reads-behind");
     let path = scratch.file("estate.sqlite3");
     let estate = Uuid::new_v4();
@@ -24,15 +21,15 @@ fn readonly_open_over_a_behind_profile_ledger_is_store_unavailable() {
     assert_eq!(lowered, 1, "precondition: the attached profile has one ledger row");
     drop(connection);
 
+    let required = corpus_kit::attached_declaration().version;
     let result = CorpusContentEngine::open_readonly(
         sqlite(&path, estate),
         attached_configuration(),
         source,
         deterministic(),
     );
-    assert!(
-        matches!(result, Err(CorpusKitError::StoreUnavailable(_))),
-        "a behind profile ledger must refuse the read-only open with StoreUnavailable; got {:?}",
-        result.err()
+    assert_eq!(
+        result.err(),
+        Some(CorpusKitError::MigrationRequired { stored: required - 1, required })
     );
 }

@@ -7,7 +7,7 @@ import SubstrateKernel
 // ─────────────────────────────────────────────────────────────────
 import SubstrateLib
 
-/// The operational bits above the 12-bit feature region (bits 26–31).
+/// The operational bits above the 12-bit feature region (bits 26–32).
 public extension DrawerFeatureFlags {
 
     // ── Anomalous flag (anomalous-flag recall prefilter) ──
@@ -110,4 +110,6 @@ public extension DrawerFeatureFlags {
     ///
     /// Wire value: 1 << 31 = 2147483648 (0x80000000).
     static let everAccepted = DrawerFeatureFlags(rawValue: 1 << 31)
+
+    static let subjectNotSubject = DrawerFeatureFlags(rawValue: 1 << 32)
 }

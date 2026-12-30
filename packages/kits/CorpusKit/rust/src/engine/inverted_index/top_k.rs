@@ -9,11 +9,6 @@ use super::cursor_counters::{CursorCounters, QueryWork};
 impl InvertedIndex {
     // MARK: — Public API
 
-    /// Exact top-k retrieval, score descending, item_id ascending on ties.
-    ///
-    /// - `query`: (term_id, query_weight: i32) pairs, already quantized.
-    /// - `k`: number of results.
-    /// - `algorithm`: `Wand` or `BlockMaxWand`. Results are identical.
     pub fn top_k(&self, query: &[(u32, i32)], k: usize, algorithm: Algorithm) -> Vec<SparseHit> {
         if k == 0 || query.is_empty() {
             return Vec::new();
@@ -47,16 +42,14 @@ impl InvertedIndex {
         (hits, work)
     }
 
-    /// Run `algorithm` over built cursors and convert to the SparseHit surface.
     fn ranked_hits(&self, cursors: &mut Vec<PostingCursor<'_>>, k: usize, algorithm: Algorithm) -> Vec<SparseHit> {
         let raw = match algorithm {
-            Algorithm::Wand => self.run_wand(cursors, k),
-            Algorithm::BlockMaxWand => self.run_bmw(cursors, k),
+            Algorithm::Wand => Self::run_wand(self.item_ids.len(), cursors, k, |_| true),
+            Algorithm::BlockMaxWand => Self::run_bmw(self.item_ids.len(), cursors, k, |_| true),
         };
 
-        // Convert integer scores to SparseHit float surface; ordinals map back
-        // to item ids here, at the boundary.
         raw.into_iter()
+            .filter(|&(_, score)| score > 0)
             .map(|(ordinal, score)| SparseHit {
                 item_id: self.item_ids[ordinal as usize].clone(),
                 impact: score as f32 / QUANT_SCALE as f32,

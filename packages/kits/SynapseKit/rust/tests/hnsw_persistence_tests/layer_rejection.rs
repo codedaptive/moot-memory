@@ -1,3 +1,4 @@
+// codechi:test zit
 //! A huge layer and a negative node index are rejected.
 
 // ── layer > HNSW_MAX_PERSISTED_LAYER rejects whole graph ──────────────

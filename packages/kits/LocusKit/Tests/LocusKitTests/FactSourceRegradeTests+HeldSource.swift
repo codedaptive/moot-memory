@@ -50,7 +50,7 @@ extension FactSourceRegradeTests {
         late["id"] = .text(late_id)
         try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.elevated), now: filedAt)
         let source = try await row(f.storage, "drawers", f.source.id)
-        _ = try await SensitivityFilteredStorage(wrapping: f.storage).rowStore.insertSync(table: "kg_facts", values: late)
+        _ = try await SensitivityFilteredStorage(wrapping: f.storage, now: TestInstant.clock).rowStore.insertSync(table: "kg_facts", values: late)
         let arrived = try await row(f.storage, "kg_facts", late_id)
         #expect(bits(arrived, "adjectiveBitmap") & FactSourceRegrade.accessMask == bits(source, "adjectiveBitmap") & FactSourceRegrade.accessMask)
         #expect(bits(arrived, "adjectiveBitmap") & ~FactSourceRegrade.accessMask == bits(StorageRow(values: late), "adjectiveBitmap") & ~FactSourceRegrade.accessMask)
@@ -71,7 +71,7 @@ extension FactSourceRegradeTests {
             let storageB = TestStorage.sqlite(url)
             let b = try await Estate.create(storage: storageB, owner: OwnerCredentials(ownerIdentifier: "test-owner"),
                 now: filedAt)
-            let seam = SensitivityFilteredStorage(wrapping: storageB)
+            let seam = SensitivityFilteredStorage(wrapping: storageB, now: TestInstant.clock)
             for fact in facts { _ = try await seam.rowStore.insertSync(table: "kg_facts", values: fact) }
             if path == "upsertSync" {
                 _ = try await seam.rowStore.upsertSync(table: "drawers", values: drawer, conflictColumns: ["id"])
@@ -112,7 +112,7 @@ extension FactSourceRegradeTests {
             adjective = (adjective & ~(63 << 12)) | (32 << 12)
             record["adjectiveBitmap"] = .bitmap(adjective)
             let sent = record
-            let seam = SensitivityFilteredStorage(wrapping: f.storage, ceiling: .secret)
+            let seam = SensitivityFilteredStorage(wrapping: f.storage, ceiling: .secret, now: TestInstant.clock)
             await #expect(throws: (any Error).self) {
                 if path == "upsertSync" {
                     _ = try await seam.rowStore.upsertSync(table: "drawers", values: sent, conflictColumns: ["id"])

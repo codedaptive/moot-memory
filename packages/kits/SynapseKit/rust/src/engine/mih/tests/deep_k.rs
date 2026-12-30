@@ -1,3 +1,4 @@
+// codechi:test zit
 //! The enumeration-budget guard: deep-k random probes and the forced fallback.
 
 use super::*;

@@ -83,8 +83,6 @@ struct LaneOneWriterSQLiteTests {
                 try #require(removed == 1, "leave another coverage row so the provider is not new")
             }
             if writer == .reconcile {
-                // Adding the auxiliary provider forces the real reconciliation/backfill,
-                // even if this estate already has a matching configuration token.
                 engine = try await CorpusContentEngine(
                     storage: storage, configuration: configuration, source: source,
                     models: [.randomIndexing(provider: RandomIndexingProvider()), .deterministic])
@@ -127,6 +125,7 @@ struct LaneOneWriterSQLiteTests {
             #expect(try await engine.coveredCount(modelID: model) == 2)
         case .reconcile:
             try await engine.reconcileConfiguredProviders(now: now)
+            #expect(try await engine.backfillProviderCoverage(now: now) > 0)
             #expect(try await engine.coveredCount(modelID: model) == 2)
         case .recompose:
             #expect(try await engine.recomposeDenseVector(id: "seed-a"))

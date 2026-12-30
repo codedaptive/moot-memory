@@ -1,11 +1,6 @@
 import Foundation
 
 extension LocusKitError: CustomStringConvertible {
-    /// English description without internal Swift type-chain noise
-    /// (LocusKitError.invalidContent(...), GateViolation cases, etc.).
-    /// Used at the GeniusLocusKit boundary (GeniusLocusKit.remap) so
-    /// VerbError.underlyingEstateFailure.reason carries English text that the
-    /// AriaMcpKit gate-rejection parser can read.
     public var description: String {
         switch self {
         case .databaseUnavailable(let msg):
@@ -20,13 +15,11 @@ extension LocusKitError: CustomStringConvertible {
             return "recall trace item not found: \(id)"
         case .sqliteError(let msg):
             return "SQLite error: \(msg)"
+        case .migrationRequired(let stored, let required):
+            return "LocusKit schema \(stored) is older than the current \(required); run mootx01 upgrade"
         case .schemaTooNew(let found, let expected):
             return "schema version \(found) is newer than expected \(expected)"
         case .invalidContent(let msg):
-            // Direct state mutation refusals retain the gate's English text, e.g.
-            // "state mutation rejected by gate: illegal state transition: pending --supersede-->".
-            // Predecessor flip refusals use disciplineViolation instead.
-            // "illegal state transition: " as a substring.
             return "InvalidContent: \(msg)"
         case .disciplineViolation(let from, let to, let reason):
             return "discipline violation (\(from)→\(to)): \(reason)"

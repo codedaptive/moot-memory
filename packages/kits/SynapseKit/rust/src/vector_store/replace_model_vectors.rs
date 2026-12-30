@@ -107,6 +107,7 @@ impl VectorStore {
         //    index; a qualifying HNSW query reloads persisted topology and
         //    inserts missing table rows (SPEC B-13h). The membership bump makes
         //    an in-flight rebuild or load abandon.
+        self.ensure_commit_observer()?;
         let mut state = self.state.lock().map_err(|_| {
             SynapseKitError::StoreUnavailable("VectorStore: index mutex poisoned".into())
         })?;

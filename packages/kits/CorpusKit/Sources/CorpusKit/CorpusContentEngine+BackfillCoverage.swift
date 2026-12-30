@@ -1,52 +1,12 @@
-// CorpusContentEngine+BackfillCoverage.swift
-//
-// Backfill of missing provider representations, driven by the coverage
-// table: the public `backfillProviderCoverage` and the body reconcile shares,
-// `backfillCoverage`, which writes under a claim set it is given or registers.
-//
-// Tests: Tests/CorpusKitTests/CorpusContentEngineTests.swift,
-// RecordFiledDateTests.swift and
-// Tests/Integration/CorpusKitIntegrationTests/LaneOneWriterSQLiteTests.swift.
-
 import Foundation
 import PersistenceKit
 import SynapseKit
 
 extension CorpusContentEngine {
-    /// Backfill MISSING provider representations (trainable AND stateless
-    /// slots alike — an upgrade can add either), driven by the coverage
-    /// table — writes ONLY what is absent under each slot's CURRENT basis
-    /// digest:
-    ///   - resolves each missing Drawer's record once and embeds only the
-    ///     slots whose (content, model) coverage is absent or carries a
-    ///     stale digest;
-    ///   - never touches BM25, never folds counts, never rewrites covered
-    ///     providers' rows;
-    ///   - registers the desired claims first (`registerDesiredClaims`) and writes a
-    ///     slot's float row only when that set holds the slot's lane-1 key;
-    ///   - per batch: vector rows first, coverage rows second — a crash
-    ///     leaves coverage lagging the durable vectors (replay embeds the
-    ///     lagging tail idempotently), never ahead of them.
-    ///
-    /// window. Returns the number of (content, provider) pairs covered.
     @discardableResult
     public func backfillProviderCoverage(
         now: Date, batchSize: Int = 500, parallelism: Int? = nil
     ) async throws -> Int {
-        try await backfillCoverage(
-            now: now, batchSize: batchSize, parallelism: parallelism, desiredClaims: nil)
-    }
-
-    /// The backfill body. `desiredClaims` is the claim set the backfill writes under:
-    /// reconcile passes the set it has just registered; nil registers the desired set
-    /// here and uses the set that returns. A slot writes its float (vectorIndex 1) row
-    /// only when the set holds its lane-1 key, and is marked covered either way.
-    func backfillCoverage(
-        now: Date, batchSize: Int, parallelism: Int?,
-        desiredClaims: Set<VectorRepresentationKey>?
-    ) async throws -> Int {
-        // Every slot with a live generation (stateless digests are
-        // constants; an untrained trainable slot has no generation yet).
         let targets: [(index: Int, modelID: String, digest: String)] =
             slots.enumerated().compactMap { index, slot in
                 guard slot.basisDigest != Self.untrainedDigest else { return nil }
@@ -58,12 +18,7 @@ extension CorpusContentEngine {
                 "backfillTrainableCoverage supports the wholeContent index unit "
                 + "(the mandatory attached policy); passage engines reindex instead")
         }
-        let claimSet: Set<VectorRepresentationKey>
-        if let desiredClaims {
-            claimSet = desiredClaims
-        } else {
-            claimSet = try await registerDesiredClaims(now: now)
-        }
+        let claimSet = try await registerDesiredClaims(now: now)
 
         // Missing set per slot from the durable coverage rows (the resume
         // authority — a stale-digest row is missing by definition).

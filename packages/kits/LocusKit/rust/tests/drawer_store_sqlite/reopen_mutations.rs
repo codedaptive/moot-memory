@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Bitmap mutations, supersession and audit events survive a reopen from disk.
 
 use locus_kit::adjectives::State;

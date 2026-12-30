@@ -1,3 +1,4 @@
+// codechi:test rit
 // Past 150 lines: the §3 metric-shape cases for insert and recall, each checking every metric's name, value and tags.
 use super::*;
 

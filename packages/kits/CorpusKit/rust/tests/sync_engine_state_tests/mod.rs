@@ -40,9 +40,9 @@ const ZONE: &str = "zone-state";
 const TEXT_T: &str = "zebrafish gardening notes with a long list of unrelated words that pad this document.";
 const QUERY: &str = "zebrafish";
 
-/// The composition's recorded initialization state of the Federation engine on `storage`.
 fn federation_state(storage: &Arc<dyn Storage>) -> Option<CorpusSyncEngineInitializationState> {
-    CorpusSyncEngineStateStore::new(Arc::clone(storage))
+    CorpusSyncEngineStateStore::open_for_storage(storage)
+        .expect("open the engine state store")
         .state(CorpusSyncEngineKind::Federation)
         .expect("read the engine state")
 }
@@ -75,7 +75,8 @@ struct ProbeEngine {
 
 impl SyncEngine for ProbeEngine {
     fn enable(&mut self, _manifest: SyncManifest, storage: Arc<dyn Storage>) -> SyncResult<()> {
-        let state = CorpusSyncEngineStateStore::new(storage)
+        let state = CorpusSyncEngineStateStore::open_for_storage(&storage)
+            .expect("open the engine state store during enable")
             .state(CorpusSyncEngineKind::Federation)
             .expect("read the composition state during enable");
         *self.seen_during_enable.lock().expect("probe lock") = state;

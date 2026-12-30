@@ -1,3 +1,4 @@
+// codechi:test rit
 // Past 150 lines: five cases of one rule, a reopened estate seeds its clock from the stored stamps: a corrupt row, decoded order, the 2^40 ms boundary, a present-day instant, the largest stamp.
 use super::*;
 

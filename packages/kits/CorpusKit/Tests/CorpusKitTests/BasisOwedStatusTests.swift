@@ -12,9 +12,6 @@
 //   2. Read counters on the storage: polling the check reads zero basis
 //      payload rows and zero index-state rows (and a control `load` does read
 //      payload rows, so the counter is live).
-//   3. An estate whose basis rows were written by hand in the layout every
-//      earlier build wrote (no new column exists; the check needs none) still
-//      answers correctly, including a multi-part basis.
 
 import Testing
 import Foundation

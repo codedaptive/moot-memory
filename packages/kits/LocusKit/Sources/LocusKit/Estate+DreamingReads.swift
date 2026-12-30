@@ -11,6 +11,11 @@ extension Estate {
         try await store.recentRecallTraces(since: since, now: now)
     }
 
+    /// The recall-trace row with `id`, or nil when no row has that id. Delegates to `DrawerStore.getRecallTrace(id:)`.
+    public func getRecallTrace(id: String) async throws -> RecallTraceItem? {
+        try await store.getRecallTrace(id: id)
+    }
+
     /// Insert recall-trace rows directly. The scored-recall path records
     /// traces itself (opt-in); this forwarder exists for the maintenance
     /// surfaces that must SEED trace state — dream-cycle tooling and the

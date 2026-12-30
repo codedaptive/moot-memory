@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Float-coherence tests: batch and replacement keep the float indexes coherent.
 
 use super::*;

@@ -49,7 +49,7 @@ struct SSCFactsBM25Tests {
     ) async throws -> CorpusContentEngine {
         let storage = try makeScratchStorage()
         let config = try CorpusContentConfiguration(mode: .standalone, indexUnit: .wholeContent)
-        try await storage.migrate(to: CorpusSchemaProfile.standaloneDeclaration())
+        try await migrateStandaloneProfile(storage)
         return try await CorpusContentEngine(
             storage: storage, configuration: config, source: source,
             models: [.default])

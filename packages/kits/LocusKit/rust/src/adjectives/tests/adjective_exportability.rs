@@ -1,3 +1,4 @@
+// codechi:test zit
 use crate::adjectives::AdjectiveExportability;
 
 // --- AdjectiveExportability raw values (bits 12–17, cookbook §2.3) ---

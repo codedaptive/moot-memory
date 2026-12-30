@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Install-guard tests: writes and deletes interleaved with a rebuild or load.
 
 use super::*;
@@ -123,4 +124,31 @@ fn load_does_not_replace_newer_graph() {
 
     assert_eq!(store.hnsw_resident_node_counts(MODEL), Some((COUNT - 1, COUNT - 1)),
         "the rebuild's graph (19 nodes, all live) must stay resident, not the load's (20 nodes, one placeholder)");
+}
+
+#[test]
+fn rebuild_installs_despite_its_own_queued_writes() {
+    let storage: Arc<dyn Storage> =
+        Arc::new(persistence_kit::inmemory::InMemoryStorage::with_estate(Uuid::new_v4()));
+    let store = VectorStore::open_with_hnsw_threshold(storage, THRESHOLD).expect("open store");
+    let (_release, held) = std::sync::mpsc::channel::<()>();
+    let held = Mutex::new(held);
+    store.set_commit_worker_entry_hold_for_testing(Some(Arc::new(move || {
+        let _ = held.lock().expect("worker hold").recv();
+    })));
+    let mut rng = SplitMix64 { state: 0x0330_2026_1224_B13D };
+    for i in 0..COUNT {
+        store.add_payload(&format!("item-{i}"), 0, &VectorPayload::from_f32(&rng.unit_vector()), MODEL, "1", FILED_AT)
+            .expect("float row");
+    }
+    let builds_before = store.hnsw_build_count_for(MODEL);
+    store.arm_hnsw_install_interleave(HnswInstallSite::Rebuild, |s| {
+        s.peak_shadow_storage_bytes(MODEL);
+    });
+
+    store.rebuild_hnsw_index(MODEL).expect("rebuild");
+
+    assert_eq!(store.hnsw_build_count_for(MODEL), builds_before + 1,
+        "the store's own writes, committed before the rebuild, must not abandon it");
+    assert!(store.hnsw_index_resident(MODEL), "the rebuilt graph must be resident");
 }

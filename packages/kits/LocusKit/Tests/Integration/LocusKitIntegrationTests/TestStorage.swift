@@ -33,4 +33,25 @@ enum TestStorage {
         )
         return try SQLiteStorage(configuration: config)
     }
+
+    static func tid(_ label: String) -> String {
+        if UUID(uuidString: label) != nil { return label }
+        var bytes = [UInt8](repeating: 0, count: 16)
+        var h: UInt64 = 0xcbf29ce484222325
+        for (i, b) in Array(label.utf8).enumerated() {
+            h ^= UInt64(b); h = h &* 0x100000001b3
+            bytes[i % 16] ^= UInt8(h & 0xff)
+            bytes[(i + 7) % 16] ^= UInt8((h >> 32) & 0xff)
+        }
+        for i in 0..<16 {
+            h ^= UInt64(bytes[i]); h = h &* 0x100000001b3
+            bytes[i] = bytes[i] &+ UInt8(h & 0xff)
+        }
+        bytes[6] = (bytes[6] & 0x0f) | 0x40
+        bytes[8] = (bytes[8] & 0x3f) | 0x80
+        let hex = bytes.map { String(format: "%02x", $0) }.joined()
+        let a = hex.prefix(8), b = hex.dropFirst(8).prefix(4), c = hex.dropFirst(12).prefix(4)
+        let d = hex.dropFirst(16).prefix(4), e = hex.dropFirst(20).prefix(12)
+        return "\(a)-\(b)-\(c)-\(d)-\(e)"
+    }
 }

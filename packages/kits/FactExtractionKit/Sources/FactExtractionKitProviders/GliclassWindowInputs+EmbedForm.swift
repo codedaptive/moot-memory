@@ -1,5 +1,6 @@
 import FactExtractionKit
 import ModelRuntimeKit
+import ModelRuntimeKitProviders
 
 extension GliclassWindowInputs {
     /// The inputs a member's `embed_l<L>` function takes, read from the
@@ -21,21 +22,12 @@ extension GliclassWindowInputs {
             }
         }
 
-        /// The scalar type every input of this form takes.
-        var scalar: GraphInput.Scalar { self == .float16HiLo ? .float16 : .int32 }
+        var scalar: CoreAIScalar { self == .float16HiLo ? .float16 : .int32 }
 
-        /// The form whose input set `inputs` (name → input) is exactly, every
-        /// input [1, `length`] of that form's type.
-        ///
-        /// - Throws: `RuntimeFailure.assetMismatch` for any other set, shape or
-        ///   type: inputs that are neither Float16 `input_hi`, `input_lo`,
-        ///   `segment_ids` nor Int32 `input_ids`, `segment_ids`, each [1, L].
-        ///   The factory's own asset validation is typed `assetMismatch`, and
-        ///   the manager passes it through unchanged.
-        init(inputs: [String: GraphInput], length: Int) throws {
+        init(inputs: [String: CoreAIValueDescription], length: Int) throws {
             let names = Set(inputs.keys)
             guard let form = [Self.int32IDs, .float16HiLo].first(where: { $0.inputNames == names }),
-                  inputs.values.allSatisfy({ $0 == GraphInput(shape: [1, length], scalar: form.scalar) }) else {
+                  inputs.values.allSatisfy({ $0 == CoreAIValueDescription(shape: [1, length], scalar: form.scalar) }) else {
                 throw RuntimeFailure.assetMismatch
             }
             self = form

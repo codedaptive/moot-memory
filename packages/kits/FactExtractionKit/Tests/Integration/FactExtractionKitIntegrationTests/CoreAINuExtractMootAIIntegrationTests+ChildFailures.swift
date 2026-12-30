@@ -95,8 +95,9 @@ func aStartRefusedByAnUnreapedChildIsUnavailableToTheTiny() async throws {
     let child = try scriptedMootAI(#"printf '%s' "$$" > "$0"; next; exec /bin/sleep 30"#, file: pidFile)
     let hold = HeldKill()
     defer { hold.release() }
-    await child.setGracefulExitSeconds(0.3)
-    await child.setReapObservation { hold.observe($0) }
+    let modelChild = child.modelChild(creating: TinyExtractionOperation.model)
+    await modelChild.setGracefulExitSeconds(0.3)
+    await modelChild.setReapObservation { hold.observe($0) }
     // S-360: the Rust twin's request watchdog budget.
     let client = try tinyClient(over: child, root: root, requestTimeoutSeconds: 3)
     let budget = FactWorkBudget(maximumInputTokens: 64, maximumChunks: 1, maximumFacts: 1)
@@ -107,7 +108,7 @@ func aStartRefusedByAnUnreapedChildIsUnavailableToTheTiny() async throws {
     timing.mark("watchdog-generation-return")
     let pid = try #require(Int32(try String(contentsOf: pidFile, encoding: .utf8)))
     timing.mark("pid-read")
-    #expect(await child.unreapedProcessID() == pid, "the killed child is not pending while its reap is held")
+    #expect(await modelChild.unreapedProcessID() == pid, "the killed child is not pending while its reap is held")
     timing.mark("refused-generation-call")
     await #expect(throws: FactExtractionError.unavailable("mootai: the previous child \(pid) has not exited 0.3 s after its kill")) {
         _ = try await client.generatePrompt("p", budget: budget)

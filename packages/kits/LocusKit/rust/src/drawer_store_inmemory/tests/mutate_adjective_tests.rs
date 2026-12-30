@@ -1,3 +1,4 @@
+// codechi:test zit
 //! `mutate_adjective`: the audit row and the persisted value, and the forbidden-combination refusal.
 use super::*;
 

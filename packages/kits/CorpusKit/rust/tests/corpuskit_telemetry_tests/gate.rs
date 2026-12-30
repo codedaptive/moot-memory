@@ -1,3 +1,4 @@
+// codechi:test rit
 // Past 150 lines: the §1 and §2 monitoring-gate cases: insert and recall emit no corpuskit.* metric with monitoring off and exactly their set with it on.
 use super::*;
 

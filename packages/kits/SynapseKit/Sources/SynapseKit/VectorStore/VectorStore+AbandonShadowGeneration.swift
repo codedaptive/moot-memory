@@ -37,6 +37,7 @@ extension VectorStore {
     public func abandonShadowGeneration(modelIDs: [String]) async throws -> [String: Int] {
         try shadowAdmission?.enterOrdinary()
         defer { shadowAdmission?.leaveOrdinary() }
+        try await _recordCommitAddressesIfObserving()
         var result: [String: Int] = [:]
         for modelID in modelIDs {
             // Fetch the registry row directly (bypass the read-through cache so

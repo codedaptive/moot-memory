@@ -1,3 +1,4 @@
+// codechi:test zit
 //! The encoding table and the nearest and farthest dot orders of the fixture.
 
 use super::*;

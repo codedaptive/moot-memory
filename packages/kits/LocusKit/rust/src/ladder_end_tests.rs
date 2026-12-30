@@ -1,7 +1,7 @@
+// codechi:test rit
 #[test]
 fn every_ladder_ends_at_its_declared_version() {
     let declarations: Vec<(&str, persistence_kit::SchemaDeclaration)> = vec![
-        ("schema", crate::schema::schema()),
         ("FactDerivationBindingStore", crate::fact_derivation_binding::FactDerivationBindingStore::schema_declaration()),
         ("FactCanonicalValueStore", crate::fact_enumeration::FactCanonicalValueStore::schema_declaration()),
         ("recall ratings", crate::recall_rating::recall_ratings_schema()),

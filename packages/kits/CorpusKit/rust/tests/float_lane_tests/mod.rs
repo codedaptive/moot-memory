@@ -60,14 +60,12 @@ impl EmbeddingProvider for FakeVectorProvider {
     }
 }
 
-/// A corpus over one host-supplied float-capable provider. `CandleNL` is the
-/// pass-through slot for a non-trainable provider.
 fn make_corpus_host_provider() -> Corpus {
     let config = EstateConfiguration::new(Uuid::new_v4(), BackendConfiguration::InMemory);
     let storage: Arc<dyn Storage> = Arc::new(InMemoryStorage::new(config));
     Corpus::open(
         storage,
-        EmbeddingModelConfig::CandleNL { provider: Box::new(FakeVectorProvider { dim: 384 }) },
+        EmbeddingModelConfig::Pretrained { provider: Box::new(FakeVectorProvider { dim: 384 }) },
     )
     .expect("Corpus::open must succeed with a host provider")
 }
@@ -97,7 +95,7 @@ fn make_directional_corpus() -> Corpus {
     let storage: Arc<dyn Storage> = Arc::new(InMemoryStorage::new(config));
     Corpus::open(
         storage,
-        EmbeddingModelConfig::CandleNL { provider: Box::new(DirectionalProvider) },
+        EmbeddingModelConfig::Pretrained { provider: Box::new(DirectionalProvider) },
     )
     .expect("Corpus::open must succeed with a host provider")
 }

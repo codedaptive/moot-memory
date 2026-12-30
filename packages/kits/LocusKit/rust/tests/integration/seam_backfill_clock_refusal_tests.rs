@@ -24,7 +24,7 @@ fn exhausted_clock_refuses_seam_and_backfill_without_writing() {
                 assert_eq!(fixture.store.draw_audit_stamp(NOW), Err(LocusKitError::HlcCounterExhausted), "{case}");
             } else {
                 match fixture.run(case) {
-                    Err(StorageError::ConstraintViolation { detail }) => assert_eq!(detail, CLOCK_EXHAUSTED_REFUSAL, "{case}"),
+                    Err(LocusKitError::Storage(StorageError::ConstraintViolation { detail })) => assert_eq!(detail, CLOCK_EXHAUSTED_REFUSAL, "{case}"),
                     other => panic!("{case}: expected clock exhaustion refusal, got {other:?}"),
                 }
             }

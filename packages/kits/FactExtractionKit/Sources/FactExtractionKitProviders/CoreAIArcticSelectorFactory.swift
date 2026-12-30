@@ -98,13 +98,14 @@ private actor CoreAIArcticSelectorBackend: ModelRuntimeBackend {
         } catch {
             throw RuntimeFailure.assetMismatch
         }
-        let model = try await CoreAIModelLoad.model(contentsOf: directory.appendingPathComponent("selector.aimodel"),
-            preferring: unit.modelComputeUnit, name: "arctic \(form == .standalone ? "selector" : "finder member") \(directory.lastPathComponent)")
-        let functions = try form.graphs(lengths: sequenceLengths, headOrder: headOrder, tokenizer: file,
-                                        outputs: { Array($0.descriptor.outputNames) },
-                                        inputs: { GraphInput.inputs(of: $0) },
-                                        load: { try model.loadFunction(named: $0) })
-        self.model = model; self.functions = functions
+        let (model, loaded) = try await CoreAIModelLoad.model(
+            contentsOf: directory.appendingPathComponent("selector.aimodel"), preferring: unit.modelComputeUnit,
+            name: "arctic \(form == .standalone ? "selector" : "finder member") \(directory.lastPathComponent)"
+        ) { model in (model, try form.functions(lengths: sequenceLengths, load: { try model.loadFunction(named: $0) })) }
+        self.model = model
+        functions = try form.graphs(loaded, headOrder: headOrder, tokenizer: file,
+                                    outputs: { Array($0.descriptor.outputNames) },
+                                    inputs: { CoreAIFunctionDescriber.inputs(of: $0) })
     }
     /// The labels this backend scores, as `head/label` ids in head order.
     private var routingIDs: [String] {

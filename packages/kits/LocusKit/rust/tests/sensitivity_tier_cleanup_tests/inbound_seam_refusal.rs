@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The inbound seam refuses tunnels, drawers and facts with undeclared
 //! access, writing nothing.
 //! `Seam` serves only these tests, so it stays here, not in support.rs.
@@ -27,7 +28,7 @@ fn seam() -> Seam {
         vec!["id".to_string()]);
     base.open(&SchemaDeclaration::new("TierCleanupTest", 1,
         vec![table("drawers"), table("kg_facts"), table("tunnels")])).expect("schema");
-    Seam { seam: InboundSyncStorage::new(base.clone()), base, _scratch: scratch }
+    Seam { seam: InboundSyncStorage::new(base.clone(), crate::support::fixed_clock::fixed_clock()), base, _scratch: scratch }
 }
 fn rows(s: &Seam, table: &str) -> Vec<BTreeMap<String, TypedValue>> {
     s.base.row_store().query(table, None, &[], None, None).unwrap().into_iter().map(|r| r.values).collect()

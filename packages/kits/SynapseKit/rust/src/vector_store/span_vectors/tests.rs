@@ -1,3 +1,4 @@
+// codechi:test zut
 //! Tests of the span row `ext` encoding.
 
 use super::*;

@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The chunk clock: every chunk an estate persists carries an HLC stamp that no other
 //! chunk in that estate shares.
 //!

@@ -86,51 +86,39 @@ struct CoreAICallGateTests {
         #expect(calls.value == 0)
     }
 
-    @Test("a blocked lookup leaves the caller actor free and kills the gate at the deadline")
+    @Test("a blocked lookup leaves the caller actor free and ends on the caller's cancellation, the model live")
     func lookupDoesNotBlockActor() async {
         let stall = SyncStall()
-        let fire = Latch()
-        let completed = CallCount()
-        let durations = DurationRecorder()
-        let gate = CoreAICallGate(modelID: "model-d", bounds: Self.bounds(durations) { _ in await fire.wait() })
+        let gate = CoreAICallGate(modelID: "model-d", bounds: Self.bounds { _ in try await NeverTimer().wait() })
         let caller = LookupCaller(gate: gate)
-        let lookup = Task {
-            do {
-                _ = try await caller.lookup(stall)
-                Issue.record("expected a deadline")
-            } catch let EncoderError.deadlineExceeded(text) {
-                #expect(text.contains("model-d"))
-                #expect(text.contains("entrypoint"))
-                #expect(text.contains("within 45.0 seconds"))
-            } catch {
-                Issue.record("unexpected error: \(error)")
-            }
-            completed.add()
-        }
+        let lookup = Task { try await caller.lookup(stall) }
         await stall.waitFor(stall.started)
         #expect(await caller.otherCall() == 42)
-        #expect(completed.value == 0)
-        await fire.open()
-        await lookup.value
-        #expect(durations.values == [.seconds(45)])
-        #expect(gate.deadReason != nil)
+        lookup.cancel()
+        await #expect(throws: CancellationError.self) { _ = try await lookup.value }
+        #expect(gate.deadReason == nil)
         stall.release.signal()
         await stall.waitFor(stall.finished)
     }
 
-    @Test("a lookup error is rethrown unchanged without killing the model")
-    func lookupErrorLeavesModelLive() async {
-        let timer = NeverTimer()
-        let gate = CoreAICallGate(modelID: "model-e", bounds: Self.bounds { _ in try await timer.wait() })
-        do {
-            _ = try await gate.lookup("entrypoint") { () throws -> Int in throw LookupFault(marker: 91) }
-            Issue.record("expected the original lookup error")
-        } catch let error as LookupFault {
-            #expect(error == LookupFault(marker: 91))
-        } catch {
-            Issue.record("unexpected error: \(error)")
+    @Test("a lookup and offPool start no timer; the op's value or error comes back unchanged, marking nothing",
+          arguments: CoreAICallGateTests.untimedRows)
+    func untimedCalls(_ row: UntimedRow) async {
+        let timers = InlineTimerExecutor()
+        let durations = DurationRecorder()
+        let calls = CallCount()
+        let gate = CoreAICallGate(modelID: "model-u", bounds: Self.bounds(durations) { _ in try await NeverTimer().wait() })
+        await CoreAICallGate.$timerExecutor.withValue(timers) {
+            if row.deadFirst {
+                _ = try? await gate.run("prediction") { () async throws -> Int in throw RuntimeFault(marker: 1) }
+            }
+            let (timersBefore, sleepsBefore, deadBefore) = (timers.jobCount, durations.values.count, gate.deadReason)
+            let result = await Self.untimedResult { try await row.call(gate) { calls.add(); return try row.op() } }
+            #expect(result == row.expected)
+            #expect(calls.value == row.opCalls)
+            #expect(timers.jobCount == timersBefore, "a timer task was started")
+            #expect(durations.values.count == sleepsBefore, "the bounds' sleep was called")
+            #expect(gate.deadReason == deadBefore)
         }
-        #expect(gate.deadReason == nil)
     }
-
 }

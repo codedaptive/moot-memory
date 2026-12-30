@@ -1,3 +1,4 @@
+// codechi:test rit
 //! A sidecar of a stale generation with an equal count is rebuilt on reopen.
 
 use super::*;

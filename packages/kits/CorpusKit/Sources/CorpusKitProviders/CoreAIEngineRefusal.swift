@@ -1,21 +1,21 @@
 #if canImport(OSLog) && canImport(Darwin)
 import Foundation
+import ModelRuntimeKitProviders
 
 /// A Core AI compile that met a Neural Engine refusal: the compile was
 /// discarded and its cache entry removed. A refused engine rung: the caller's
 /// compute ladder loads the next unit (the encoders also re-attempt the engine
 /// later; the fact chain loads afresh from its preferred unit on its next load).
-public struct CoreAIEngineRefusal: Error, Sendable, Equatable, CustomStringConvertible {
-    /// The `.aimodel` whose compile was refused.
+public struct CoreAIEngineRefusal: Error, Sendable, Equatable, CustomStringConvertible, CoreAIMarkedRefusal {
     public let asset: String
-    /// The log line that showed the refusal.
     public let evidence: String
-    /// The compiled cache entries removed (0 when none was written yet).
+    public let markers: [String]
     public let removedEntries: Int
 
-    public init(asset: String, evidence: String, removedEntries: Int) {
+    public init(asset: String, evidence: String, markers: [String], removedEntries: Int) {
         self.asset = asset
         self.evidence = evidence
+        self.markers = markers
         self.removedEntries = removedEntries
     }
 

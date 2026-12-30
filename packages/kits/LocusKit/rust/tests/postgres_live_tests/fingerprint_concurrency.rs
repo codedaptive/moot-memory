@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Concurrent OR and AND fingerprint updates from two pools keep every bit.
 
 use std::sync::Arc;

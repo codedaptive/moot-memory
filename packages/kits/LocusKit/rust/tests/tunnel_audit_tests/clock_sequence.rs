@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The clock attempt sequence: one tick per validated call. One behaviour's test
 //! with the fixtures only it uses, kept in one file under 300 lines.
 

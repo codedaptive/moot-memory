@@ -1,3 +1,4 @@
+// codechi:test rit
 //! `manifest_rows` guards its reads on LocusKit's schema-version ledger
 //! (`current_schema_version_for`). PersistenceKit reads an absent ledger as 0,
 //! so a SQLite storage that was never opened has no manifest: `exists` is false

@@ -11,11 +11,8 @@ import ModelRuntimeKitProviders
 import Testing
 @testable import FactExtractionKitProviders
 
-/// A persistent purge retries the engine, then falls back without recording a refusal, given a readable process
-/// log that shows none. Swift only: the Rust port has no Neural Engine rung (candle's GPU and CPU,
-/// FACTEXTRACTIONKIT_SPEC § The compute ladder), so it has no purge to recover.
-@Test("a persistent purged specialization retries the engine and loads on the GPU under wait")
-func aPersistentPurgeLoadsOnTheGPU() async throws {
+@Test("a purged specialization fails the engine rung once and loads on the GPU under wait")
+func aPurgedSpecializationFailsTheEngineRungOnce() async throws {
     // asset() has no main.hash, so the guard's clear touches no cache.
     let url = try asset()
     defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
@@ -28,12 +25,12 @@ func aPersistentPurgeLoadsOnTheGPU() async throws {
                                        rule: .wait, gpuFirst: [], refusedInProcess: { false },
                                        noteRefusal: { notes += 1 }) { options -> String in
             calls += 1
-            #expect(options.preferredComputeUnitKind == (calls <= 2 ? .neuralEngine : .gpu))
-            if calls <= 2 { throw purge }
+            #expect(options.preferredComputeUnitKind == (calls == 1 ? .neuralEngine : .gpu))
+            if calls == 1 { throw purge }
             return "the GPU rung's program"
         }
     }
-    #expect(calls == 3 && value == "the GPU rung's program")
+    #expect(calls == 2 && value == "the GPU rung's program")
     #expect(notes == 0 && reads.count == 1)
     let placement = try #require(placements.all().first)
     #expect(placement.requestedUnit == .neuralEngine && placement.unit == .gpu && placement.fellBack)

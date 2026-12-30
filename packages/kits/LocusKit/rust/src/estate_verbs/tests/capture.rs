@@ -1,3 +1,4 @@
+// codechi:test zit
 use super::support::*;
 
 // --- capture provenance: confirmation + confidence axes ---

@@ -1,3 +1,4 @@
+// codechi:test rit
 //! A storage with no ledger table still writes and applies a peer erase.
 
 use persistence_kit::*;

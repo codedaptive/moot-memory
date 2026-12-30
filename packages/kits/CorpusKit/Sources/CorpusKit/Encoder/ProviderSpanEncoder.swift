@@ -35,12 +35,12 @@ public struct ProviderSpanEncoder: SpanEncoder {
         try await encodeBatch([spec.queryPrefix + text])[0]
     }
 
-    /// The seam's placement.
+    public var deadReason: String? { inference.deadReason }
+
     public func computePlacement() async -> ComputePlacement? {
         await inference.computePlacement()
     }
 
-    /// Forwarded to the seam.
     public func reattemptEngine() async {
         await inference.reattemptEngine()
     }

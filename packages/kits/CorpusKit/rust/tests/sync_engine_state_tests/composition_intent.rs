@@ -1,3 +1,4 @@
+// codechi:test rit
 // Past 150 lines: the S-259 composition-intent cases and the expunge and reconcile work that record decides, eight tests over one composition record.
 use super::*;
 

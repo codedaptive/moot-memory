@@ -1,3 +1,4 @@
+// codechi:test zit
 //! The generation participants inside a session (S-288): registry publish flips
 //! only building rows, and begin into allocates past abandoned numbers and caches
 //! nothing when it rolls back.

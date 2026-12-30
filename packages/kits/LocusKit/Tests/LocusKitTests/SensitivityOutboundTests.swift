@@ -39,7 +39,7 @@ struct SensitivityOutboundTests {
         let f = try await Fixture()
         for item in vector.outbound {
             let tier = try #require(AdjectiveSensitivity(rawValue: item.ceiling), "\(item.name): a ceiling is a tier")
-            let ceiling = SensitivityFilteredStorage(wrapping: f.storage, ceiling: tier)
+            let ceiling = SensitivityFilteredStorage(wrapping: f.storage, ceiling: tier, now: TestInstant.clock)
             let event: StorageEvent = switch item.event {
             case "insert": .insert
             case "update": .update
@@ -88,7 +88,7 @@ struct SensitivityOutboundTests {
             default: Issue.record("\(item.name): unknown idType \(item.idType)")
             }
             let f = try await Fixture(rows: HeldRows(table: "drawers", rows: [StorageRow(values: values)]))
-            let ceiling = SensitivityFilteredStorage(wrapping: f.storage, ceiling: .secret)
+            let ceiling = SensitivityFilteredStorage(wrapping: f.storage, ceiling: .secret, now: TestInstant.clock)
             f.observer.feed("drawers")
             let output = observe(ceiling, "drawers", [.delete])
             if item.expect == "missingRowIdentifier" {

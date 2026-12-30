@@ -29,6 +29,14 @@ impl Estate {
         self.store.count_tunnel_rows()
     }
 
+    /// The tunnel review-state counts over every tunnel row, tombstoned
+    /// included; withdrawn is the decoded withdrawn (raw 3 and undeclared
+    /// raws 4–7). One SQL `COUNT` each on SQLite and PostgreSQL; InMemory
+    /// counts by select-then-len. Delegates to `DrawerStore::count_tunnel_states`.
+    pub fn count_tunnel_states(&self) -> Result<crate::status_counts::TunnelStateCounts, LocusKitError> {
+        self.store.count_tunnel_states()
+    }
+
     /// Count all rows in the `kg_facts` table, retired ones included, with
     /// one `COUNT(*)`; no row is decoded. Delegates to `DrawerStore::count_kg_fact_rows`.
     pub fn count_kg_fact_rows(&self) -> Result<usize, LocusKitError> {

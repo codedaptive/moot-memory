@@ -1,3 +1,4 @@
+// codechi:test rit
 //! `Estate::capture_tunnel` emits one capture event.
 //!
 //! §7 Event emission — Estate::capture / capture_tunnel / capture_batch

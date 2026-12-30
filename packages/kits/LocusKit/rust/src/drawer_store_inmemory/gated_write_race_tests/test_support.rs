@@ -32,6 +32,8 @@ impl Storage for RacingStorage {
         }
         self.inner.transaction(isolation, block)
     }
+    fn open_existing_for_upgrade(&self, schema: &SchemaDeclaration) -> StorageResult<()> { self.inner.open_existing_for_upgrade(schema) }
+    fn database_has_user_tables(&self) -> StorageResult<bool> { self.inner.database_has_user_tables() }
 }
 
 pub(super) fn stored_operational(storage: &dyn Storage, id: &str) -> i64 {

@@ -1,3 +1,4 @@
+// codechi:test rit
 // tests.rs: unit tests of the sparse and fusion types.
 
 use super::*;

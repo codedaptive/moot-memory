@@ -86,9 +86,9 @@ struct CorpusTermDictionaryResidueTests {
     func enginePathDictionaryCarriesNoResidueForRemovedContent() async throws {
         let storage = try await runBlockingTestWork { try makeScratchStorage() }
         // CorpusDocumentStore wraps storage without running migration; the
-        // engine init below (standalone mode) runs standaloneDeclaration(),
-        // which includes CorpusProviderCountsStore.schemaDeclaration and the
-        // v4 term dictionary tables.
+        // engine init below (standalone mode) opens the standalone components,
+        // CorpusProviderCountsStore.schemaDeclaration and its v4 term dictionary
+        // tables among them, then the version-only standalone profile.
         let store = CorpusDocumentStore(storage: storage)
         let config = try CorpusContentConfiguration(
             mode: .standalone, indexUnit: .wholeContent)

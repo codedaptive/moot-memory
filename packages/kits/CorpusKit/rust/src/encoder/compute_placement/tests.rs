@@ -1,3 +1,4 @@
+// codechi:test zit
 // tests.rs: unit tests of the placement vocabulary.
 
 use super::*;

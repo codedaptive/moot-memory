@@ -24,9 +24,18 @@ impl VectorStore {
         self.state.lock().unwrap_or_else(|p| p.into_inner()).commit_worker_tick_probe = probe;
     }
 
-    /// Subscribe before caller staging. No worker owns a strong store/storage
-    /// reference while waiting; dropping the shutdown sender wakes it immediately.
+    /// Subscribe, then take the address inventory. Takes the state lock: never
+    /// call it with that lock held.
     pub(super) fn ensure_commit_observer(&self) -> Result<(), SynapseKitError> {
+        self.ensure_commit_subscription()?;
+        self.ensure_commit_inventory_if_observing()
+    }
+
+    /// Subscribe before caller staging and before the first table read that builds
+    /// resident state, so every later commit is queued. Reads no table. Takes the state
+    /// lock: never call it with that lock held. No worker owns a strong store/storage
+    /// reference while waiting; dropping the shutdown sender wakes it immediately.
+    pub(super) fn ensure_commit_subscription(&self) -> Result<(), SynapseKitError> {
         let mut shutdown = self.observer_shutdown.lock()
             .map_err(|e| SynapseKitError::StoreUnavailable(e.to_string()))?;
         let mut state = self.state.lock()
@@ -37,14 +46,6 @@ impl VectorStore {
         let receiver = self.storage.observer().observe("vectors", std::collections::BTreeSet::from([
             StorageEvent::Insert, StorageEvent::Update, StorageEvent::Delete,
         ])).map_err(|e| SynapseKitError::StoreUnavailable(e.to_string()))?;
-        // Registration precedes this best-effort address inventory. A row deleted
-        // before the inventory reads it is named in neither the inventory nor its
-        // key-only delete notification; unresolved deletes take the conservative path.
-        let rows = self.storage.row_store().query_projected(
-            "vectors", &["id", "item_id", "vector_index", "model_id", "generation"],
-            None, &[], None, None,
-        ).map_err(|e| SynapseKitError::StoreUnavailable(e.to_string()))?;
-        Self::remember_commit_positions(&mut state, &rows)?;
         let (stop, stopped) = mpsc::channel();
         let weak_state = Arc::downgrade(&self.state);
         let weak_storage = Arc::downgrade(&self.storage);
@@ -119,13 +120,12 @@ impl VectorStore {
             SynapseKitError::DecodingFailure(e.to_string()))?, model.clone()), *generation))
     }
 
-    pub(super) fn remember_commit_positions(state: &mut HotState, rows: &[StorageRow]) -> Result<(), SynapseKitError> {
+    pub(super) fn remember_commit_positions(state: &mut HotState, rows: &[StorageRow]) {
         for row in rows {
-            if let Some(TypedValue::Uuid(id)) = row.get("id") {
-                state.commit_positions.insert(*id, Self::commit_address(&row.values)?);
+            if let (Some(TypedValue::Uuid(id)), Ok(address)) = (row.get("id"), Self::commit_address(&row.values)) {
+                state.commit_positions.insert(*id, address);
             }
         }
-        Ok(())
     }
 
     pub(super) fn stage_shadow_payload_locked(

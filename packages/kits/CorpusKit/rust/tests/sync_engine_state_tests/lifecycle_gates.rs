@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::*;
 
 /// S-259 finalization: a failed finalization write fails the composition enable, retains the

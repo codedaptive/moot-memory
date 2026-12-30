@@ -1,3 +1,4 @@
+// codechi:test zit
 // Past 150 lines: six cases of one rule: each failure in the counts upgrade's inspect or delete is typed fatal and leaves the counts row as it was.
 use super::*;
 

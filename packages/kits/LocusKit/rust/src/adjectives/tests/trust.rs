@@ -1,3 +1,4 @@
+// codechi:test zit
 use crate::adjectives::Trust;
 
 // --- Trust raw values + Ord (bits 18–23) ---

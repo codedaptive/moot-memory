@@ -1,3 +1,4 @@
+// codechi:test zit
 //! The span-encoder registry (ENCODER_RERANK_CONTRACT §2).
 //!
 //! Failure modes pinned:

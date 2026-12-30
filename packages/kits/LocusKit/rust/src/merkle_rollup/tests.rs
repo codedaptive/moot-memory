@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::deterministic_uuid;
 use persistence_kit::row_key_derivation::deterministic_row_key;
 

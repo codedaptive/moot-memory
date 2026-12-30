@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Distinct index and model in one batch both survive; a shadowed invalid float
 //! duplicate rejects the whole batch.
 

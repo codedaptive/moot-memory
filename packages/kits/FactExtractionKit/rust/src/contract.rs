@@ -2,6 +2,7 @@ mod fact_assertion_kind;
 mod fact_candidate;
 mod fact_extraction_error;
 mod fact_extraction_error_from_string;
+mod fact_extraction_error_reason;
 mod fact_extraction_request;
 mod fact_extraction_response;
 mod fact_extractor;

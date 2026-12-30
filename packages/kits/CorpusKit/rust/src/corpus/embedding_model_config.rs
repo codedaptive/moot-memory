@@ -2,15 +2,6 @@
 
 use super::*;
 
-/// The embedding model a `Corpus` is built on. `RandomIndexing`, `Lsa` and
-/// `CandleNL` carry a provider the caller has already built. `Deterministic`
-/// carries nothing: the kit builds it. The kit owns FNV-1a tokenization and the
-/// FloatSimHash projection; the provider owns any model pass. No model weights
-/// are bundled and no ML-runtime crate is linked.
-///
-/// Use `Deterministic` (the default) for tests and offline contexts.
-/// Use `RandomIndexing` for a self-contained distributional provider
-/// that captures co-occurrence semantics from the estate's own content.
 #[derive(Default)]
 pub enum EmbeddingModelConfig {
     /// Deterministic hash embedding — no model bundle required.
@@ -52,16 +43,5 @@ pub enum EmbeddingModelConfig {
     /// Carries a `Box<dyn TrainableEmbeddingBasis>`.
     Lsa { provider: Box<dyn TrainableEmbeddingBasis> },
 
-    /// Candle NL in-process inference provider (all-MiniLM-L6-v2, 384-dim).
-    ///
-    /// The caller loads a `CandleNLProvider` from `corpus-kit-providers`
-    /// (requires model weights on disk, in a directory the caller names)
-    /// and passes it here as a `Box<dyn EmbeddingProvider>`.
-    /// No host inference seam is needed — the provider carries its own BERT
-    /// model weights via the `candle` ML crate.
-    ///
-    /// Unlike the distributional cases, this provider is NOT trainable: it
-    /// carries fixed model weights and produces embeddings without any
-    /// corpus-specific training pass.
-    CandleNL { provider: Box<dyn EmbeddingProvider> },
+    Pretrained { provider: Box<dyn EmbeddingProvider> },
 }

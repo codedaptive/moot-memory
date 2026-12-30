@@ -1,3 +1,4 @@
+// codechi:test rit
 //! LOCUSKIT_SPEC § B-8c: the fact query's `max_fact_sensitivity` ceiling refuses undeclared sensitivity raws.
 
 use std::collections::BTreeMap;

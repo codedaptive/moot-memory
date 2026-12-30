@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The upgrade repair reads each floor against its source at filing time.
 //!
 //! The floor against the source at filing time (LOCUSKIT_SPEC § FACT_SOURCE_REGRADE, Upgrade)

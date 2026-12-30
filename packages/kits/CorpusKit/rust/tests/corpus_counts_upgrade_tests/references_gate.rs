@@ -1,3 +1,4 @@
+// codechi:test rit
 // Past 150 lines: the five cases of one gate, references at the exact key keep the counts row, including raw counting of undecodable reference fields.
 use super::*;
 

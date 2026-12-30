@@ -1,3 +1,4 @@
+// codechi:test zit
 // One behaviour's tests (default insertion); 220 lines, stays whole under the small-files 300-line test rule.
 use super::super::*;
 use super::support::*;

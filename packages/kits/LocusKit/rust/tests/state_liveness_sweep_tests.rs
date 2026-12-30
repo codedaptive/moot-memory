@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Cluster-A liveness over every six-bit state raw (LOCUSKIT_SPEC § 5).
 
 use std::collections::BTreeSet;

@@ -54,8 +54,15 @@ public enum TinyExtractionOperation {
             || shaped.maximumChunks <= 0 || shaped.maximumFacts <= 0 {
             return .failure(requestID: id, error: "empty shaped prompt or work bound", errorCode: "invalidRequest")
         }
+        do { try await engine.loaded(on: host) } catch RuntimeFailure.resourceDenied {
+            return .failure(requestID: id, error: "a compile ahead holds the Tiny load claim", errorCode: "waiting")
+        } catch {
+            return await MootAIWire.failure(id, model: model, error, host: host)
+        }
         do {
             return try await engine.recording(on: host) { try await served(work, id: id, by: $0) }
+        } catch let refused as ModelEngineRefusal {
+            return await MootAIWire.failure(id, model: model, refused, host: host)
         } catch {
             return .failure(requestID: id, error: String(describing: error),
                             errorCode: (error as? FactExtractionError)?.code)

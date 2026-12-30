@@ -1,3 +1,4 @@
+use persistence_kit::timestamp::parse_iso8601;
 use persistence_kit::types::{StorageRow, TypedValue};
 
 use super::helpers::{invalid, optional_timestamp, required_text, required_uuid, sensitivity_raw};
@@ -51,9 +52,14 @@ fn optional_text(table: &'static str, column: &'static str, row: &StorageRow) ->
     }
 }
 
+/// Timestamp or Int is its value; ISO8601 text is its epoch ms; an absent column is missing; other text, Null and other kinds are invalid.
 fn required_timestamp(table: &'static str, column: &'static str, row: &StorageRow) -> Result<i64, InventorySnapshotDecodeError> {
     match row.get(column) {
         Some(TypedValue::Timestamp(value)) | Some(TypedValue::Int(value)) => Ok(*value),
+        Some(TypedValue::Text(text)) => match parse_iso8601(text) {
+            Some(ms) => Ok(ms),
+            None => invalid(table, column, "expected ISO8601 timestamp text"),
+        },
         Some(value) => invalid(table, column, format!("expected timestamp, got {}", value.type_description())),
         None => Err(InventorySnapshotDecodeError::MissingColumn { table, column }),
     }

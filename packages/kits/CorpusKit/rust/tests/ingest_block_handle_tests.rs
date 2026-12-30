@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Corpus ingest windows write through the block's own handle
 //! (PERSISTENCEKIT_SPEC B-2a): the bundle window's removed-source clear,
 //! bundle insert and Merkle rollup, and the vector window's add_payloads.

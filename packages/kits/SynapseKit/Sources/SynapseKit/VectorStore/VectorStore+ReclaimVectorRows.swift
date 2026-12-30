@@ -27,6 +27,7 @@ extension VectorStore {
     ) async throws -> (retiredModelRows: Int, nonServingRows: Int) {
         try shadowAdmission?.enterOrdinary()
         defer { shadowAdmission?.leaveOrdinary() }
+        try await _recordCommitAddressesIfObserving()
         var retiredRows = 0
         if !retiredModelIDs.isEmpty {
             let ids = retiredModelIDs.map { TypedValue.text($0) }
@@ -116,6 +117,7 @@ extension VectorStore {
     public func reclaimWholeRecordFloatRows() async throws -> (floatRows: Int, graphRows: Int) {
         try shadowAdmission?.enterOrdinary()
         defer { shadowAdmission?.leaveOrdinary() }
+        try await _recordCommitAddressesIfObserving()
         let floatRows = try await storage.rowStore.delete(
             table: "vectors",
             where: .eq(Column(table: "vectors", name: "kind"),

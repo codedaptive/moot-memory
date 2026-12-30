@@ -1,4 +1,5 @@
 import Foundation
+import PersistenceKit
 
 /// Structured errors for SynapseKit operations. Per MOOTx01 standard,
 /// errors are concrete enum cases — never optionals plus logging.
@@ -12,10 +13,8 @@ public enum SynapseKitError: Error, Sendable, Equatable {
     /// value names the model that was requested.
     case modelUnavailable(String)
 
-    /// Vector store could not be opened or created. Associated value
-    /// describes the storage failure reported by PersistenceKit. Also
-    /// carries the shadow mutation busy refusal (see `isShadowMutationBusy`).
     case storeUnavailable(String)
+    case schemaStoreFailed(StorageError)
 
     /// A VectorPayload is structurally invalid — wrong kind, wrong byte
     /// count, or inconsistent dim/bytes. Associated value describes the

@@ -1,3 +1,4 @@
+// codechi:test zit
 // counter_guard_tests.rs: the revision counter and the maintenance guard's error classes.
 
 use crate::engine::ingest_accounting_schema::{checked_successor, validate_snapshot};

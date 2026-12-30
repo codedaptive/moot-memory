@@ -6,6 +6,7 @@
 // busy_store_leaves_the_job_pending_and_never_blocks_it.
 
 use super::*;
+use queuekit::QueueClaimGate;
 
 impl CorpusContentEngine {
     /// One claim-process-reply pass. A busy store anywhere in the pass hands
@@ -16,6 +17,7 @@ impl CorpusContentEngine {
         &self,
         queue: &ContentQueue,
         terminal_completions: &ContentTerminalCompletions,
+        settle_gate: Option<&Arc<dyn QueueClaimGate>>,
     ) -> CorpusKitResult<ContentDrainPass> {
         // Claiming can retire malformed stored rows in the claim transaction.
         // Release this fence before preparation and callbacks run.
@@ -34,7 +36,7 @@ impl CorpusContentEngine {
             }
         };
         if claimed.is_empty() {
-            return Ok(ContentDrainPass { claimed: 0, deferred_busy: 0 });
+            return Ok(ContentDrainPass { claimed: 0, deferred_busy: 0, settle_skipped_at: None });
         }
         // Keep the batch session: one session tags the whole single-pass claim,
         // so it brackets this drain unit end-to-end.
@@ -43,7 +45,7 @@ impl CorpusContentEngine {
             .map(|(_, session)| session.0.clone())
             .unwrap_or_default();
         let batch: Vec<Job> = claimed.into_iter().map(|(job, _session)| job).collect();
-        match self.drain_claimed_batch(queue, terminal_completions, &batch, &unit_session_id) {
+        match self.drain_claimed_batch(queue, terminal_completions, &batch, &unit_session_id, settle_gate) {
             Err(error) if error.is_store_busy() => {
                 // Preparation and earlier phases may have ticked before a late
                 // write failed busy. None of those ticks can re-arm a later wait.

@@ -1,3 +1,4 @@
+// codechi:test rit
 //! A refused correction or peer re-grade writes nothing.
 //!
 //! The demotion passes the table check (LOCUSKIT_SPEC § FACT_SOURCE_REGRADE, Scope, Accepted facts)
@@ -41,7 +42,7 @@ fn a_refused_peer_regrade_leaves_nothing_written_on_both_paths() {
         adjective = (adjective & !(63 << 6)) | (48 << 6);
         adjective = (adjective & !(63 << 12)) | (32 << 12);
         sent.insert("adjectiveBitmap".into(), TypedValue::Bitmap(adjective));
-        let seam = InboundSyncStorage::new(f.storage.clone());
+        let seam = InboundSyncStorage::new(f.storage.clone(), crate::support::fixed_clock::fixed_clock());
         let outcome = if path == "upsert_sync" {
             seam.row_store().upsert_sync("drawers", sent.clone(), &["id".into()]).map(|_| ())
         } else {

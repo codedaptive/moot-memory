@@ -1,3 +1,4 @@
+// codechi:test rit
 //! `DrawerStore::fingerprint_bit_series`: its refusals and bucket-edge semantics.
 
 use locus_kit::drawer_fingerprint::EstateFingerprintFamilies;

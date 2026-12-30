@@ -1,3 +1,4 @@
+// codechi:test rit
 //! A same-batch, same-version write keeps the last payload; deferred same-batch
 //! revisions publish one slot.
 

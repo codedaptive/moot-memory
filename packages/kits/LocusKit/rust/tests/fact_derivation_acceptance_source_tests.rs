@@ -15,9 +15,8 @@
 //!   installed during the operation is not asked until the next one.
 //!
 //! Twin of the Swift `FactDerivationAcceptanceSourceTests` (R-14).
-//!
-//! The tests live in `fact_derivation_acceptance_source_tests/`, one file per behaviour; `support.rs` holds their shared setup.
 
+mod bound_fact_support;
 mod support;
 mod format_branch;
 mod pointer_seam;

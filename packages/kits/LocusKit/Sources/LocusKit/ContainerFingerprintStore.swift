@@ -54,7 +54,7 @@ public actor ContainerFingerprintStore {
 
     public init(storage: any Storage) async throws {
         self.storage = storage
-        try await storage.open(schema: LocusKitSchema.schema)
+        try await LocusKitSchema.openCurrent(storage)
     }
 
     // MARK: - Read

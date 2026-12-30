@@ -7,13 +7,20 @@
 extension CorpusIndexUnitPolicy {
     static let passageTokenizerID = "corpus-alphanumeric-v1"
     static let passagePolicyVersion: Int64 = 1
+    /// What every token-windows fingerprint starts with, whatever its format version.
+    static let tokenWindowsFingerprintPrefix = "token-windows"
+
+    /// Whether `fingerprint`, as persisted, was written by the token-windows policy.
+    package static func isTokenWindowsFingerprint(_ fingerprint: String) -> Bool {
+        fingerprint.hasPrefix(tokenWindowsFingerprintPrefix)
+    }
 
     var persistedFingerprint: String {
         switch self {
         case .wholeContent:
             return "whole-content-v1"
         case .tokenWindows(let window, let overlap):
-            return "token-windows-v1:\(Self.passageTokenizerID):\(window):\(overlap)"
+            return "\(Self.tokenWindowsFingerprintPrefix)-v1:\(Self.passageTokenizerID):\(window):\(overlap)"
         }
     }
 

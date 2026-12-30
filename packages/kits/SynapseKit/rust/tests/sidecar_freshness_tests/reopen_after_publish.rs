@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Reopen after a publish keeps the fresh sidecar.
 
 use super::*;

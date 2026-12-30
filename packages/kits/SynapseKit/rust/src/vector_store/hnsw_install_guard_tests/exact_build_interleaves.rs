@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Install-guard tests: gates 6 and 7, the exact float-index build.
 
 use super::*;

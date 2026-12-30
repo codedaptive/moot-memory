@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Drawer and KGFact query metrics carry the wall clock at emission. One
 //! behaviour's tests with the window readers only they use, so the file runs
 //! past 150 lines.

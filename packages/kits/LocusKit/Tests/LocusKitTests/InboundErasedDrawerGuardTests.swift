@@ -48,8 +48,8 @@ struct InboundErasedDrawerGuardTests {
             ? InMemoryStorage(configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
             : TestStorage.sqlite(url)
         return Fixture(url: url, raw: raw, store: try await DrawerStore(storage: raw, now: TestInstant.now),
-                       seam: InboundSyncStorage(wrapping: raw),
-                       ceiling: SensitivityFilteredStorage(wrapping: raw))
+                       seam: InboundSyncStorage(wrapping: raw, now: TestInstant.clock),
+                       ceiling: SensitivityFilteredStorage(wrapping: raw, now: TestInstant.clock))
     }
 
     /// Uppercase (the Swift spelling) of a UUID with hex letters, so its

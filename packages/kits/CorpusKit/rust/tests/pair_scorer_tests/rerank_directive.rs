@@ -1,3 +1,4 @@
+// codechi:test zit
 // RerankDirective: the factories, the strict-transcript requirement, and the shared-key round trip.
 use corpus_kit::encoder::{RerankAction, RerankDirective};
 

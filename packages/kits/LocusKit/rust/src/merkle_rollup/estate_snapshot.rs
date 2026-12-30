@@ -5,35 +5,8 @@ use persistence_kit::snapshot_registry::{SnapshotAttestation, SnapshotId, Snapsh
 use substrate_types::merkle_root::MerkleRoot;
 
 impl Estate {
-    /// Bottom-up recompute of every Merkle root in the estate.
     pub fn recompute_all_merkle_roots(&self, now: i64) -> Result<(), LocusKitError> {
-        let node_store = self.node_store_ref()?;
-
-        let root_node = match node_store.root_node()? {
-            Some(n) => n,
-            None => return Ok(()),
-        };
-
-        let wings = node_store.child_nodes(root_node.id)?;
-        for wing in &wings {
-            let rooms = node_store.child_nodes(wing.id)?;
-            for room in &rooms {
-                // Chests first (ADR-027 D1), so the room fold reads fresh roots.
-                for chest in node_store.active_chests(room.id)? {
-                    let chest_root = self.compute_chest_merkle_root(chest.id)?;
-                    node_store.update_merkle_root(chest.id, &chest_root, now)?;
-                }
-                let room_root = self.compute_room_merkle_root(room.id)?;
-                node_store.update_merkle_root(room.id, &room_root, now)?;
-            }
-            let wing_root = self.compute_estate_or_wing_merkle_root(node_store.clone(), wing.id)?;
-            node_store.update_merkle_root(wing.id, &wing_root, now)?;
-        }
-
-        let estate_root = self.compute_estate_or_wing_merkle_root(node_store.clone(), root_node.id)?;
-        node_store.update_merkle_root(root_node.id, &estate_root, now)?;
-
-        Ok(())
+        self.recompute_all_merkle_roots_until(now, &|| true).map(|_| ())
     }
 
     /// Full-tree Merkle rollup for the batch-capture reindex pass.

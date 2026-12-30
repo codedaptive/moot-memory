@@ -2,16 +2,13 @@
 import FactExtractionKit
 import Foundation
 
-/// Extractor-only manifest. Classifier fields are ignored; they never load a model.
 struct NativeFactPackage: Codable, Sendable {
     let version: Int
     let extractorAsset: String
     let extractorTokenizer: String
     let extractorRevision: String
     let mode: String
-    let traceOutputs: Bool?
-    var shapes: [NativeFactShape] { FactShapeCatalog.shapes.map { .init(id:$0.id,label:$0.criterion,predicates:$0.predicates) } }
-    private enum CodingKeys: String, CodingKey { case version, engine, extractorAsset, extractorTokenizer, extractorRevision, mode, traceOutputs }
+    private enum CodingKeys: String, CodingKey { case version, engine, extractorAsset, extractorTokenizer, extractorRevision, mode }
     init(from decoder: any Decoder) throws {
         let c=try decoder.container(keyedBy:CodingKeys.self)
         version=try c.decodeIfPresent(Int.self,forKey:.version) ?? 1
@@ -21,14 +18,12 @@ struct NativeFactPackage: Codable, Sendable {
         extractorTokenizer=try c.decode(String.self,forKey:.extractorTokenizer)
         extractorRevision=try c.decode(String.self,forKey:.extractorRevision)
         mode=try c.decodeIfPresent(String.self,forKey:.mode) ?? "all"
-        traceOutputs=try c.decodeIfPresent(Bool.self,forKey:.traceOutputs)
     }
     func encode(to encoder:any Encoder) throws {
         var c=encoder.container(keyedBy:CodingKeys.self)
         try c.encode(version,forKey:.version);try c.encode("tiny",forKey:.engine)
         try c.encode(extractorAsset,forKey:.extractorAsset);try c.encode(extractorTokenizer,forKey:.extractorTokenizer)
         try c.encode(extractorRevision,forKey:.extractorRevision);try c.encode(mode,forKey:.mode)
-        try c.encodeIfPresent(traceOutputs,forKey:.traceOutputs)
     }
     func validate() throws {
         guard version == 1, mode == "all", extractorRevision == "63e2e80c804d9c97f3f19a4aa25613e7beca83c9" else {

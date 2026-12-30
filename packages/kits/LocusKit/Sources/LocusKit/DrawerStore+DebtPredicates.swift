@@ -77,21 +77,9 @@ extension DrawerStore {
         ])
     }
 
-    /// The subject-debt predicate, optionally widened by regeneration tiers:
-    /// subject NULL, or produced under one of `includingPipelines` (the tiers
-    /// BELOW the requesting producer on the trust ladder — the Apple rider lists
-    /// the deterministic tiers consolidation-v1/seed-v1 and never ai-v1, so the
-    /// filing AI outranks the fallback model STRUCTURALLY: its rows are simply
-    /// never enumerated for regeneration).
     static func subjectDebtPredicate(
         includingPipelines pipelines: [String], refusedBy: String? = nil
     ) -> StoragePredicate {
-        // A NULL subject is debt unless the requesting producer has refused
-        // the row: then `subject_pipeline_version` carries that producer's
-        // refusal marker and the row leaves this producer's lane for good
-        // (a content guardrail refusal is deterministic; retrying it every
-        // cadence would pin the lane on one drawer). Another
-        // producer's marker keeps the row as debt for this one.
         let nullSubject: StoragePredicate
         if let refusedBy {
             nullSubject = .and([
@@ -115,6 +103,8 @@ extension DrawerStore {
             .isNull(Column(table: "drawers", name: "tombstonedAt")),
             .neq(Column(table: "drawers", name: "content"), .text("")),
             .or(subjectClauses),
+            .bitmaskNone(Column(table: "drawers", name: "operationalBitmap"),
+                         mask: DrawerFeatureFlags.subjectNotSubject.rawValue),
         ])
     }
 

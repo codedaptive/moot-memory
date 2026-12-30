@@ -1,3 +1,4 @@
+// codechi:test rit
 // stamp_tests.rs: the chunk and queue stamp tests: unseeded refusal, clamping, carry, exhaustion and the queue clock.
 
 use super::test_support::{clock, probe};

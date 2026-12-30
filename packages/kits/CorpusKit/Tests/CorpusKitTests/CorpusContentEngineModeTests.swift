@@ -1,4 +1,5 @@
 import CorpusKit
+import CorpusKitTestSupport
 import Foundation
 import PersistenceKit
 import PersistenceKitInMemory
@@ -9,7 +10,7 @@ import Testing
 struct CorpusContentEngineModeTests {
     private func makeAttached() async throws -> CorpusContentEngine {
         let storage = InMemoryStorage(configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-        try await storage.migrate(to: CorpusSchemaProfile.attachedDeclaration)
+        try await migrateAttachedProfile(storage)
         let configuration = try CorpusContentConfiguration(mode: .attached, indexUnit: .wholeContent)
         return try await CorpusContentEngine(
             storage: storage, configuration: configuration, source: EmptyContentSource(),
@@ -18,7 +19,7 @@ struct CorpusContentEngineModeTests {
 
     private func makeStandalone() async throws -> CorpusContentEngine {
         let storage = InMemoryStorage(configuration: EstateConfiguration(estateID: UUID(), backend: .inMemory))
-        try await storage.migrate(to: CorpusSchemaProfile.standaloneDeclaration())
+        try await migrateStandaloneProfile(storage)
         return try await CorpusContentEngine(standaloneOn: storage, models: [.deterministic])
     }
 

@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Begin over an abandoned shadow cleans it; a publish stays visible after reopen.
 
 use super::*;

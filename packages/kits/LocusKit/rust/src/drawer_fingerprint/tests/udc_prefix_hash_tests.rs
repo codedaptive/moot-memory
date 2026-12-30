@@ -1,3 +1,4 @@
+// codechi:test rit
 // udc_prefix_hash strips non-digits and takes the first four.
 
 use crate::drawer_fingerprint::udc_prefix_hash;

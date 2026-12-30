@@ -26,11 +26,6 @@ extension ModelDirectoryResolver {
 
     // MARK: - Known model constants
 
-    /// sha256(vocab.txt) for each shipped model ID, as recorded in
-    /// tools/encoder-models/encoder-models-apple.json after conversion.
-    /// The same hash is stored in the `encoder_models.tokenizer_hash` column
-    /// and is identical between the Apple and Linux/Windows manifests because
-    /// both platforms use the same source vocab file.
     private static let knownTokenizerHashes: [String: String] = [
         // all-MiniLM-L6-v2 at revision 1110a243fdf4706b3f48f1d95db1a4f5529b4d41.
         "minilm-l6-v2-w60": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3",
@@ -40,24 +35,18 @@ extension ModelDirectoryResolver {
         CrossEncoderProfile.minilmL6.modelID: CrossEncoderProfile.minilmL6.tokenizerHash,
     ].merging([EncoderModelSeed.modelID: EncoderModelSeed.tokenizerHash]) { _, seeded in seeded }
 
-    /// Files that must be present in the model directory on Apple platforms.
-    /// Each .aimodel is a Core AI asset (directory); vocab.txt is
-    /// the WordPiece vocabulary used for tokenisation.
-    private static let requiredFiles: [String: [String]] = {
-        // Cross encoder: the two Core AI assets of its split export, embed
-        // and encode (`CoreAITwoAssetNames`), plus the vocabulary
-        // (tools/encoder-models, profile `minilm-cross`).
+    private static let requiredFiles: [String: [[String]]] = {
         let cross = CoreAITwoAssetNames(artifactName: CrossEncoderProfile.minilmL6.artifactName)
+        let spanSets = { (modelID: String) in
+            SpanAssetForm.fileSets(artifactName: spanArtifactName(for: modelID)).map { $0 + ["vocab.txt"] }
+        }
         return [
-            "minilm-l6-v2-w60": ["MiniLM-L6-v2.aimodel", "vocab.txt"],
-            "arctic-embed-s-w60": ["ArcticEmbedS.aimodel", "vocab.txt"],
-            CrossEncoderProfile.minilmL6.modelID: [cross.embed, cross.encode, "vocab.txt"],
+            "minilm-l6-v2-w60": spanSets("minilm-l6-v2-w60"),
+            "arctic-embed-s-w60": spanSets("arctic-embed-s-w60"),
+            CrossEncoderProfile.minilmL6.modelID: [[cross.embed, cross.encode, "vocab.txt"]],
         ]
     }()
 
-    /// Returns the directory only when all required files are present and
-    /// vocab.txt has the expected sha256. Returns nil with one OSLog line on
-    /// any failure so the caller degrades to lexical-only silently.
     static func verified(
         directory: URL,
         modelID: String,
@@ -66,18 +55,17 @@ extension ModelDirectoryResolver {
         let fm = FileManager.default
         guard fm.fileExists(atPath: directory.path) else { return nil }
 
-        // Confirm required files are present.
-        guard let required = requiredFiles[modelID] else {
+        guard let requiredSets = requiredFiles[modelID] else {
             log.error("ModelDirectoryResolver: unknown model ID \(modelID, privacy: .public) — no required-file list")
             return nil
         }
-        for file in required {
-            let filePath = directory.appendingPathComponent(file).path
-            // An .aimodel is a directory; test existence rather than isRegularFile.
-            guard fm.fileExists(atPath: filePath) else {
-                log.info("ModelDirectoryResolver: \(source, privacy: .public) slot missing \(file, privacy: .public) for \(modelID, privacy: .public)")
-                return nil
-            }
+        let missing = requiredSets.map { set in
+            set.first { !fm.fileExists(atPath: directory.appendingPathComponent($0).path) }
+        }
+        guard missing.contains(where: { $0 == nil }) else {
+            let file = missing.last.flatMap { $0 } ?? ""
+            log.info("ModelDirectoryResolver: \(source, privacy: .public) slot missing \(file, privacy: .public) for \(modelID, privacy: .public)")
+            return nil
         }
 
         // Verify vocab.txt sha256 as the integrity sentinel.

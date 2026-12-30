@@ -1,3 +1,4 @@
+// codechi:test zit
 //! DrawerFeatureFlags (bits 12-23), the vault-class bit 30 and the raw-AND
 //! `has_feature_flag`.
 

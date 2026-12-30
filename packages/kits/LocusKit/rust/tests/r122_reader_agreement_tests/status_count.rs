@@ -1,3 +1,4 @@
+// codechi:test zut
 //! LOCUSKIT_SPEC § B-8c: the status count counts only declared Normal and Elevated drawers.
 
 use super::support::*;

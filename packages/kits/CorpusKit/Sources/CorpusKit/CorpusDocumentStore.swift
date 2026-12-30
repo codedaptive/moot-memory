@@ -16,8 +16,8 @@
 //                             carry identity/revision/digest only, never
 //                             text. The cursor is the last consumed seq.
 //
-// Neither table exists in attached mode — the attached profile has no
-// canonical content table at all (LocusKit Drawers are canonical, and the
+// Neither table exists in attached mode: no attached component declares a
+// canonical content table (LocusKit Drawers are canonical, and the
 // GLK adapter serves the same `CorpusContentSource` surface from them).
 
 import Foundation
@@ -32,9 +32,9 @@ public actor CorpusDocumentStore: CorpusContentStore {
         case remove = 1
     }
 
-    /// The standalone canonical-content schema. Applied via
-    /// `storage.migrate(to:)`; part of the STANDALONE profile only
-    /// (`CorpusSchemaProfile.standaloneDeclaration`).
+    /// The standalone canonical-content schema: a component of the
+    /// STANDALONE profile only
+    /// (`CorpusSchemaProfile.standaloneComponentDeclarations`).
     ///
     /// Version history:
     ///   v1 — Initial layout: (content_id, revision, digest, text,

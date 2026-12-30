@@ -1,3 +1,4 @@
+// codechi:test rit
 //! `add_drawer` emits `capture_latency_ms` and `capture_count`.
 //!
 //! §2 Drawer capture emissions

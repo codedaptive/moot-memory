@@ -110,9 +110,7 @@ fn open_attached_engine(
         CorpusIndexUnitPolicy::WholeContent,
     )
     .unwrap();
-    storage
-        .migrate(&corpus_kit::attached_declaration())
-        .expect("migrate attached");
+    crate::common::schema_store::migrate_attached_profile(storage.as_ref());
     CorpusContentEngine::open(Arc::clone(storage), config, source, vec![ri_config()])
         .expect("open engine")
 }

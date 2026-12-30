@@ -1,4 +1,5 @@
 import FactExtractionKitProviders
+import FactExtractionKitTestSupport
 import Foundation
 
 /// One shipped judge package named by the validation inputs:
@@ -19,8 +20,7 @@ struct ShippedJudgePackage {
         return listed.isEmpty ? ["J-v23-int4-coreai", "J-v30-int4-coreai"] : listed
     }()
 
-    /// The package's folder: the ship folder joined with its name.
-    let directory: URL
+    let labDirectory: URL?
     /// The test set file `MOOT_JUDGE_TEST_SET` names.
     let testSetURL: URL
     /// The package, loaded with the manifest's `template_sha256`.
@@ -45,7 +45,7 @@ struct ShippedJudgePackage {
         let manifestURL = directory.appendingPathComponent(FactJudgePackage.manifestName)
         let manifest = try JSONDecoder().decode(Manifest.self, from: Data(contentsOf: manifestURL))
         return ShippedJudgePackage(
-            directory: directory,
+            labDirectory: JudgeLabDirectory.url(package: name),
             testSetURL: URL(fileURLWithPath: environment["MOOT_JUDGE_TEST_SET", default: ""]),
             package: try FactJudgePackage(directory: directory, templateSHA256: manifest.templateSHA256))
     }

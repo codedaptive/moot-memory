@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::*;
 
 // ── C1: the legacy import queue drains on a SQLite estate ──────────────────

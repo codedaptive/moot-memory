@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Vectors 6 and 7: the tunnel repair keeps the stored tier read up and refuses an undeclared caller tier.
 
 use locus_kit::error::LocusKitError;

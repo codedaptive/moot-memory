@@ -44,6 +44,7 @@ let package = Package(
     ],
     products: [
         .library(name: "CorpusKit", targets: ["CorpusKit"]),
+        .library(name: "CorpusKitSchemaMigrations", targets: ["CorpusKitSchemaMigrations"]),
         .library(name: "CorpusKitProviders", targets: ["CorpusKitProviders"]),
         // The whole-record dense float query surface: `package` extensions of
         // Corpus and CorpusContentEngine plus FloatLaneOutcome.
@@ -96,6 +97,17 @@ let package = Package(
         .package(url: "https://github.com/apple/swift-crypto.git", from: "4.0.0"),
     ],
     targets: [
+        .target(
+            name: "CorpusKitSchemaMigrations",
+            dependencies: [
+                "CorpusKit", "SynapseKit", "SubstrateTypes",
+                .product(name: "PersistenceKit", package: "PersistenceKit"),
+                .product(name: "PersistenceKitSchemaMigrations", package: "PersistenceKit"),
+                .product(name: "QueueKit", package: "QueueKit"),
+            ],
+            path: "Sources/CorpusKitSchemaMigrations",
+            swiftSettings: [.define("CORPUSKIT_STANDALONE_PASSAGES", .when(traits: ["StandalonePassages"]))]
+        ),
         .target(
             name: "CorpusKit",
             dependencies: [
@@ -154,6 +166,7 @@ let package = Package(
             name: "CorpusKitProviders",
             dependencies: [
                 .product(name: "ModelRuntimeKit", package: "ModelRuntimeKit"),
+                .product(name: "ModelRuntimeKitProviders", package: "ModelRuntimeKit"),
                 .product(name: "PersistenceKit", package: "PersistenceKit"),
                 .product(name: "MootProductIdentity", package: "MootProductIdentity"),
                 "CorpusKit",
@@ -190,6 +203,7 @@ let package = Package(
         .target(
             name: "CorpusKitTestSupport",
             dependencies: [
+                "SubstrateTypes",
                 "CorpusKit", "SynapseKit", "EngramLib",
                 .product(name: "QueueKit", package: "QueueKit"),
                 .product(name: "PersistenceKit", package: "PersistenceKit"),
@@ -197,12 +211,15 @@ let package = Package(
                 // PersistenceKitSQLite: `makeScratchStorage` opens an on-disk SQLiteStorage.
                 .product(name: "PersistenceKitSQLite", package: "PersistenceKit"),
             ],
-            path: "Tests/CorpusKitTestSupport"
+            path: "Tests/CorpusKitTestSupport",
+            // migrateStandaloneProfile opens CorpusPassagesStore only in the passages build.
+            swiftSettings: [.define("CORPUSKIT_STANDALONE_PASSAGES", .when(traits: ["StandalonePassages"]))]
         ),
         .testTarget(
             name: "CorpusKitTests",
             dependencies: [
                 .product(name: "ModelRuntimeKit", package: "ModelRuntimeKit"),
+                .product(name: "ModelRuntimeKitProviders", package: "ModelRuntimeKit"),
                 "CorpusKit",
                 "CorpusKitProviders",
                 "CorpusKitWholeRecordDense",
@@ -210,9 +227,6 @@ let package = Package(
                 // waits and dense-text fixtures, shared with the integration target; the
                 // scratch helpers, shared with the other three test targets.
                 "CorpusKitTestSupport",
-                // SynapseKit supplies the EmbeddingProvider protocol that several
-                // test files use (LsaProviderTests, ContentDrainProgressTests,
-                // AppleNLProviderTests) and is imported directly by others.
                 "SynapseKit",
                 .product(name: "PersistenceKitInMemory", package: "PersistenceKit"),
                 // PersistenceKitSQLite is required by the chunk HLC round-trip test
@@ -280,9 +294,7 @@ let package = Package(
         ),
         // Tests that acquire GlobalTestLock exclusively to control Intellectus monitoring
         // or install a capturing sink. Shared-only and lock-free float outcome checks
-        // live in CorpusKitWholeRecordDenseTests. The xcodebuild runner launches one
-        // process per test bundle, so neither target with shared-only callers shares a
-        // process with these exclusive holders. Every suite here is nested in the
+        // live in CorpusKitWholeRecordDenseTests. Every suite here is nested in the
         // `.serialized` parent suite `CorpusKitTelemetryCapture`, so the capture tests
         // run one at a time rather than queueing on the lock.
         .testTarget(
@@ -309,6 +321,8 @@ if ProcessInfo.processInfo.environment["GROUP"] == "integration" {
     package.targets.append(.testTarget(
         name: "CorpusKitIntegrationTests",
         dependencies: [
+            "CorpusKitSchemaMigrations",
+            .product(name: "PersistenceKitSchemaMigrations", package: "PersistenceKit"),
             "CorpusKit", "CorpusKitProviders", "CorpusKitWholeRecordDense", "SynapseKit", "EngramLib",
             // GlobalTestLock, for the erasure re-add suite that ingests and the BundleStore list-bind suite;
             // the drain-event waits and dense-text fixtures, for the drain suites; the scratch helpers.
@@ -323,6 +337,7 @@ if ProcessInfo.processInfo.environment["GROUP"] == "integration" {
             .product(name: "ConvergenceKitFederation", package: "ConvergenceKit"),
             // QueueKit: the drain suites install an in-memory QueueKit as the engine's ingest queue.
             .product(name: "QueueKit", package: "QueueKit"),
+            .product(name: "ModelRuntimeKitTestSupport", package: "ModelRuntimeKit"),
         ],
         path: "Tests/Integration/CorpusKitIntegrationTests",
         // The shared cross-port vectors (chunk HLC backfill, word ranges); the unit

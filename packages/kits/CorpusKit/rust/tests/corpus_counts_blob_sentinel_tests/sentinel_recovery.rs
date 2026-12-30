@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::*;
 
 // ─── T1: sentinel recovery, no term rows ─────────────────────────────────────

@@ -1,7 +1,7 @@
 // open.rs: `BundleStore::new`, `open` and the hash-on-write configuration they build.
 
 use super::{BundleStore, ParentChainCache};
-use crate::error::{CorpusKitError, CorpusKitResult};
+use crate::error::CorpusKitResult;
 use persistence_kit::{HashOnWriteConfig, HashingRowStore, Storage, TypedValue};
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -50,18 +50,16 @@ impl BundleStore {
     /// Convenience: open the storage with the bundle-store schema
     /// and return the store.
     pub fn open(storage: Arc<dyn Storage>) -> CorpusKitResult<Self> {
-        let schema = Self::schema_declaration();
-        storage
-            .open(&schema)
-            .map_err(|e| CorpusKitError::StoreUnavailable(e.to_string()))?;
-        storage.migrate(&crate::erasure_store::CorpusErasureStore::schema_declaration())
-            .map_err(|e| CorpusKitError::StoreUnavailable(e.to_string()))?;
-        storage.migrate(&crate::sync_engine_state_store::CorpusSyncEngineStateStore::schema_declaration())
-            .map_err(|e| CorpusKitError::StoreUnavailable(e.to_string()))?;
+        crate::open_current_schemas::open_current_schemas(
+            storage.as_ref(),
+            &[
+                Self::schema_declaration(),
+                crate::erasure_store::CorpusErasureStore::schema_declaration(),
+                crate::sync_engine_state_store::CorpusSyncEngineStateStore::schema_declaration(),
+            ],
+            &[],
+        )?;
         let store = BundleStore::new(storage);
-        // Idempotent per-corpus root backfill at every open (upsert on conflict), so
-        // existing chunks contribute to the global root without waiting for an insert.
-        // An older ledger is refused above; this recompute performs no schema upgrade.
         store.recompute_all_corpus_merkle_roots()?;
         Ok(store)
     }

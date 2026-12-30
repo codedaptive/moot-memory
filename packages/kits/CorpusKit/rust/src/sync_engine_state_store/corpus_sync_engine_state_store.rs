@@ -9,8 +9,10 @@ use std::sync::Arc;
 pub struct CorpusSyncEngineStateStore { storage: Arc<dyn Storage> }
 
 impl CorpusSyncEngineStateStore {
-    /// Create a store view. Reading state declares only this store's own schema.
-    pub fn new(storage: Arc<dyn Storage>) -> Self { Self { storage } }
+    pub fn open_for_storage(storage: &Arc<dyn Storage>) -> CorpusKitResult<Self> {
+        crate::open_current_schemas::open_current_schemas(storage.as_ref(), &[Self::schema_declaration()], &[])?;
+        Ok(Self { storage: Arc::clone(storage) })
+    }
 
     /// The standalone v1 declaration. The state is an enum encoded as text, not a noun boolean.
     pub fn schema_declaration() -> SchemaDeclaration {
@@ -21,10 +23,7 @@ impl CorpusSyncEngineStateStore {
         )])
     }
 
-    /// Read this engine's durable state. Unsupported kinds or corrupt states fail closed.
-    /// This declares the owned table on a reopened storage, never any engine side schema.
     pub fn state(&self, kind: CorpusSyncEngineKind) -> CorpusKitResult<Option<CorpusSyncEngineInitializationState>> {
-        self.storage.migrate(&Self::schema_declaration()).map_err(|e| store_unavailable("sync engine state migrate", e))?;
         Ok(states_in(self.storage.row_store().as_ref()).map_err(|e| store_unavailable("sync engine state read", e))?.get(&kind).copied())
     }
 

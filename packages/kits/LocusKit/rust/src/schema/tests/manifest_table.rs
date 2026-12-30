@@ -1,3 +1,4 @@
+// codechi:test zut
 use super::super::*;
 
 /// Manifest is the typed key-value table.

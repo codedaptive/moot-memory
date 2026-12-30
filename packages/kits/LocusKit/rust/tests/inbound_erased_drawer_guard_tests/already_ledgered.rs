@@ -1,3 +1,4 @@
+// codechi:test rit
 //! An id the ledger already holds is not recorded again.
 
 use std::collections::BTreeMap;

@@ -1,3 +1,4 @@
+// codechi:test rit
 //! find_nearest: k results sorted by distance, k past the corpus, empty store, item
 //! ids, the vec_hash tiebreak.
 

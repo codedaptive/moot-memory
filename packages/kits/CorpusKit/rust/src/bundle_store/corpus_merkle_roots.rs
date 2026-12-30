@@ -1,6 +1,7 @@
 // corpus_merkle_roots.rs: the per-corpus and estate Merkle root recompute and reads.
 
-use super::{corpus_uuid, rollup_corpus_merkle_root, BundleStore};
+use super::{corpus_merkle_root_value, corpus_uuid, BundleStore};
+use std::collections::BTreeMap;
 use crate::error::{CorpusKitError, CorpusKitResult};
 use persistence_kit::{Column, StoragePredicate, TypedValue};
 use substrate_lib::merkle_hash;
@@ -10,20 +11,30 @@ use substrate_types::merkle_root::MerkleRoot;
 impl BundleStore {
     // ── Per-corpus Merkle root ──
 
-    /// Recompute Merkle roots for all existing corpora.
-    ///
-    /// Called by `open()` and by `Corpus` open after schema migration, so a store whose
-    /// chunks were written without a rollup (an estate upgraded from v2, or chunks a sync
-    /// engine applied row by row) carries a root per source. Without it,
-    /// `global_corpus_merkle_root` returns `MerkleRoot::EMPTY` for such an estate even though
-    /// chunks exist. A source with no unscrubbed chunks gets a NULL root; newer live chunks
-    /// contribute to the root even when the source also holds erasure facts.
-    ///
-    /// Idempotent in stored values: each source's root is recomputed and upserted.
+    /// Open repairs missing or stale rollups for chunks applied without one.
+    /// A stored NULL is current for a fully scrubbed source, but a missing
+    /// metadata row still needs to be created, even for a NULL root.
     pub(crate) fn recompute_all_corpus_merkle_roots(&self) -> CorpusKitResult<()> {
-        let source_ids = self.all_source_ids(None)?;
-        for source_id in source_ids {
-            rollup_corpus_merkle_root(&source_id, self.storage.row_store().as_ref())?;
+        let rows = self.storage.row_store();
+        let mut stored = BTreeMap::new();
+        for row in rows.query_projected(
+            "corpus_metadata", &["source_id", "merkle_root"], None, &[], None, None,
+        ).map_err(|e| CorpusKitError::StoreUnavailable(e.to_string()))? {
+            if let Some(TypedValue::Text(source)) = row.get("source_id") {
+                stored.insert(source.clone(), row.get("merkle_root").cloned().unwrap_or(TypedValue::Null));
+            }
+        }
+        for source_id in self.all_source_ids(None)? {
+            let root = corpus_merkle_root_value(&source_id, rows.as_ref())?;
+            if stored.get(&source_id) == Some(&root) {
+                continue;
+            }
+            let values = BTreeMap::from([
+                ("source_id".into(), TypedValue::Text(source_id)),
+                ("merkle_root".into(), root),
+            ]);
+            rows.upsert("corpus_metadata", values, &["source_id".into()])
+                .map_err(|e| CorpusKitError::StoreUnavailable(e.to_string()))?;
         }
         Ok(())
     }

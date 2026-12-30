@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::*;
 
 // MARK: - §6-rust: storeError force-test via forced_float_error hook

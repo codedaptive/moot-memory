@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Node-reference lookups match both stored spellings (LOCUSKIT_SPEC § ID binding):
 //! a tree Swift wrote in uppercase TEXT is found by NodeStore, scoped drawer reads,
 //! name resolution and lineage reads, on SQLite. Live PostgreSQL: postgres_live_tests.rs.

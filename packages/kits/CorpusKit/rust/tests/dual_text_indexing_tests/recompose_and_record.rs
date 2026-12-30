@@ -1,16 +1,17 @@
+// codechi:test zit
 use super::*;
 
 /// INTERFACE §§ 1.1, 424, 709, 867; twins: RecomposeDenseVectorTests.recomposesAfterDistillateWrite and recomposeLeaveBM25Unchanged.
 #[test]
 fn recompose_uses_dense_text_changes_similarity_and_preserves_bm25() {
     let storage = in_memory_storage();
-    storage.migrate(&corpus_kit::standalone_declaration(false)).unwrap();
+    crate::common::schema_store::migrate_standalone_profile(storage.as_ref(), false);
     let store = Arc::new(CorpusDocumentStore::new(Arc::clone(&storage)));
     let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
     let config = CorpusContentConfiguration::new(CorpusOperatingMode::Standalone, CorpusIndexUnitPolicy::WholeContent).unwrap();
     let engine = CorpusContentEngine::open(
         Arc::clone(&storage), config, Arc::clone(&store) as Arc<dyn CorpusContentSource>,
-        vec![EmbeddingModelConfig::CandleNL { provider: Box::new(RecordingDenseProvider { seen: Arc::clone(&seen) }) }],
+        vec![EmbeddingModelConfig::Pretrained { provider: Box::new(RecordingDenseProvider { seen: Arc::clone(&seen) }) }],
     ).unwrap();
     let lexical = "reactor coolant temperature";
     store.put(lexical, "doc", NOW).unwrap();

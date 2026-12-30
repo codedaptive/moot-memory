@@ -55,7 +55,7 @@ fn parity_expunge_ledgers_stored_spelling_and_refuses_inbound_copies() {
 
             assert_eq!(raw.row_store().delete("drawers", &drawer_ids).unwrap(), 1, "{backend}: remove held row");
             assert!(raw.row_store().query("drawers", Some(&drawer_ids), &[], None, None).unwrap().is_empty(), "{backend}: ledger alone");
-            let inbound = InboundSyncStorage::new(raw.clone());
+            let inbound = InboundSyncStorage::new(raw.clone(), std::sync::Arc::new(|| NOW));
             for spelling in [UPPER, LOWER] {
                 let mut copy = peer_copy.clone();
                 copy.insert("id".into(), TypedValue::Text(spelling.into()));

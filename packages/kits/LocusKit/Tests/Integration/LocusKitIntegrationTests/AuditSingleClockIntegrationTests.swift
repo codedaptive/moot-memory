@@ -53,7 +53,7 @@ struct AuditSingleClockIntegrationTests {
         if path == "acceptedBackfill" {
             _ = try await AcceptedFactRegrade.backfill(storage: storage, now: now)
         } else {
-            _ = try await InboundSyncStorage(wrapping: storage).rowStore.upsertSync(
+            _ = try await InboundSyncStorage(wrapping: storage, now: { now }).rowStore.upsertSync(
                 table: path == "arrival" ? "kg_facts" : "drawers", values: record, conflictColumns: ["id"])
         }
         let d2 = try await estate.drawAuditStamp(nowMillis: d1.physicalTime + 1)

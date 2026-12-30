@@ -21,13 +21,14 @@ extension CorpusContentEngine {
         standaloneOn storage: any Storage,
         models: [EmbeddingModel] = [.default]
     ) async throws {
-        try await storage.migrate(to: CorpusDocumentStore.schemaDeclaration)
-        try await self.init(
+        let configuration = try CorpusContentConfiguration(mode: .standalone, indexUnit: .wholeContent)
+        try await CorpusSchemaGate.openCurrent(
             storage: storage,
-            configuration: CorpusContentConfiguration(
-                mode: .standalone, indexUnit: .wholeContent),
-            source: CorpusDocumentStore(storage: storage),
-            models: models)
+            declarations: CorpusSchemaGate.engineDeclarations(configuration),
+            formerKitIDs: CorpusSchemaGate.vectorFormerKitIDs)
+        try await self.init(
+            storage: storage, configuration: configuration,
+            source: CorpusDocumentStore(storage: storage), models: models)
     }
 
 #if CORPUSKIT_STANDALONE_PASSAGES
@@ -40,13 +41,14 @@ extension CorpusContentEngine {
         indexUnit: CorpusIndexUnitPolicy,
         models: [EmbeddingModel] = [.default]
     ) async throws {
-        try await storage.migrate(to: CorpusDocumentStore.schemaDeclaration)
-        try await self.init(
+        let configuration = try CorpusContentConfiguration(mode: .standalone, indexUnit: indexUnit)
+        try await CorpusSchemaGate.openCurrent(
             storage: storage,
-            configuration: CorpusContentConfiguration(
-                mode: .standalone, indexUnit: indexUnit),
-            source: CorpusDocumentStore(storage: storage),
-            models: models)
+            declarations: CorpusSchemaGate.engineDeclarations(configuration),
+            formerKitIDs: CorpusSchemaGate.vectorFormerKitIDs)
+        try await self.init(
+            storage: storage, configuration: configuration,
+            source: CorpusDocumentStore(storage: storage), models: models)
     }
 #endif
 

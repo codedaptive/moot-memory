@@ -17,8 +17,7 @@
 //! Rust product path constructs a sync engine today; the GLK sync tests compose
 //! it that way.
 //!
-//! **drawers** (mask [`DRAWER_MASK`]: bit 27 `SPAN_INDEXED`, bit 28
-//! `FACTS_EXTRACTED`, bit 29 `FACTS_REJECTED`). Bit 27 says span rows exist in
+//! **drawers** (mask [`DRAWER_MASK`]). Bit 27 says span rows exist in
 //! this device's `vectors` table, which does not sync; bits 28 and 29 say what
 //! this device settled under its own active recipe and its own acceptance.
 //! - The local row holds the same `content` and content kind (bits 6-11): its
@@ -210,7 +209,6 @@ mod gone_here;
 mod refuse_write_to_erased;
 mod refuse_erase_of_ever_accepted;
 mod adjective;
-mod now_ms;
 mod inbound_rows_trait_impl;
 
 pub use ever_accepted_erase_refusal::EVER_ACCEPTED_ERASE_REFUSAL;
@@ -232,7 +230,6 @@ use gone_here::gone_here;
 use refuse_write_to_erased::refuse_write_to_erased;
 use refuse_erase_of_ever_accepted::refuse_erase_of_ever_accepted;
 use adjective::adjective;
-use now_ms::now_ms;
 
 #[cfg(test)]
 mod test_support;

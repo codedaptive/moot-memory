@@ -10,6 +10,7 @@ public enum CorpusKitError: Error, Sendable, Equatable {
     case modelUnavailable(String)
     case embeddingFailed(String)
     case storeUnavailable(String)
+    case migrationRequired(stored: Int, required: Int)
     /// The encode drain made no observable progress within the wait window.
     /// Work may still be busy; this does not mean the store is unavailable.
     /// Engine progress is process-local, neither persisted nor shared with

@@ -110,7 +110,7 @@ pub(super) const PROBE_PATHS: [Path; 8] = [Path::Upsert, Path::Insert, Path::Ups
 /// Send `row` to `table` through `path`, over `raw`.
 pub(super) fn send(raw: &Arc<dyn Storage>, path: Path, table: &str, row: BTreeMap<String, TypedValue>) -> StorageResult<()> {
     let key = ["id".to_string()];
-    let seam = InboundSyncStorage::new(raw.clone());
+    let seam = InboundSyncStorage::new(raw.clone(), crate::support::fixed_clock::fixed_clock());
     match path {
         Path::Upsert => seam.row_store().upsert_sync(table, row, &key).map(|_| ()),
         Path::Insert => seam.row_store().insert_sync(table, row).map(|_| ()),
@@ -126,14 +126,14 @@ pub(super) fn send(raw: &Arc<dyn Storage>, path: Path, table: &str, row: BTreeMa
             outer.and(written)
         }
         Path::UpsertThroughCeiling | Path::InsertThroughCeiling => {
-            let ceiling = SensitivityFilteredStorage::new(raw.clone(), AdjectiveSensitivity::Elevated);
+            let ceiling = SensitivityFilteredStorage::new(raw.clone(), AdjectiveSensitivity::Elevated, crate::support::fixed_clock::fixed_clock());
             match path {
                 Path::UpsertThroughCeiling => ceiling.row_store().upsert_sync(table, row, &key).map(|_| ()),
                 _ => ceiling.row_store().insert_sync(table, row).map(|_| ()),
             }
         }
         Path::UpsertThroughCeilingInTransaction | Path::InsertThroughCeilingInTransaction => {
-            let ceiling = SensitivityFilteredStorage::new(raw.clone(), AdjectiveSensitivity::Elevated);
+            let ceiling = SensitivityFilteredStorage::new(raw.clone(), AdjectiveSensitivity::Elevated, crate::support::fixed_clock::fixed_clock());
             let mut written = Ok(());
             let outer = ceiling.transaction(IsolationLevel::Serializable, &mut |txn| {
                 written = match path {
@@ -238,8 +238,8 @@ pub(super) enum Entry { Seam, Ceiling }
 pub(super) fn delete_sync(raw: &Arc<dyn Storage>, entry: Entry, id: &str) -> StorageResult<usize> {
     let all = StoragePredicate::In(Column::new("drawers", "id"), spellings(id));
     match entry {
-        Entry::Seam => InboundSyncStorage::new(raw.clone()).row_store().delete_sync("drawers", &all),
-        Entry::Ceiling => SensitivityFilteredStorage::new(raw.clone(), AdjectiveSensitivity::Elevated)
+        Entry::Seam => InboundSyncStorage::new(raw.clone(), crate::support::fixed_clock::fixed_clock()).row_store().delete_sync("drawers", &all),
+        Entry::Ceiling => SensitivityFilteredStorage::new(raw.clone(), AdjectiveSensitivity::Elevated, crate::support::fixed_clock::fixed_clock())
             .row_store().delete_sync("drawers", &all),
     }
 }
@@ -257,8 +257,8 @@ pub(super) const ROUTES: [Route; 4] = [Route::Seam, Route::SeamInTransaction, Ro
 
 /// A peer's `delete_sync` on `drawers` with `predicate`, through `route`.
 pub(super) fn delete_sync_by(raw: &Arc<dyn Storage>, route: Route, predicate: &StoragePredicate) -> StorageResult<usize> {
-    let seam = InboundSyncStorage::new(raw.clone());
-    let ceiling = SensitivityFilteredStorage::new(raw.clone(), AdjectiveSensitivity::Elevated);
+    let seam = InboundSyncStorage::new(raw.clone(), crate::support::fixed_clock::fixed_clock());
+    let ceiling = SensitivityFilteredStorage::new(raw.clone(), AdjectiveSensitivity::Elevated, crate::support::fixed_clock::fixed_clock());
     let storage: &dyn Storage = match route { Route::Seam | Route::SeamInTransaction => &seam, _ => &ceiling };
     match route {
         Route::Seam | Route::Ceiling => storage.row_store().delete_sync("drawers", predicate),
@@ -372,6 +372,8 @@ impl Storage for Probe {
         self.log.lock().unwrap().push("end".into());
         Ok(())
     }
+    fn open_existing_for_upgrade(&self, schema: &SchemaDeclaration) -> StorageResult<()> { self.inner.open_existing_for_upgrade(schema) }
+    fn database_has_user_tables(&self) -> StorageResult<bool> { self.inner.database_has_user_tables() }
 }
 
 /// A [`Probe`] over a fresh InMemory estate with the minimal schema.
@@ -399,9 +401,9 @@ pub(super) const THROUGH: [Through; 4] = [Through::Seam, Through::SeamInTransact
 /// The wrapper `through` reaches `raw` by: the seam, or the ceiling over it.
 pub(super) fn wrapper(raw: &Arc<dyn Storage>, through: Through) -> Arc<dyn Storage> {
     match through {
-        Through::Seam | Through::SeamInTransaction => Arc::new(InboundSyncStorage::new(raw.clone())),
+        Through::Seam | Through::SeamInTransaction => Arc::new(InboundSyncStorage::new(raw.clone(), crate::support::fixed_clock::fixed_clock())),
         Through::Ceiling | Through::CeilingInTransaction =>
-            Arc::new(SensitivityFilteredStorage::new(raw.clone(), AdjectiveSensitivity::Elevated)),
+            Arc::new(SensitivityFilteredStorage::new(raw.clone(), AdjectiveSensitivity::Elevated, crate::support::fixed_clock::fixed_clock())),
     }
 }
 

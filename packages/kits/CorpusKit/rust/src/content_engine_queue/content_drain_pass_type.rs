@@ -9,4 +9,5 @@ pub(crate) struct ContentDrainPass {
     /// Of those, jobs returned to the pending frontier because the store was
     /// busy. Neither indexed nor replied; the next pass claims them again.
     pub(crate) deferred_busy: usize,
+    pub(crate) settle_skipped_at: Option<i64>,
 }

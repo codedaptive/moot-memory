@@ -17,7 +17,7 @@ extension FactSourceRegradeTests {
             sent[column] = .int(424_242)
             let before = try await f.storage.rowStore.count(table: "kg_facts", where: nil)
             do {
-                _ = try await InboundSyncStorage(wrapping: f.storage).rowStore.insertSync(table: "kg_facts", values: sent)
+                _ = try await InboundSyncStorage(wrapping: f.storage, now: TestInstant.clock).rowStore.insertSync(table: "kg_facts", values: sent)
                 Issue.record("\(column): a non-text value was admitted")
             } catch let error as StorageError {
                 guard case .typeMismatch(let named, _, _) = error else { Issue.record("\(column): \(error)"); continue }
@@ -34,7 +34,7 @@ extension FactSourceRegradeTests {
         try await f.estate.mutate(rowID: f.source.id, kind: .correctSensitivity(.restricted), now: filedAt)
         let fact = try await record(f.storage, "kg_facts", Self.active)
         let drawer = try await record(f.storage, "drawers", f.source.id)
-        let seam = InboundSyncStorage(wrapping: f.storage)
+        let seam = InboundSyncStorage(wrapping: f.storage, now: TestInstant.clock)
         // Each variant carries a value that would change what is stored, so an
         // admitted row would show: a new fact id, a lowered sensitivity, other
         // content or operational bits.
@@ -66,7 +66,7 @@ extension FactSourceRegradeTests {
     @Test("an adjectiveBitmap that is not an int or bitmap is refused on drawers and kg_facts, naming no value")
     func anUnreadableAdjectiveIsRefused() async throws {
         let f = try await fixture()
-        let seam = SensitivityFilteredStorage(wrapping: f.storage)
+        let seam = SensitivityFilteredStorage(wrapping: f.storage, now: TestInstant.clock)
         for (table, id) in [("drawers", f.source.id), ("kg_facts", Self.active)] {
             var values = try await record(f.storage, table, id)
             values["adjectiveBitmap"] = .text("3072-peer-value")
@@ -87,7 +87,7 @@ extension FactSourceRegradeTests {
         for raw: Int64 in [8, 17, 50] {
             for path in ["insertSync", "upsertSync", "transaction"] {
                 let f = try await fixture()
-                let seam = InboundSyncStorage(wrapping: f.storage)
+                let seam = InboundSyncStorage(wrapping: f.storage, now: TestInstant.clock)
                 // A held drawer and a held fact (the write would update them),
                 // and a new drawer and a new fact (the write would insert them).
                 let newDrawer = "00000000-0000-4000-8000-00000000d0aa"

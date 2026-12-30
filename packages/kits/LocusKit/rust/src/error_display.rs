@@ -1,5 +1,3 @@
-//! The `Display` text of `LocusKitError`.
-
 use super::LocusKitError;
 
 impl std::fmt::Display for LocusKitError {
@@ -8,8 +6,9 @@ impl std::fmt::Display for LocusKitError {
             LocusKitError::DatabaseUnavailable(msg) => {
                 write!(f, "DatabaseUnavailable: {}", msg)
             }
-            // The text is the `DatabaseUnavailable` text with the storage error's own, which
-            // GeniusLocusKit's verb remap reason reads.
+            LocusKitError::MigrationRequired { stored, required } => write!(
+                f, "LocusKit schema {stored} is older than the current {required}; run mootx01 upgrade"
+            ),
             LocusKitError::Storage(e) => write!(f, "DatabaseUnavailable: {}", e),
             LocusKitError::DrawerNotFound { id } => {
                 write!(f, "DrawerNotFound: id='{}'", id)

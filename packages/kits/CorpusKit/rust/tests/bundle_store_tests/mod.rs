@@ -139,25 +139,25 @@ fn schema_test_storage(tag: &str) -> (ScratchDir, Arc<dyn Storage>) {
 fn assert_legacy_open_refused(storage: &Arc<dyn Storage>, version: i32) {
     assert!(matches!(
         storage.migrate(&BundleStore::schema_declaration()),
-        Err(StorageError::MigrationFailed { version: v, .. }) if v == version
+        Err(StorageError::FrozenSchemaRequiresMigration { stored_version, declared_version: 5, .. })
+            if stored_version == version
     ), "migration must refuse the stored version {version}");
-    assert_ladder_hole(BundleStore::open(Arc::clone(storage)), version);
-    assert_ladder_hole(Corpus::open_many(Arc::clone(storage), vec![EmbeddingModelConfig::Deterministic]), version);
+    assert_upgrade_refusal(BundleStore::open(Arc::clone(storage)), version);
+    assert_upgrade_refusal(Corpus::open_many(Arc::clone(storage), vec![EmbeddingModelConfig::Deterministic]), version);
     let mut engine = FederationSyncEngine::new(
         Arc::new(LocalIdentity::generate()), Arc::new(FederationRelay::new()),
     );
-    assert_ladder_hole(CorpusKitSync::enable(
+    assert_upgrade_refusal(CorpusKitSync::enable(
         &mut engine, CorpusSyncEngineKind::Federation, CorpusKitSync::manifest("test-zone"), Arc::clone(storage),
     ), version);
     assert_eq!(storage.current_schema_version_for("CorpusKit").unwrap(), version);
 }
 
-fn assert_ladder_hole<T>(result: Result<T, CorpusKitError>, version: i32) {
+fn assert_upgrade_refusal<T>(result: Result<T, CorpusKitError>, version: i32) {
     match result {
-        Err(CorpusKitError::StoreUnavailable(message)) => assert!(
-            message.contains(&format!("declares no migration from stored schema version {version}")),
-            "unexpected refusal: {message}"
-        ),
+        Err(CorpusKitError::MigrationRequired { stored, required }) => {
+            assert_eq!((stored, required), (version, 5));
+        }
         Err(error) => panic!("unexpected error: {error:?}"),
         Ok(_) => panic!("stored version {version} was accepted"),
     }
@@ -168,57 +168,40 @@ fn sqlite_columns(conn: &rusqlite::Connection, pragma: &str) -> Vec<String> {
     statement.query_map([], |row| row.get("name")).unwrap().collect::<Result<_, _>>().unwrap()
 }
 
-type SqliteSnapshot = BTreeMap<String, Vec<Vec<rusqlite::types::Value>>>;
-
-fn sqlite_rows(conn: &rusqlite::Connection, sql: &str) -> Vec<Vec<rusqlite::types::Value>> {
-    let mut statement = conn.prepare(sql).unwrap();
-    let count = statement.column_count();
-    statement.query_map([], |row| (0..count).map(|i| row.get(i)).collect())
-        .unwrap().collect::<Result<_, _>>().unwrap()
-}
-
-/// A second, raw connection on the scratch estate, opened through the R-261 entry point
-/// (`persistence_kit::sqlite_open_v2`), so the assertions read the file without the kit.
 fn raw_estate_connection(scratch: &ScratchDir, flags: rusqlite::OpenFlags) -> rusqlite::Connection {
     persistence_kit::sqlite_open_v2(scratch.0.join("estate.sqlite3"), flags)
         .expect("sqlite initialisation refused")
         .expect("open raw connection")
 }
 
-fn sqlite_snapshot(scratch: &ScratchDir) -> SqliteSnapshot {
-    let conn = raw_estate_connection(scratch, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY);
-    let mut snapshot = BTreeMap::new();
-    snapshot.insert("schema".into(), sqlite_rows(&conn,
-        "SELECT type, name, tbl_name, sql FROM sqlite_master ORDER BY type, name"));
-    let tables = sqlite_rows(&conn, "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name");
-    for row in tables {
-        let rusqlite::types::Value::Text(table) = &row[0] else { panic!("table name is not text") };
-        let quoted = table.replace('"', "\"\"");
-        snapshot.insert(format!("columns:{table}"), sqlite_rows(&conn, &format!("PRAGMA table_info(\"{quoted}\")")));
-        let list = format!("PRAGMA index_list(\"{quoted}\")");
-        let indexes = sqlite_columns(&conn, &list);
-        snapshot.insert(format!("indexes:{table}"), sqlite_rows(&conn, &list));
-        for index in indexes {
-            let quoted_index = index.replace('"', "\"\"");
-            snapshot.insert(format!("index:{index}"), sqlite_rows(&conn, &format!("PRAGMA index_info(\"{quoted_index}\")")));
-        }
-        if ["chunks", "corpus_metadata", "removed_sources", "_storagekit_migrations"].contains(&table.as_str()) {
-            snapshot.insert(format!("rows:{table}"), sqlite_rows(&conn, &format!("SELECT * FROM \"{quoted}\" ORDER BY rowid")));
-        }
+#[test]
+fn legacy_bundle_open_requires_migration() {
+    for version in [3, 4] {
+        let (_scratch, storage) = schema_test_storage("legacy-open");
+        let schema = match version {
+            3 => crate::legacy_corpus_fixture_tests::legacy_bundle_store_v3_declaration(),
+            _ => SchemaDeclaration::new("CorpusKit", 4, vec![]),
+        };
+        storage.migrate(&schema).unwrap();
+        assert_legacy_open_refused(&storage, version);
     }
-    snapshot
 }
 
-fn assert_v3_columns_unchanged(scratch: &ScratchDir) {
-    let conn = raw_estate_connection(scratch, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY);
-    let columns = sqlite_columns(&conn, "PRAGMA table_info(chunks)");
-    for name in ["physical_time", "logical_count", "node_id"] {
-        assert!(!columns.iter().any(|column| column == name), "unexpected column {name}");
-    }
-    assert_eq!(sqlite_columns(&conn, "PRAGMA index_info(idx_chunks_hlc)"), ["hlc"]);
+#[test]
+fn fresh_store_opens_at_version_5() {
+    let _guard = shared_lock();
+    let (scratch, storage) = schema_test_storage("v5-fresh");
+    let store = BundleStore::open(Arc::clone(&storage)).unwrap();
+    assert_eq!(storage.current_schema_version_for("CorpusKit").unwrap(), 5);
+    let mut chunk = sample_chunk("full-width", 0, "full width", 1_762_300_800_000);
+    chunk.hlc.logical_count = 7;
+    chunk.hlc.node_id = -56;
+    store.insert(std::slice::from_ref(&chunk), FILED_MILLIS).unwrap();
+    assert_eq!(store.get(chunk.id, None).unwrap().unwrap().hlc, chunk.hlc);
+    let conn = raw_estate_connection(&scratch, rusqlite::OpenFlags::default());
+    assert_eq!(sqlite_columns(&conn, "PRAGMA index_info(idx_chunks_hlc)"), ["physical_time", "logical_count", "node_id", "id"]);
 }
 
 mod inserts_and_reads;
 mod merkle_roots;
 mod filing_time_order;
-mod schema_version;

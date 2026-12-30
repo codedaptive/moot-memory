@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::*;
 
 /// The embedded form returns, signal for signal and id for id, what the
@@ -85,12 +86,12 @@ fn a_dark_slot_stays_dark_under_the_embedded_form() {
     }
     let _guard = shared_lock();
     let storage = in_memory_storage();
-    storage.migrate(&corpus_kit::standalone_declaration(false)).expect("schema");
+    crate::common::schema_store::migrate_standalone_profile(storage.as_ref(), false);
     let source = Arc::new(CorpusDocumentStore::new(Arc::clone(&storage)));
     let config = CorpusContentConfiguration::new(CorpusOperatingMode::Standalone, CorpusIndexUnitPolicy::WholeContent).unwrap();
     let engine = CorpusContentEngine::open(Arc::clone(&storage), config,
         Arc::clone(&source) as Arc<dyn CorpusContentSource>,
-        vec![EmbeddingModelConfig::CandleNL { provider: Box::new(EmptyProvider) }]).expect("engine");
+        vec![EmbeddingModelConfig::Pretrained { provider: Box::new(EmptyProvider) }]).expect("engine");
     source.put("alpha", "doc0", NOW).expect("put");
     engine.index_content("doc0", NOW).expect("index");
     let vectors = engine.embed_query_per_signal("alpha");

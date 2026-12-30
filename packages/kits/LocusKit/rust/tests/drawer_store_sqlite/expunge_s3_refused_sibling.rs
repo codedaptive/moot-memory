@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Expunge leaves an S-3-refused sibling byte-identical.
 
 use locus_kit::adjectives::{AdjectiveSensitivity, State, Trust};

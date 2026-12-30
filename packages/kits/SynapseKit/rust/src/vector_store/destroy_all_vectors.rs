@@ -16,6 +16,7 @@ impl VectorStore {
     /// (schema intact) but contains no vector data.
     pub fn destroy_all_vectors(&self) -> Result<(), SynapseKitError> {
         let _permit = self.admission.ordinary()?;
+        self.ensure_commit_observer()?;
         let _mutation = self.begin_durable_mutation()?;
         self.storage
             .row_store()

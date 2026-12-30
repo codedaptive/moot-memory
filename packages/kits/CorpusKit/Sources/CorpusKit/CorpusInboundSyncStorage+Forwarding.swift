@@ -26,6 +26,8 @@ extension CorpusInboundSyncStorage {
         try await base.hasNoTables()
     }
 
+    public func schemaLadderBase() -> SchemaLadderBase? { base.schemaLadderBase() }
+
     /// Forwarded.
     public func close() async { await base.close() }
 

@@ -49,6 +49,9 @@ impl VectorStore {
         if k == 0 {
             return Ok(Vec::new());
         }
+        // Subscribe only: a read deletes nothing, so it needs no address inventory,
+        // and with a current sidecar it scans no `vectors` row.
+        self.ensure_commit_subscription()?;
         let start = std::time::Instant::now();
 
         // Populate the resident index on first call (amortised, not per-query).

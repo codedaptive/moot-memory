@@ -1,3 +1,4 @@
+// codechi:test zit
 //! The randomised fuzz cross-check against `BruteForceIndex`.
 
 use super::*;

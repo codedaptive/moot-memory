@@ -1,3 +1,4 @@
+// codechi:test rit
 // ingest_job.rs: the IngestJob payload: its text, its Job round trip and its wire shape.
 
 use super::*;

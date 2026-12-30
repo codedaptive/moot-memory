@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Case 1 on InMemory: a non-UUID fact id with an anchored source drawer.
 
 use locus_kit::drawer_store::DrawerStore;

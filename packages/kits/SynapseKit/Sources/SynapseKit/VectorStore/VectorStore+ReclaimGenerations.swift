@@ -47,6 +47,7 @@ extension VectorStore {
     public func reclaimSupersededGenerations(batchLimit: Int? = nil) async throws -> [String: Int] {
         try shadowAdmission?.enterOrdinary()
         defer { shadowAdmission?.leaveOrdinary() }
+        try await _recordCommitAddressesIfObserving()
         // List the registry to find the models to reclaim. The listing only
         // names them: each model's keep-set is read again inside the
         // transaction that deletes its rows (`_reclaimModel`).

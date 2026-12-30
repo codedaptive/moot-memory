@@ -29,7 +29,7 @@ extension InvertedIndex {
 
     /// Find the pivot: smallest prefix index where cumulative UB > threshold.
     /// Returns (pivotIdx, pivot_item_id) or nil if no pivot found.
-    func findPivot(
+    static func findPivot(
         cursors: [PostingCursor],
         threshold: Int64
     ) -> (Int, ItemOrdinal)? {
@@ -46,7 +46,7 @@ extension InvertedIndex {
 
     /// Score pivot_id: sum up query_weight * impact for all lists aligned on pivot_id.
     /// Advances those lists past pivot_id.
-    func scoreAligned(_ cursors: inout [PostingCursor], pivotOrdinal: ItemOrdinal) -> Int64 {
+    static func scoreAligned(_ cursors: inout [PostingCursor], pivotOrdinal: ItemOrdinal) -> Int64 {
         var score: Int64 = 0
         for i in 0..<cursors.count {
             if cursors[i].currentOrdinal == pivotOrdinal {
@@ -59,7 +59,7 @@ extension InvertedIndex {
 
     /// PIN (§2.4.3): among lists positioned strictly before pivot (current_id < pivot_id),
     /// return the index with the smallest term_id.
-    func choosAdvanceIndex(
+    static func choosAdvanceIndex(
         cursors: [PostingCursor],
         pivotIdx: Int,
         pivotOrdinal: ItemOrdinal

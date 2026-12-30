@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Write-mirror tests: a change of kind retires the other lane.
 
 use super::*;

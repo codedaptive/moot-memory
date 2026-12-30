@@ -1,3 +1,4 @@
+// codechi:test rit
 //! delete_vectors removes exactly the named keys, every model version at a position.
 
 use super::*;

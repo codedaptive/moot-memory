@@ -11,9 +11,6 @@ import FactExtractionKit
 /// the mask leaves open would all change the output. With `extendLength` set it
 /// also stands in for `extend_b`, writing a marker into the slots a short chunk
 /// pads, so a padded slot read before it is overwritten changes the output too.
-/// Rust has no reuse path
-/// (candle's cache cannot be cloned; see the FactExtractionKit spec), so these
-/// tests have no Rust twin.
 @Suite struct TinyPrefixReuseTests {
     /// A deterministic stand-in for `prefill_b`/`decode_b`, and `extend_b` when
     /// `extendLength` is set, over a cache of `capacity` positions.
@@ -122,10 +119,11 @@ import FactExtractionKit
         let reference = try await Self.run(reusesPrefix: false, model: StubModel(capacity: 256), prompts: prompts).0
         // Entry 1's rest is 8 tokens (7 schema tokens and the closing one), entry 2's is 9.
         let model = StubModel(capacity: 256, extendLength: 8)
-        let (outputs, _) = try await Self.run(reusesPrefix: true, model: model, prompts: prompts)
+        let (outputs, decoder) = try await Self.run(reusesPrefix: true, model: model, prompts: prompts)
         #expect(outputs == reference)
         #expect(model.extends.map(\.start) == [43, 43, 51])
         #expect(model.extends.map(\.count) == [8, 8, 1])
+        #expect(decoder.lastExtendChunks == 2)
     }
 
     @Test("Without extend_b the rest goes through decode_b one token at a time")
@@ -134,6 +132,7 @@ import FactExtractionKit
         let (_, decoder) = try await Self.run(reusesPrefix: true, model: model, prompts: [Self.prompts[0], Self.prompts[1]])
         #expect(model.extendLength == nil && model.extends.isEmpty)
         #expect(decoder.lastReused == 43)
+        #expect(decoder.lastExtendChunks == 0)
         // The 8 rest tokens and the generated tokens, all steps.
         let fresh = StubModel(capacity: 256)
         _ = try await Self.run(reusesPrefix: true, model: fresh, prompts: [Self.prompts[0]])
@@ -191,6 +190,8 @@ import FactExtractionKit
         #expect(decoder.cached.count == 43)
         #expect(try await generate(Self.prompts[1]) == reference[1])
         #expect(try await generate(Self.prompts[2]) == reference[2])
+        _ = try await generate(Self.prompts[4])
+        #expect(decoder.lastExtendChunks == 0)
     }
 
     @Test("extend_b inputs: ids right-padded to E, the cache mask admits positions before start, position is the last real token")
@@ -210,19 +211,6 @@ import FactExtractionKit
         #expect(tinyStepMask(position: 0, capacity: 4) == [0, 0, 0, 0])
         #expect(tinyStepMask(position: 2, capacity: 4) == [1, 1, 0, 0])
         #expect(tinyStepMask(position: 4, capacity: 4) == [1, 1, 1, 1])
-    }
-
-    @Test("A stop token before the output completes is an output that ended without completing")
-    func aStopTokenEndsTheOutputAsIncomplete() async throws {
-        let decoder = TinyGreedyDecoder(reusesPrefix: false)
-        let first = try await StubModel(capacity: 64).prefill([1, 2, 3])
-        let model = StubModel(capacity: 64)
-        // `complete` accepts any generated token, so ignoring the stop would return output instead of throwing.
-        await #expect(throws: FactExtractionError.needsSubdivision("output ended without a complete JSON object")) {
-            _ = try await decoder.generate(prompt: [1, 2, 3], steps: model, maximumNewTokens: 8,
-                stopIDs: [first], beforeEachToken: {}, complete: { _ in "output" })
-        }
-        #expect(model.steps == 0)
     }
 
     @Test("Cancellation and the deadline are checked before each reused prompt token is fed")

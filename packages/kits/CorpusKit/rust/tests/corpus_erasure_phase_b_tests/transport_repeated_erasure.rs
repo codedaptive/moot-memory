@@ -1,3 +1,4 @@
+// codechi:test rit
 // Past 150 lines: the S-248, S-249, S-250 and S-256 cases over the real Federation transport, nine short two-device tests of one erasure-delivery contract.
 use super::*;
 

@@ -11,21 +11,18 @@ use std::sync::Arc;
 pub struct CorpusKitSync;
 
 impl CorpusKitSync {
-    /// Initialize a standalone sync engine through the erasure-aware storage wrapper.
-    /// The caller must supply the matching `kind`; a trait object cannot verify that
-    /// a backend is Federation. NoSync is not Federation. Intent is durable before
-    /// public enable, Initialized survives disable, and a failed finalization attempts
-    /// disable while retaining both errors if disable also fails.
     pub fn enable(
         engine: &mut dyn SyncEngine,
         kind: CorpusSyncEngineKind,
         manifest: SyncManifest,
         storage: Arc<dyn Storage>,
     ) -> CorpusKitResult<()> {
-        for schema in [BundleStore::schema_declaration(), CorpusErasureStore::schema_declaration()] {
-            storage.migrate(&schema).map_err(|e| CorpusKitError::StoreUnavailable(e.to_string()))?;
-        }
-        let states = CorpusSyncEngineStateStore::new(Arc::clone(&storage));
+        crate::open_current_schemas::open_current_schemas(
+            storage.as_ref(),
+            &[BundleStore::schema_declaration(), CorpusErasureStore::schema_declaration()],
+            &[],
+        )?;
+        let states = CorpusSyncEngineStateStore::open_for_storage(&storage)?;
         states.intent(kind)?;
         let prior = bind(&storage, kind, Some(Binding::Initializing))
             .map_err(|e| CorpusKitError::StoreUnavailable(e.to_string()))?;

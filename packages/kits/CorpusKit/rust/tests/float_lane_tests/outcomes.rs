@@ -1,3 +1,4 @@
+// codechi:test rit
 // Past 150 lines: every float-lane outcome (VocabMiss, ProviderOptOut, EmptyQuery, NoFloatRows, Hits, monitoring off and on), one test each, as one table of outcomes.
 use super::*;
 

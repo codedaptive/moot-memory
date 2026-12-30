@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::support::{
     fake_store, federating, owner, public_b64, signing_error, FailingKeyStore,
 };

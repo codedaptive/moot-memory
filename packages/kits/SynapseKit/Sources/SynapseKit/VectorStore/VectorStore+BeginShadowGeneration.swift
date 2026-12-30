@@ -33,6 +33,7 @@ extension VectorStore {
     public func beginShadowGeneration(modelIDs: [String]) async throws -> [String: Int64] {
         try shadowAdmission?.enterOrdinary()
         defer { shadowAdmission?.leaveOrdinary() }
+        try await _recordCommitAddressesIfObserving()
         var result: [String: Int64] = [:]
         for modelID in modelIDs {
             let serving = try await _servingGeneration(for: modelID)

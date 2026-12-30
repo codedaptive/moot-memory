@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Atomic contradiction-proposal filing over `SqliteDrawerStore`. Four cases:
 //! one filing creates once and replays the stored tunnel; stale evidence,
 //! tombstoned evidence and withdrawn evidence answer `Stale` without a write;

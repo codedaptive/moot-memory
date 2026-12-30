@@ -67,7 +67,7 @@ struct SensitivityRetractionIDTests {
                 "id": .text(text), "adjectiveBitmap": .int(Self.restricted),
             ])
         }
-        let filtered = SensitivityFilteredStorage(wrapping: base, ceiling: .secret)
+        let filtered = SensitivityFilteredStorage(wrapping: base, ceiling: .secret, now: TestInstant.clock)
         try await filtered.retractAndLowerCeiling(to: .elevated, tables: [Self.table])
         let keys = await Self.retractedKeys(filtered, expecting: 2)
         #expect(keys == [swiftWritten, rustWritten])
@@ -84,7 +84,7 @@ struct SensitivityRetractionIDTests {
                 "id": .text(text), "adjectiveBitmap": .int(Self.restricted),
             ])
         }
-        let filtered = SensitivityFilteredStorage(wrapping: base, ceiling: .secret)
+        let filtered = SensitivityFilteredStorage(wrapping: base, ceiling: .secret, now: TestInstant.clock)
         try await filtered.retractAndLowerCeiling(to: .elevated, tables: [Self.table])
         let keys = await Self.retractedKeys(filtered, expecting: 2)
         #expect(keys == [uuid, RowKeyDerivation.deterministicRowKey(from: "a-not-a-uuid")])

@@ -1,4 +1,5 @@
-// Past 150 lines: the BundleStore insert and read-back cases, one short test per read (get, get_many, active_chunks, chunks_for_source, all_chunks) plus idempotent insert, metadata JSON and the PostgreSQL filing case; together they are the store's read surface.
+// codechi:test rit
+// Past 150 lines: BundleStore insert and read-back cases cover the store's read surface.
 use super::*;
 
 #[test]
@@ -14,40 +15,6 @@ fn insert_and_get_roundtrip() {
     assert_eq!(fetched.text, "hello world");
     assert_eq!(fetched.start_offset, 0);
     assert_eq!(fetched.length, "hello world".len());
-}
-
-/// A bundle files on Rust PostgreSQL (PERSISTENCEKIT_SPEC B-21): the chunk
-/// row carries its metadata as JSON (NOT NULL, JSONB on PostgreSQL). The chunk
-/// reads back with its metadata. Runs only when PERSISTENCEKIT_PG_URL names a
-/// scratch server; the case is ignored unless explicitly requested.
-#[test]
-#[ignore = "needs PERSISTENCEKIT_PG_URL"]
-fn bundle_files_and_reads_back_on_postgres() {
-    let url = std::env::var("PERSISTENCEKIT_PG_URL")
-        .expect("PERSISTENCEKIT_PG_URL must name a scratch PostgreSQL server");
-    let _guard = shared_lock();
-    use persistence_kit::{BackendConfiguration, EstateConfiguration, PostgresStorage};
-    // A fresh estate id gives a fresh pk_<hex> schema on the server.
-    let storage: Arc<dyn Storage> = Arc::new(
-        PostgresStorage::new(EstateConfiguration::new(
-            Uuid::new_v4(),
-            BackendConfiguration::Postgresql {
-                connection_string: url,
-                pool_size: 1,
-                connection_timeout_secs: 5.0,
-                idle_timeout_secs: 30.0,
-            },
-        ))
-        .expect("connect postgres"),
-    );
-    let store = BundleStore::open(storage).expect("open bundle store on postgres");
-    let c = sample_chunk("src-PG", 0, "filed on postgres", 100);
-    let inserted = store.insert(std::slice::from_ref(&c), FILED_MILLIS).expect("a bundle files on postgres");
-    assert_eq!(inserted.len(), 1);
-    let fetched = store.get(c.id, None).expect("get").expect("must exist");
-    assert_eq!(fetched.text, "filed on postgres");
-    assert_eq!(fetched.metadata, c.metadata);
-    eprintln!("bundle_files_and_reads_back_on_postgres: filed {} with metadata {:?}", fetched.id, fetched.metadata);
 }
 
 #[test]

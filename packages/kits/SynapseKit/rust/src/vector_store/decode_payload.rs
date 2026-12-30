@@ -12,7 +12,9 @@ use super::*;
 /// NULL or its byte count differs from `dim`: the ratified policy stores
 /// exactly `dim` bytes and a per-vector scale, and a row without them
 /// cannot be dequantised, so it decodes as `Err(DecodingFailure)` like any
-/// other undecodable row.
+/// other undecodable row. A Float32 row is malformed when its byte count is
+/// not `dim × 4` (the SPEC error table names such a row as one that failed to
+/// decode), so it decodes as `Err(DecodingFailure)` too.
 pub(super) fn decode_payload(
     row: &persistence_kit::StorageRow,
 ) -> Result<VectorPayload, SynapseKitError> {
@@ -42,6 +44,14 @@ pub(super) fn decode_payload(
             "int8 row must carry {dim} bytes and a scale (got {} bytes, scale {:?})",
             bytes.len(),
             scale
+        )));
+    }
+    // Float32 rows carry exactly `dim × 4` bytes; any other length cannot be
+    // read as `dim` floats and is rejected like a missing column.
+    if kind == VectorKind::Float32 && bytes.len() != dim as usize * 4 {
+        return Err(SynapseKitError::DecodingFailure(format!(
+            "float32 row must carry {dim} × 4 bytes (got {})",
+            bytes.len()
         )));
     }
     if kind == VectorKind::Container && (dim == 0 || bytes.len() != dim as usize * 4 || scale.is_some()) {

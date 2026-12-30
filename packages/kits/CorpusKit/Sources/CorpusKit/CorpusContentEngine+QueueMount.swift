@@ -26,38 +26,41 @@ public extension CorpusContentEngine {
         UUID(uuidString: "3D1FB0A5-52C6-4E7A-9B1B-6E1D5C0A7A42")!
     }
 
-    // MARK: - Mount / drop
-
-    /// Mount the engine's ingest queue and start its drain worker.
-    /// Idempotent. Backend selection: SQLite estates share the encrypted sibling
-    /// queue.sqlite; in-memory estates get a transient queue.
-    func mountIngestQueue() async throws {
-        guard ingestQueue == nil else { return }
-        let backend: any QueueBackend
-        var newLease: DrainLease? = nil
-        var committedQueue: PersistenceKitBackend? = nil
-
+    /// A provider check opens only the queue, never the encode or BM25 workers.
+    /// Its transient sibling must survive between engine opens on the same store.
+    internal func contentQueue(forTraining: Bool) async throws -> QueueKit {
+        let sibling: any Storage
         let cfg = storage.configuration
         if case .sqlite = cfg.backend {
-            let siblingCfg = try cfg.queueSibling(filename: "queue.sqlite")
-            let qs = try SQLiteStorage(configuration: siblingCfg)
-            try await PersistenceKitBackend.openSchema(on: qs)
-            backend = PersistenceKitBackend(storage: qs)
-            committedQueue = try await Self.committedQueueReader(on: qs.configuration)
-            let estateDir = siblingCfg.backend.sqliteURLForShards!.deletingLastPathComponent()
+            if let ingestQueue { return ingestQueue }
+            sibling = try SQLiteStorage(configuration: cfg.queueSibling(filename: "queue.sqlite"))
+        } else if forTraining {
+            sibling = try CorpusProviderTrainDuty.transientSibling(for: storage)
+        } else {
+            sibling = InMemoryStorage(configuration: EstateConfiguration(
+                estateID: Self.contentQueueStoreID, backend: .inMemory))
+        }
+        try await PersistenceKitBackend.openSchema(on: sibling)
+        let queue = QueueKit(backend: PersistenceKitBackend(storage: sibling))
+        queue.estateTag = "corpus_encode"
+        return queue
+    }
+
+    /// Mount the content queue and start its encode and BM25 workers once.
+    func mountIngestQueue() async throws {
+        guard ingestQueue == nil else { return }
+        let queue = try await contentQueue(forTraining: false)
+        var newLease: DrainLease? = nil
+        var committedQueue: PersistenceKitBackend? = nil
+        if case .sqlite(let url, _) = storage.configuration.backend {
+            committedQueue = try await Self.committedQueueReader(
+                on: storage.configuration.queueSibling(filename: "queue.sqlite"))
             newLease = DrainLease(
-                directory: estateDir,
+                directory: url.deletingLastPathComponent(),
                 stream: "encode",
                 instanceToken: "\(ObjectIdentifier(self))")
-        } else {
-            let qs = InMemoryStorage(configuration: EstateConfiguration(
-                estateID: Self.contentQueueStoreID,
-                backend: .inMemory))
-            try await PersistenceKitBackend.openSchema(on: qs)
-            backend = PersistenceKitBackend(storage: qs)
         }
-        let queue = QueueKit(backend: backend)
-        queue.estateTag = "corpus_encode"
+        guard ingestQueue == nil else { return }
         ingestQueue = queue
         ingestCommittedQueue = committedQueue
         drainLease = newLease
@@ -65,13 +68,6 @@ public extension CorpusContentEngine {
         drainLeaseObservation = ContentDrainLeaseObservation()
         #endif
 
-        // The worker resolves `self` for ONE pass at a time and releases it
-        // before sleeping: the engine is never
-        // its own owner, so a host that releases its last reference without
-        // calling `dropIngestQueue` still gets `deinit`, and this task returns.
-        // `deinit` stops this task but does not await it: a pass in flight at
-        // the release finishes first. Only `dropIngestQueue` awaits its exit
-        // (S-478).
         ingestDrainWorker = Task { [weak self] in
             var state = DrainLoopState()
             while !Task.isCancelled {
@@ -80,15 +76,15 @@ public extension CorpusContentEngine {
                 if next.pause > .zero { try? await Task.sleep(for: next.pause) }
             }
         }
+        let duty = BM25RebuildDuty(queue: queue, gate: claimGate, store: invertedIndex)
+        rebuildDuty = duty
+        await duty.mount(on: invertedIndex)
     }
 
-    /// Tear down the queue and drain worker; awaits worker exit before
-    /// releasing the lease (a successor process must not race the SQLite
-    /// connection). The only teardown that awaits the worker's exit (S-478):
-    /// `deinit` cancels it without waiting, so a host that needs the estate
-    /// file closed calls this. Idempotent.
     func dropIngestQueue() async {
         ingestDrainWorker?.cancel()
+        await rebuildDuty?.stop()
+        rebuildDuty = nil
         _ = await ingestDrainWorker?.value
         ingestDrainWorker = nil
         drainLease?.release()

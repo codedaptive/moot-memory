@@ -1,3 +1,4 @@
+// codechi:test rit
 //! A drawer whose stored lineage is empty decodes to its own row key, with the same fingerprint on every read.
 
 use locus_kit::drawer_fingerprint::{uuid_text, EstateFingerprintFamilies};

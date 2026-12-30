@@ -1,3 +1,4 @@
+// codechi:test rit
 //! A peer's applied erase is ledgered, whether upserted, inserted or under a UUID id.
 
 use persistence_kit::*;

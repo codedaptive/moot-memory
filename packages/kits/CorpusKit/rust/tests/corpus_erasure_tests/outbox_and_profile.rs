@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::*;
 
 /// O2 (§ 14): `expunge` drops the queued `_fed_outbox` payloads of every chunk of the source it
@@ -76,6 +77,6 @@ fn o2_expunge_drops_the_sources_queued_chunk_payloads() {
 #[test]
 fn g10_attached_profile_excludes_erasures() {
     assert!(corpus_kit::attached_excluded_tables().contains("corpus_erasures"));
-    let declaration = corpus_kit::attached_declaration();
-    assert!(declaration.tables.iter().all(|t| t.name != "corpus_erasures"));
+    let components = corpus_kit::attached_component_declarations();
+    assert!(components.iter().flat_map(|d| &d.tables).all(|t| t.name != "corpus_erasures"));
 }

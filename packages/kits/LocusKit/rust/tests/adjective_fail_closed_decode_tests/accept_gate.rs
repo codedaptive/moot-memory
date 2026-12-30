@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The S-1 accept gate over every trust raw of the 6-bit field.
 
 use std::collections::BTreeMap;

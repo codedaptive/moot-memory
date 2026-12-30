@@ -3,21 +3,13 @@
 use super::*;
 
 impl VectorStore {
-    /// Test-only: open a VectorStore with a custom HNSW activation threshold.
-    ///
-    /// Allows tests to trigger HNSW routing with small corpora (e.g.
-    /// threshold 10 with 20 vectors) without waiting for the default 5,000.
-    /// Compiled only for tests and the `test-support` feature (SPEC § 11);
-    /// production code obtains its store from `shared_for` / `open_shared`.
     #[cfg(any(test, feature = "test-support"))]
     pub fn open_with_hnsw_threshold(
         storage: Arc<dyn Storage>,
         hnsw_threshold: u32,
     ) -> Result<Self, SynapseKitError> {
         let schema = Self::schema_declaration();
-        storage
-            .open(&schema)
-            .map_err(|e| SynapseKitError::StoreUnavailable(e.to_string()))?;
+        storage.open(&schema).map_err(SynapseKitError::SchemaStoreFailed)?;
         Ok(Self::new_internal(
             storage,
             None,
@@ -35,9 +27,6 @@ impl VectorStore {
     /// directly constructed store is a second store over its storage, which
     /// SPEC § 11 forbids in production; production code calls `shared_for`,
     /// which builds its store with the same defaults.
-    ///
-    /// The caller is responsible for calling `Storage::open(schema_declaration())`
-    /// before using the store.
     ///
     /// - `storage`: A PersistenceKit Storage instance.
     /// - `sidecar_path`: Optional path to a `.vec` packed binary sidecar.

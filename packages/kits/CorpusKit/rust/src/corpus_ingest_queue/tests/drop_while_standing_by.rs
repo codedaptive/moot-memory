@@ -1,3 +1,4 @@
+// codechi:test rit
 // drop_while_standing_by.rs: teardown of a Corpus whose drain workers stand by on peer leases.
 
 use super::*;

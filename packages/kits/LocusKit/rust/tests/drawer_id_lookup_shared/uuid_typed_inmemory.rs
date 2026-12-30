@@ -1,3 +1,4 @@
+// codechi:test rit
 //! A UUID-typed id stays readable on InMemory.
 
 use std::collections::BTreeMap;

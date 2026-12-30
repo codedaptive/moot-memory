@@ -1,3 +1,4 @@
+// codechi:test rit
 //! `DrawerStore::occupied_lineage_ids`: the indexed lookup of just the asked
 //! lineages. Covers which rows count (every row: active at every trust and
 //! sensitivity tier, withdrawn at every tier, erased, absorbed), the chunk

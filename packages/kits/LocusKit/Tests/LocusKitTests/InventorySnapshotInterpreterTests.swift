@@ -150,6 +150,79 @@ struct InventorySnapshotInterpreterTests {
         }
     }
 
+    @Test("snapshot required date cells")
+    func requiredDateCells() {
+        let date = Date(timeIntervalSince1970: 1_767_323_045.678)
+        let rows: [(String, TypedValue?, Bool)] = [
+            ("timestamp", .timestamp(date), true),
+            ("iso", .text("2026-01-02T03:04:05.678Z"), true),
+            ("empty", .text(""), false),
+            ("nonIso", .text("not-a-date"), false),
+            ("null", .null, false),
+            ("absent", nil, false),
+        ]
+        for column in ["filedAt", "eventTime"] {
+            for (name, cell, succeeds) in rows {
+                var values = drawer(parent: roomID).values
+                values[column] = cell
+                let result = Result {
+                    try LocusInventorySnapshotInterpreter.decode(.init(drawers: [.init(values: values)], nodes: validNodes()))
+                }
+                switch result {
+                case .success(let snapshot):
+                    let decoded = snapshot.drawers.first?.drawer
+                    let value = column == "filedAt" ? decoded?.filedAt : decoded?.eventTime
+                    #expect(succeeds && value.map { ($0.timeIntervalSince1970 * 1000).rounded() } == 1_767_323_045_678, "\(column) \(name)")
+                case .failure(let error):
+                    #expect(!succeeds && error is LocusInventorySnapshotError, "\(column) \(name): \(error)")
+                }
+            }
+        }
+    }
+
+    @Test("snapshot optional date cells")
+    func optionalDateCells() {
+        let date = Date(timeIntervalSince1970: 1_767_323_045.678)
+        let rows: [(String, TypedValue?, Double?)] = [
+            ("absent", nil, nil),
+            ("null", .null, nil),
+            ("timestamp", .timestamp(date), 1_767_323_045_678),
+            ("iso", .text("2026-01-02T03:04:05.678Z"), 1_767_323_045_678),
+            ("empty", .text(""), nil),
+            ("nonIso", .text("not-a-date"), nil),
+        ]
+        for column in ["tombstonedAt", "tombstoned_at"] {
+            for (name, cell, expected) in rows {
+                var drawerValues = drawer(parent: roomID).values
+                var nodes = validNodes()
+                if column == "tombstonedAt" {
+                    drawerValues[column] = cell
+                } else {
+                    drawerValues["tombstonedAt"] = .timestamp(date)
+                    var room = nodes[2].values
+                    room[column] = cell
+                    room["lifecycle"] = .int(expected == nil ? 0 : 1)
+                    room["tombstoned_hlc"] = expected == nil ? .null : .hlc(.zero)
+                    nodes[2] = .init(values: room)
+                }
+                let result = Result {
+                    try LocusInventorySnapshotInterpreter.decode(.init(drawers: [.init(values: drawerValues)], nodes: nodes))
+                }
+                switch result {
+                case .success(let snapshot):
+                    guard let decoded = snapshot.drawers.first, decoded.ancestry.count == 3 else {
+                        #expect(Bool(false), "\(column) \(name): missing drawer or ancestry")
+                        continue
+                    }
+                    let value = column == "tombstonedAt" ? decoded.drawer.tombstonedAt : decoded.ancestry[2].tombstonedAt
+                    #expect(value.map { ($0.timeIntervalSince1970 * 1000).rounded() } == expected, "\(column) \(name)")
+                case .failure(let error):
+                    #expect(Bool(false), "\(column) \(name): \(error)")
+                }
+            }
+        }
+    }
+
     private func validNodes() -> [StorageRow] {
         [
             node(id: rootID, parent: nil, name: "Estate", depth: 0),

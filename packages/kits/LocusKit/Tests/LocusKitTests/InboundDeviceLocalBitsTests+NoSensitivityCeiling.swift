@@ -13,7 +13,7 @@ extension InboundDeviceLocalBitsTests {
     @Test("storage built without a sensitivity ceiling still applies the rule, on the storage and in a block")
     func storageWithoutACeilingStillAppliesTheRule() async throws {
         let (base, _) = try await minimal()
-        let seam = InboundSyncStorage(wrapping: base)
+        let seam = InboundSyncStorage(wrapping: base, now: TestInstant.clock)
         // A new row with the peer's bits 27-29: they arrive clear, the work owed here.
         _ = try await seam.rowStore.insertSync(table: "drawers", values: row("hello", .bitmap(Self.mask | (1 << 26))))
         #expect(try await stored(base) == 1 << 26, "bits 27-29 arrive clear; other bits kept")
@@ -40,12 +40,10 @@ extension InboundDeviceLocalBitsTests {
     @Test("a sensitivity ceiling over an InboundSyncStorage applies the rule beneath it and gates first")
     func ceilingOverAnInboundStorageKeepsOrder() async throws {
         let (base, _) = try await minimal()
-        let inbound = InboundSyncStorage(wrapping: base)
-        let ceiling = SensitivityFilteredStorage(wrapping: inbound)
+        let inbound = InboundSyncStorage(wrapping: base, now: TestInstant.clock)
+        let ceiling = SensitivityFilteredStorage(over: inbound)
         _ = try await ceiling.rowStore.insertSync(table: "drawers", values: row("hello", .bitmap(Self.mask)))
         #expect(try await stored(base).map { $0 & Self.mask } == 0, "the rule applies under the ceiling")
-        // A secret row (sensitivity raw 48, bits 6-11) whose operationalBitmap the
-        // rule would refuse: the ceiling refuses it first, with its own error.
         var secret = row("hello", .text("unreadable"))
         secret["adjectiveBitmap"] = .bitmap(48 << 6)
         await #expect(throws: SensitivityCeilingError.self) {

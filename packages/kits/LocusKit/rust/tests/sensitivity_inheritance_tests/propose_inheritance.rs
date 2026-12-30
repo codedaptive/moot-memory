@@ -1,3 +1,4 @@
+// codechi:test zit
 //! `Estate::propose` stamps the proposal with the target drawer's sensitivity.
 
 use locus_kit::adjectives::AdjectiveSensitivity;

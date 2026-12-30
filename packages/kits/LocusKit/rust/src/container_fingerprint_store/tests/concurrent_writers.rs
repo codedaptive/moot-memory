@@ -1,3 +1,4 @@
+// codechi:test rit
 // Concurrent writers (LOCUSKIT_SPEC B-7b).
 
 use super::*;

@@ -1,3 +1,4 @@
+// codechi:test rit
 use corpus_kit::{BasisStore, CorpusErasureStore, CorpusKitError};
 use persistence_kit::inmemory::InMemoryStorage;
 use persistence_kit::test_support::{FaultCell, FaultingStorage};

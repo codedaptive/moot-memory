@@ -50,14 +50,14 @@ impl EmbeddingProvider for FakeVectorProvider {
     }
 }
 
-fn make_corpus_candle_nl() -> Corpus {
+fn make_corpus_pretrained() -> Corpus {
     let config = EstateConfiguration::new(Uuid::new_v4(), BackendConfiguration::InMemory);
     let storage: Arc<dyn Storage> = Arc::new(InMemoryStorage::new(config));
     Corpus::open(
         storage,
-        EmbeddingModelConfig::CandleNL { provider: Box::new(FakeVectorProvider { dim: 384 }) },
+        EmbeddingModelConfig::Pretrained { provider: Box::new(FakeVectorProvider { dim: 384 }) },
     )
-    .expect("Corpus::open must succeed with CandleNL config")
+    .expect("Corpus::open must succeed with Pretrained config")
 }
 
 mod round_trip;

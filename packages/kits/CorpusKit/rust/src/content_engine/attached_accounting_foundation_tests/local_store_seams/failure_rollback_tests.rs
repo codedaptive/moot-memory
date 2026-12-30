@@ -1,3 +1,4 @@
+// codechi:test rit
 // failure_rollback_tests.rs: faults stop later writes, and a caller rollback restores local state.
 
 use crate::error::CorpusKitResult;

@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Proves audited tunnel forwarding to the wrapped core (LOCUSKIT_SPEC
 //! § DRAWER_STORE_FORWARDING). The public constructor opens PostgresStorage;
 //! this seam builds the same newtype over an in-memory core instead.
@@ -17,8 +18,13 @@ const NOW: i64 = 1_700_000_000_000;
 
 fn store() -> PostgresDrawerStore {
     PostgresDrawerStore(
-        DrawerStoreCore::new(Arc::new(InMemoryStorage::with_estate(Uuid::new_v4())), NOW, None)
-            .unwrap(),
+        DrawerStoreCore::open_over(
+            Arc::new(InMemoryStorage::with_estate(Uuid::new_v4())),
+            NOW,
+            None,
+            false,
+        )
+        .unwrap(),
     )
 }
 

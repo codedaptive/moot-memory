@@ -1,3 +1,4 @@
+// codechi:test zit
 //! `DrawerStore::active_tunnels_touching`: the batched active-tunnel read, by
 //! kind subset and direction. Fixture: three kinds, edges in both directions,
 //! tombstoned, retired and withdrawn tunnels, a room-level edge, and a

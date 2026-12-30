@@ -19,6 +19,8 @@ extension CorpusKitError: CustomStringConvertible {
         case .modelUnavailable(let s): return "model unavailable: \(s)"
         case .embeddingFailed(let s): return "embedding failed: \(s)"
         case .storeUnavailable(let s): return "store unavailable: \(s)"
+        case .migrationRequired(let stored, let required):
+            return "CorpusKit store is at schema version \(stored), below the required \(required); run mootx01 upgrade"
         case .drainTimeout(let pending, let inFlight):
             return "encode drain made no progress: \(pending) pending, \(inFlight) in flight"
         case .notTrainable(let s): return "not trainable: \(s)"

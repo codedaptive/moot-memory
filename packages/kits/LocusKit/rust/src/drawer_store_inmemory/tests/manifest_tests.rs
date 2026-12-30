@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The manifest: defaults on first open and across reopen, `set_meta`, and the Estate handshake reading it.
 use super::*;
 
@@ -21,15 +22,17 @@ fn manifest_defaults_populated_on_first_open() {
 
 #[test]
 fn manifest_defaults_preserved_across_reopen() {
-    // Two opens share one InMemoryStorage — requires DrawerStoreCore::new
+    // Two opens share one InMemoryStorage — requires DrawerStoreCore::open_over
     // (pub(crate)) because InMemoryDrawerStore::new always allocates a
     // fresh storage.  This is the only scenario that needs the bare core.
     let storage = Arc::new(InMemoryStorage::with_estate(Uuid::new_v4()));
     let store_a =
-        DrawerStoreCore::new(Arc::clone(&storage) as Arc<dyn Storage>, NOW, None).unwrap();
+        DrawerStoreCore::open_over(Arc::clone(&storage) as Arc<dyn Storage>, NOW, None, false)
+            .unwrap();
     let uuid_a = store_a.read_manifest().unwrap().estate_uuid;
     // Second open must see the same estate_uuid written by the first.
-    let store_b = DrawerStoreCore::new(storage as Arc<dyn Storage>, NOW + 1, None).unwrap();
+    let store_b =
+        DrawerStoreCore::open_over(storage as Arc<dyn Storage>, NOW + 1, None, false).unwrap();
     let uuid_b = store_b.read_manifest().unwrap().estate_uuid;
     assert_eq!(uuid_a, uuid_b);
 }

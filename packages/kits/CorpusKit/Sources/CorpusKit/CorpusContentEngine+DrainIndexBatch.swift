@@ -379,20 +379,22 @@ extension CorpusContentEngine {
         let batchPairs = zip(pendingWork, embedded).map {
             (id: $1.record.id, tokens: $1.tokens)
         }
-        // After commit or rollback, discard any index built while the transaction was open.
+        await batchIndex.beginWrites()
         do {
-            try await storage.transaction(isolation: .serializable) { txn in
+            let committed = try await storage.transaction(isolation: .serializable) { txn in
+                var changes = [KeywordPostingsChange]()
                 for pair in batchPairs {
-                    try await batchIndex.index(
+                    changes.append(try await batchIndex.index(
                         itemID: pair.id, tokens: pair.tokens,
-                        into: txn.rowStore)
+                        into: txn.rowStore))
                 }
+                return changes
             }
+            await batchIndex.commitWrites(committed)
         } catch {
-            await batchIndex.invalidate()
+            await batchIndex.abandonWrites()
             throw error
         }
-        await batchIndex.invalidate()
         // Vector rows — ONE addPayloads call for the entire batch.
         let allVectorRows = embedded.flatMap(\.vectorRows)
         if !allVectorRows.isEmpty {

@@ -1,3 +1,4 @@
+// codechi:test zit
 //! find_by_keyword: matches, the distinct-item limit, literal wildcards, substrings,
 //! no match, overlap with find_nearest.
 

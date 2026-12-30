@@ -1,3 +1,4 @@
+// codechi:test rit
 //! A tombstoned exact replay settles; a tombstoned proposal is not live.
 
 use std::collections::BTreeMap;

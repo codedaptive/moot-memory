@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Gated writes store the uppercase-hashed fingerprint.
 
 use locus_kit::drawer_fingerprint::uuid_text;
