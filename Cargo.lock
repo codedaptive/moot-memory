@@ -317,7 +317,7 @@ dependencies = [
  "persistence-kit",
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.3",
  "substrate-kernel",
  "substrate-ml",
  "substrate-types",
@@ -650,7 +650,7 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.3",
  "thiserror",
  "unicode-normalization",
 ]
@@ -670,7 +670,7 @@ dependencies = [
  "ort",
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.3",
  "tempfile",
  "thiserror",
  "tokenizers",
