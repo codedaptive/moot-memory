@@ -71,7 +71,7 @@ ed25519-dalek = { version = "3", features = ["rand_core"] }
 rand_core = "0.10"
 getrandom = { version = "0.4", features = ["sys_rng"] }
 # Base64 encoding for the Ed25519 key material persisted to the manifest.
-base64 = "0.22"
+base64 = "0.23"
 # IntellectusLib is the zero-dep telemetry floor. LocusKit emits
 # path, recall, and KG-fact operation metrics via the report! macro,
 # which is a no-op when monitoring is disabled (the default).
