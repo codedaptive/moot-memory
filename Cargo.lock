@@ -1091,7 +1091,7 @@ dependencies = [
 name = "locus-kit"
 version = "0.1.0"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "ed25519-dalek",
  "engram-lib",
  "getrandom 0.4.4",
